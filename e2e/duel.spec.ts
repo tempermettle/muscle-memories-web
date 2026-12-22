@@ -243,6 +243,50 @@ for (const bot of ['johnny', 'spike']) {
   });
 }
 
+test('picking or pointing at a card never hides the rest of your hand', async ({ page }, info) => {
+  const errors = await open(page, 8);
+  await expect(page.locator('.action-bar')).toBeVisible();
+  await expect(page.locator('.ab-title')).toContainText('Block');
+  const cards = page.locator(".side-me [data-nav='hand']");
+  /** For each card, the widest stretch where a tap would land on it. */
+  const room = () => page.locator('.side-me .fan-slot').evaluateAll((slots) => slots.map((s) => {
+    const r = s.getBoundingClientRect();
+    let best = 0;
+    for (let x = r.left, run = 0; x < r.right; x++) {
+      run = document.elementFromPoint(x, r.top + r.height * 0.3)?.closest('.fan-slot') === s ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+    return best;
+  }));
+  const settle = () => page.waitForTimeout(250);
+  const total = await cards.count();
+  for (const i of [1, 3]) {
+    await cards.nth(i).click({ position: { x: 12, y: 40 } });
+    await expect(page.locator('.side-me .fan-slot.raised').last()).toBeVisible();
+    await settle();
+    expect(Math.min(...(await room())), `after picking card ${i + 1}`).toBeGreaterThan(36);
+  }
+  if (info.project.name === 'desktop') {
+    const pointed = () => page.evaluate(() => [...document.querySelectorAll('.side-me .fan-slot')].findIndex((s) => s.matches(':hover')));
+    const fan = await page.evaluate(() => { const s = [...document.querySelectorAll('.side-me .fan-slot')].map((x) => x.getBoundingClientRect()); return { left: s[0]!.left, right: s.at(-1)!.right, y: s[0]!.top + 50 }; });
+    const seen = new Set<number>();
+    for (let x = fan.left + 4; x < fan.right - 4; x += 14) {
+      await page.mouse.move(x, fan.y);
+      await settle();
+      const at = await pointed();
+      if (at < 0) continue;
+      seen.add(at);
+      // Holding still must hold the same card, not flicker between two.
+      for (let k = 0; k < 4; k++) { await page.waitForTimeout(30); expect(await pointed(), `holding still at ${Math.round(x)}`).toBe(at); }
+      expect(Math.min(...(await room())), `pointing at card ${at + 1}`).toBeGreaterThan(36);
+      const gap = await page.evaluate(() => document.querySelector('.action-bar')!.getBoundingClientRect().left - document.querySelector('.side-me .fan-slot:last-of-type')!.getBoundingClientRect().right);
+      expect(gap, 'the prompt stays clear').toBeGreaterThan(-4);
+    }
+    expect(seen.size, 'every card can be pointed at in one sweep').toBe(total);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('on a small phone, the prompt, its button and your hand are always on screen', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone');
   await page.setViewportSize({ width: 360, height: 640 });

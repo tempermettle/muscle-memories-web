@@ -66,7 +66,7 @@ test('nothing animates layout, colour or shadow', async ({ page }, info) => {
     }
     return [...out].sort();
   });
-  expect(used).toEqual(['filter', 'opacity', 'scale', 'transform']);
+  expect(used).toEqual(['filter', 'opacity', 'scale', 'transform', 'translate']);
 });
 
 test('an attack nobody can answer still lands on the table before it resolves', async ({ page }, info) => {
