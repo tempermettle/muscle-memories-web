@@ -2,7 +2,7 @@ import type { GameEvent, PlayerId, State, Uid } from './types';
 
 /**
  * The duel as one player sees it: the same shape as State, with every hidden
- * card replaced by a blank and the random seed removed. Bots, hints and the
+ * card replaced by a blank, and their deck list and the random seed removed. Bots, hints and the
  * stream only ever get this.
  */
 export type View = State & { viewer: PlayerId };
@@ -26,6 +26,7 @@ export function viewFor(s: State, viewer: PlayerId): View {
   const v = structuredClone({ ...s, cards: {} }) as State;
   for (const p of [0, 1] as PlayerId[]) {
     const P = v.players[p];
+    if (p === foe) P.list = [];
     // Nobody knows the order of a deck, not even its owner.
     P.deck = P.deck.map(() => blank(p));
     P.hand = P.hand.map((u) => (p === foe ? blank(p) : show(u)));
@@ -40,7 +41,8 @@ export function viewFor(s: State, viewer: PlayerId): View {
     if (v.decision.p === viewer) v.decision.options.forEach((u) => s.cards[u] && show(u));
     else v.decision.options = v.decision.options.map(() => HIDDEN);
   }
-  return { ...v, cards, tasks: [], rng: 0, viewer };
+  // The steps still to come are public: they only name effects, never cards.
+  return { ...v, cards, rng: 0, viewer };
 }
 
 /** Events with the hidden cards blanked out. */

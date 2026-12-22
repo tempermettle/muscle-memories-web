@@ -36,6 +36,7 @@ export function position(cfg: Omit<DuelConfig, 'decks'>, sides: [Side, Side]): S
     P.grave = zone(side.grave);
     P.wall = (side.wall ?? []).map((w) =>
       typeof w === 'string' ? { uid: make(w, p), faceUp: false } : { uid: make(w.id, p), faceUp: w.faceUp });
+    P.list = [...P.hand, ...P.memory, ...P.deck, ...P.grave, ...P.wall.map((w) => w.uid)].map((u) => cards[u]!.id);
     P.mettle = side.mettle ?? P.mettle;
     P.blade = side.blade ?? P.blade;
     P.stood = p === 0;

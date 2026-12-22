@@ -6,7 +6,7 @@ This is the web version: learn the game, build a deck and play a full duel again
 
 ![The duel table](docs/screenshot.png)
 
-**In progress.** You can play a full duel as Arielle Salt or Drew Blood against an opponent who plays at random. Real bots, lessons, the deckbuilder and five more heroes are still to come.
+**In progress.** You can play a full duel as Arielle Salt or Drew Blood against three bots: Timmy, Johnny and Spike. Lessons, the deckbuilder and five more heroes are still to come.
 
 ## Run it
 
@@ -22,12 +22,14 @@ npm run dev
 | `npm run dev` | Starts the app on your computer |
 | `npm test` | Runs every rules test, including 1,000 random duels |
 | `npm run test:table` | Plays whole duels in a real browser by mouse, touch and keyboard (needs Chrome) |
+| `npm run bots:check` | Plays the bots against each other to see how strong they are |
 | `npm run build` | Checks the types and builds the site into `dist/` |
 
 ## How it's put together
 
 - `src/engine`: the rules. No interface code. Any duel can be replayed from its seed and moves.
 - `src/cards`: the card data, and one entry per card for what it does.
+- `src/bots`: the three bots. A bot is only ever given what a player in its seat could see, and guesses the rest.
 - `src/table`: the duel screen, drag and drop, callouts and settings.
 - `src/ui`: the card face, and the styles. Every animation time is in `motion.css`.
 - `docs/open-rulings.md`: questions the printed rules leave open.

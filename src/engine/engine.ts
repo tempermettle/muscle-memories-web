@@ -28,13 +28,14 @@ export function newDuel(cfg: DuelConfig): Applied {
   const player = (p: PlayerId): PlayerState => {
     const hero = heroData(cfg.heroes[p]);
     const stats = hero[cfg.format];
-    const deck = (cfg.decks?.[p] ?? deckList(hero.id, cfg.format)).map((id) => {
+    const list = cfg.decks?.[p] ?? deckList(hero.id, cfg.format);
+    const deck = list.map((id) => {
       const uid = `c${++n}`;
       cards[uid] = { uid, id: cardData(id).id, owner: p };
       return uid;
     });
     return {
-      hero: hero.id, mettle: cfg.mettle?.[p] ?? stats.mettle, grasp: stats.grasp, wallSize: stats.wall, stood: true,
+      hero: hero.id, list, mettle: cfg.mettle?.[p] ?? stats.mettle, grasp: stats.grasp, wallSize: stats.wall, stood: true,
       hand: [], deck, memory: [], grave: [], wall: [], blade: hero.id === 'arielle-salt' && !cfg.gearOff?.[p],
       nextTurnAtk: 0, turn: freshTurn(),
     };

@@ -68,8 +68,8 @@ export function FoeHand({ n, name }: { n: number; name: string }) {
 
 export interface Hit { id: number; to: PlayerId; n: number }
 
-export function Portrait({ v, p, toAct, hits, hurt, onHero }: {
-  v: View; p: PlayerId; toAct: boolean; hits: Hit[]; hurt: number; onHero: () => void;
+export function Portrait({ v, p, pilot, toAct, hits, hurt, onHero }: {
+  v: View; p: PlayerId; pilot?: string; toAct: boolean; hits: Hit[]; hurt: number; onHero: () => void;
 }) {
   const P = v.players[p];
   const hero = heroData(P.hero);
@@ -88,6 +88,7 @@ export function Portrait({ v, p, toAct, hits, hurt, onHero }: {
       <div className="portrait-meta">
         <span className="portrait-name">
           <button className="link" onClick={onHero} style={{ color: 'inherit', fontWeight: 600 }}>{hero.name}</button>
+          {pilot && <span className="pill">{pilot}</span>}
           {hero.elements.map((e) => <span key={e} title={e} className="hero-el"><ElementIcon el={e} /></span>)}
         </span>
         <span className={`stand${P.stood ? ' up' : ''}`}><i aria-hidden="true" />{P.stood ? 'Stood' : 'Rested'}</span>

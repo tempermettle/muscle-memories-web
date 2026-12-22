@@ -1,0 +1,46 @@
+import { cardData } from '../cards/library';
+import { blood, type Move, type PlayerId, type State } from '../engine';
+
+/** One of Johnny's combos: what he's building, and how he knows it landed. */
+export interface Plan {
+  hero: string;
+  name: string;
+  /** Extra worth of a piece, so he keeps it. */
+  piece: (id: string) => number;
+  /** From 0 to 1: how close he is to being able to run it. */
+  ready: (s: State, p: PlayerId) => number;
+  /** Watches one step of a turn and says if the plan just landed. */
+  landed: (before: State, m: Move, after: State, p: PlayerId) => boolean;
+}
+
+export const PLANS: Plan[] = [
+  {
+    hero: 'drew-blood',
+    name: 'Blood Rage',
+    piece: (id) => {
+      const c = cardData(id);
+      return c.kind === 'attack' && c.recovery ? 0.8 + 0.3 * c.recovery : id === 'hunger' ? 1.2 : 0;
+    },
+    ready: (s, p) => Math.min(1, blood(s, p) / 4) * (s.players[p].hand.some((u) => cardData(s.cards[u]!.id).recovery > 0) ? 1 : 0.6),
+    landed: (before, _m, after, p) => {
+      const c = before.combat;
+      return c !== null && c.attacker === p && c.recovery > 0 && blood(before, p) >= 4 && after.players[p === 0 ? 1 : 0].mettle < before.players[p === 0 ? 1 : 0].mettle;
+    },
+  },
+  {
+    hero: 'arielle-salt',
+    name: 'Full Tank',
+    piece: (id) => {
+      const c = cardData(id);
+      return c.kind === 'attack' && c.startup === 1 ? 1.2 : id === 'whirl-cut' || id === 'lift-off' || id === 'gale-strike' ? 0.8 : 0;
+    },
+    ready: (s, p) => Math.min(1, s.players[p].wall.length / 3) * (s.players[p].blade ? 1 : 0.8),
+    landed: (before, m, _after, p) => m.t === 'play' && before.active === p && before.decision?.kind === 'main'
+      && cardData(before.cards[m.uid]!.id).kind === 'attack' && before.players[p].turn.attacks === 2,
+  },
+];
+
+export const planFor = (hero: string): Plan | null => PLANS.find((x) => x.hero === hero) ?? null;
+
+/** When either fighter is nearly out, combos stop mattering. */
+export const planDead = (s: State): boolean => s.players[0].mettle <= 5 || s.players[1].mettle <= 5;

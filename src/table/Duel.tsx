@@ -4,6 +4,7 @@ import {
   abilitiesOf, abilityDef, canCallIt, chainLinkPrice, check, currentAtk, currentDef, explain, explainAbility, explainChainLink,
   type DuelConfig, type Move, type PlayerId, type Reason, type Uid, type View,
 } from '../engine';
+import { botName, type BotId } from '../bots/names';
 import { CardFace } from '../ui/CardFace';
 import { Teller } from './describe';
 import { DragLayer, DropZone, type Dragged, type DragRules, type Target } from './drag';
@@ -30,10 +31,10 @@ function afterStanding(v: View): View | null {
   return { ...v, players: [{ ...P, stood: true, memory }, v.players[FOE]] };
 }
 
-export function Duel({ cfg, resume, settings, change, onLeave, onRematch }: {
-  cfg: DuelConfig; resume: boolean; settings: Settings; change: (s: Partial<Settings>) => void; onLeave: () => void; onRematch: () => void;
+export function Duel({ cfg, bot, resume, settings, change, onLeave, onRematch }: {
+  cfg: DuelConfig; bot: BotId; resume: boolean; settings: Settings; change: (s: Partial<Settings>) => void; onLeave: () => void; onRematch: () => void;
 }) {
-  const duel = useDuel(cfg, settings, resume);
+  const duel = useDuel(cfg, bot, settings, resume);
   const { view: v } = duel;
   const dec = v.decision?.p === ME ? v.decision : null;
   const t = useMemo(() => new Teller(v, ME), [v]);
@@ -241,11 +242,16 @@ export function Duel({ cfg, resume, settings, change, onLeave, onRematch }: {
       return;
     }
     const sheet = open !== null || dec?.kind === 'choose' || (v.result && !review);
-    if (sheet) return; // Sheets keep the browser's own keys.
+    if (sheet) { // Sheets keep the browser's own keys, but Space still confirms.
+      const ok = document.querySelector<HTMLButtonElement>('.sheet .big-btn:not(:disabled)');
+      if (e.key === ' ' && ok && !e.repeat) { e.preventDefault(); ok.click(); }
+      return;
+    }
     const done = () => e.preventDefault();
     if (e.key === ' ') { done(); if (primary && !e.repeat) primary.act(); return; }
     const k = e.key.toLowerCase();
     if (k === 'p' && (dec?.kind === 'respond' || dec?.kind === 'window')) return commit({ t: 'pass' });
+    if (k === 'p' && dec?.kind === 'endSet') return commit({ t: 'set', uid: null });
     if (k === 'u' && duel.canUndo) return duel.undo();
     if (k === 'l') return setOpen({ is: 'log' });
     if (k === 'h') return duel.hold();
@@ -262,7 +268,7 @@ export function Duel({ cfg, resume, settings, change, onLeave, onRematch }: {
   useEffect(() => {
     const down = (e: KeyboardEvent) => keys.current(e);
     // Space confirms, so it must not also press the focused card.
-    const up = (e: KeyboardEvent) => { if (e.key === ' ' && !(e.target as HTMLElement).closest('.sheet')) e.preventDefault(); };
+    const up = (e: KeyboardEvent) => { if (e.key === ' ' && !(e.target as HTMLElement).matches('select, input, textarea')) e.preventDefault(); };
     addEventListener('keydown', down);
     addEventListener('keyup', up);
     return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); };
@@ -329,7 +335,7 @@ export function Duel({ cfg, resume, settings, change, onLeave, onRematch }: {
         <main className={`board turn-${v.active === ME ? 'me' : 'opp'}${v.result ? ' over' : ''}`}>
           <section className="side-opp" aria-label={`${foe}'s side`}>
             <span className="side-glow" />
-            <Portrait v={v} p={FOE} toAct={false} hits={fx.hits.filter((h) => h.to === FOE)} hurt={fx.hurt[FOE]} onHero={() => setOpen({ is: 'hero', p: FOE })} />
+            <Portrait v={v} p={FOE} pilot={botName(bot)} toAct={false} hits={fx.hits.filter((h) => h.to === FOE)} hurt={fx.hurt[FOE]} onHero={() => setOpen({ is: 'hero', p: FOE })} />
             <FoeHand n={F.hand.length} name={foe} />
             <Piles v={v} p={FOE} name={`${foe}'s`} onGrave={() => setOpen({ is: 'grave', p: FOE })} />
           </section>
@@ -405,8 +411,8 @@ export function Duel({ cfg, resume, settings, change, onLeave, onRematch }: {
         </Sheet>
       )}
       {v.result && !review && (
-        <Sheet title={title} foot={<><button onClick={() => setReview(true)}>Look at the table</button><button onClick={copyLog}>Copy the log</button><button onClick={onLeave}>Change heroes</button><button className="big-btn" onClick={onRematch}>Rematch</button></>}>
-          <p>{v.result.reason === 'knockout' ? 'Knockout' : 'Decided on Mettle'} on turn {v.turn}. You finished on {Math.max(0, P.mettle)}, {heroData(F.hero).name} on {Math.max(0, F.mettle)}.</p>
+        <Sheet title={title} foot={<><button onClick={() => setReview(true)}>Look at the table</button><button onClick={copyLog}>Copy the log</button><button onClick={onLeave}>Change duel</button><button className="big-btn" onClick={onRematch}>Rematch</button></>}>
+          <p>{v.result.reason === 'knockout' ? 'Knockout' : 'Decided on Mettle'} on turn {v.turn}. You finished on {Math.max(0, P.mettle)}, {botName(bot)}'s {heroData(F.hero).name} on {Math.max(0, F.mettle)}.</p>
         </Sheet>
       )}
     </DragLayer>

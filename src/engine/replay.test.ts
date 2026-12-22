@@ -47,7 +47,7 @@ describe('random duels, other decks', () => {
 });
 
 describe('hidden information', () => {
-  it('a view holds no hidden card, no seed and no queued steps, and still knows your moves', () => {
+  it('a view holds no hidden card, no seed and no deck list of theirs, and still knows your moves', () => {
     for (let i = 0; i < 12; i++) {
       const cfg: DuelConfig = { seed: 300 + i, format: 'memento', heroes: matchups[i % 4]! };
       const { moves } = randomDuel(cfg);
@@ -63,7 +63,7 @@ describe('hidden information', () => {
           ].filter((u) => !allowed.includes(u));
           const text = JSON.stringify(v);
           for (const u of secret) if (text.includes(`"${u}"`)) throw new Error(`${u} leaked to player ${me}`);
-          if (v.rng !== 0 || v.tasks.length) throw new Error('The seed or queue leaked');
+          if (v.rng !== 0 || v.players[foe].list.length) throw new Error('The seed or their deck list leaked');
           if (v.players[foe].hand.some((u) => !isHidden(u))) throw new Error('Their hand leaked');
           if (s.decision?.p === me) expect(legalMoves(v, me)).toEqual(legalMoves(s, me));
         }

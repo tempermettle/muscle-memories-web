@@ -135,6 +135,8 @@ export interface TurnFlags {
 
 export interface PlayerState {
   hero: string;
+  /** The deck list you brought, by card id. Only its owner knows it. */
+  list: string[];
   mettle: number;
   grasp: number;
   wallSize: number;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BOTS, type BotId } from './bots/names';
 import { DATA } from './cards/library';
 import { CARDS } from './cards/effects';
 import type { DuelConfig } from './engine';
@@ -11,23 +12,24 @@ const ready = DATA.heroes.filter((h) => h.memento.deck.every(([id]) => CARDS[id]
 
 export function App() {
   const [settings, change] = useSettings();
-  const [duel, setDuel] = useState<{ cfg: DuelConfig; resume: boolean } | null>(null);
+  const [duel, setDuel] = useState<{ cfg: DuelConfig; bot: BotId; resume: boolean } | null>(null);
   const [saved, setSaved] = useState(savedDuel);
   const [mine, setMine] = useState('arielle-salt');
   const [theirs, setTheirs] = useState('drew-blood');
+  const [bot, setBot] = useState<BotId>('timmy');
   const [arena, setArena] = useState(false);
 
-  const deal = (heroes: [string, string], arenaOn: boolean) => {
+  const deal = (heroes: [string, string], foe: BotId, arenaOn: boolean) => {
     forgetDuel();
-    setDuel({ cfg: { seed: Math.floor(Math.random() * 2 ** 31), format: 'memento', heroes, arena: arenaOn }, resume: false });
+    setDuel({ cfg: { seed: Math.floor(Math.random() * 2 ** 31), format: 'memento', heroes, arena: arenaOn }, bot: foe, resume: false });
   };
 
   if (duel) {
     return (
       <Duel
-        key={duel.cfg.seed} cfg={duel.cfg} resume={duel.resume} settings={settings} change={change}
+        key={duel.cfg.seed} cfg={duel.cfg} bot={duel.bot} resume={duel.resume} settings={settings} change={change}
         onLeave={() => { setSaved(savedDuel()); setDuel(null); }}
-        onRematch={() => deal(duel.cfg.heroes, duel.cfg.arena ?? false)}
+        onRematch={() => deal(duel.cfg.heroes, duel.bot, duel.cfg.arena ?? false)}
       />
     );
   }
@@ -47,17 +49,22 @@ export function App() {
       <p className="lede">A card game that plays like a fighting game. Every card is a move, a resource and a block.</p>
       {saved && (
         <div className="row" style={{ marginBottom: 24 }}>
-          <button className="big-btn" onClick={() => setDuel({ cfg: saved.cfg, resume: true })}>Continue your duel</button>
+          <button className="big-btn" onClick={() => setDuel({ cfg: saved.cfg, bot: saved.bot, resume: true })}>Continue your duel</button>
           <button onClick={() => { forgetDuel(); setSaved(null); }}>Forget it</button>
         </div>
       )}
       {pick('Your hero', mine, setMine)}
+      <fieldset>
+        <legend>Your opponent</legend>
+        {BOTS.map((b) => (
+          <button key={b.id} className={`hero${bot === b.id ? ' on' : ''}`} aria-pressed={bot === b.id} onClick={() => setBot(b.id)}><b>{b.name}</b>{b.line}</button>
+        ))}
+      </fieldset>
       {pick('Their hero', theirs, setTheirs)}
       <div className="row">
         <label><input type="checkbox" checked={arena} onChange={(e) => setArena(e.target.checked)} /> Play in an arena</label>
-        <button className="big-btn" onClick={() => deal([mine, theirs], arena)}>Start a duel</button>
+        <button className="big-btn" onClick={() => deal([mine, theirs], bot, arena)}>Start a duel</button>
       </div>
-      <p className="dim">The opponent plays at random for now. Real bots come next.</p>
     </main>
   );
 }

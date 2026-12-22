@@ -1,25 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { randomMove } from '../bots/random';
+import type { BotId } from '../bots/names';
+import { askBot } from '../bots/client';
+import { watch } from '../bots/habits';
 import { apply, newDuel, viewEvents, viewFor, type DuelConfig, type GameEvent, type Move, type PlayerId, type State, type View } from '../engine';
 import { readStore, speedFactor, writeStore, type Settings } from './settings';
 import { autoPasses } from './windows';
 
-export interface Step { move: Move; by: PlayerId; auto: boolean; state: State; events: GameEvent[] }
-interface Saved { cfg: DuelConfig; moves: { m: Move; by: PlayerId; a: boolean }[] }
+/** `why` is the bot's own reason, kept for coaching after the duel. */
+export interface Step { move: Move; by: PlayerId; auto: boolean; why?: string; state: State; events: GameEvent[] }
+interface Saved { cfg: DuelConfig; bot: BotId; moves: { m: Move; by: PlayerId; a: boolean; w?: string }[] }
 
 const KEY = 'mm.duel';
 export const ME: PlayerId = 0;
 
-export const savedDuel = (): Saved | null => readStore<Saved>(KEY);
+export function savedDuel(): Saved | null {
+  const s = readStore<Saved>(KEY);
+  return s && { ...s, bot: s.bot ?? 'timmy' };
+}
 export const forgetDuel = (): void => writeStore(KEY, null);
 
 function rebuild(saved: Saved): Step[] {
   const steps: Step[] = [];
   let s = newDuel(saved.cfg).state;
-  for (const { m, by, a } of saved.moves) {
+  for (const { m, by, a, w } of saved.moves) {
     const r = apply(s, m);
     s = r.state;
-    steps.push({ move: m, by, auto: a, state: s, events: r.events });
+    steps.push({ move: m, by, auto: a, why: w, state: s, events: r.events });
   }
   return steps;
 }
@@ -36,7 +42,7 @@ export interface DuelControl {
   undo(): void;
 }
 
-export function useDuel(cfg: DuelConfig, settings: Settings, resume: boolean): DuelControl {
+export function useDuel(cfg: DuelConfig, bot: BotId, settings: Settings, resume: boolean): DuelControl {
   const start = useMemo(() => newDuel(cfg), [cfg]);
   const [steps, setSteps] = useState<Step[]>(() => {
     const saved = resume ? savedDuel() : null;
@@ -52,17 +58,17 @@ export function useDuel(cfg: DuelConfig, settings: Settings, resume: boolean): D
   latest.current = steps;
 
   /** `at` is the step the move was decided on. A late or repeated move for an older step is dropped. */
-  const push = useCallback((move: Move, by: PlayerId, auto: boolean, at: number) => {
+  const push = useCallback((move: Move, by: PlayerId, auto: boolean, at: number, why?: string) => {
     const from = latest.current;
     if (from.length !== at) return;
     const r = apply(from.at(-1)?.state ?? start.state, move);
-    latest.current = [...from, { move, by, auto, state: r.state, events: r.events }];
+    latest.current = [...from, { move, by, auto, why, state: r.state, events: r.events }];
     setSteps(latest.current);
   }, [start]);
 
   useEffect(() => {
-    writeStore(KEY, state.result ? null : { cfg, moves: steps.map((s) => ({ m: s.move, by: s.by, a: s.auto })) } satisfies Saved);
-  }, [steps, cfg, state.result]);
+    writeStore(KEY, state.result ? null : { cfg, bot, moves: steps.map((s) => ({ m: s.move, by: s.by, a: s.auto, w: s.why || undefined })) } satisfies Saved);
+  }, [steps, cfg, bot, state.result]);
 
   // The bot, and your own automatic passes.
   const decider = state.decision?.p;
@@ -74,12 +80,17 @@ export function useDuel(cfg: DuelConfig, settings: Settings, resume: boolean): D
       if (passing) push({ t: 'pass' }, ME, true, n);
       return;
     }
-    // A pass or an empty block has nothing to show, so it doesn't wait.
-    const m = randomMove(viewFor(state, decider), (cfg.seed * 31 + n * 977) | 0);
-    const quiet = m.t === 'pass';
-    const t = setTimeout(() => push(m, decider, false, n), quiet ? 0 : settings.botDelay * speedFactor(settings));
-    return () => clearTimeout(t);
-  }, [state, decider, passing, cfg.seed, settings, push, steps.length]);
+    let live = true;
+    let timer = 0;
+    const asked = performance.now();
+    void askBot(viewFor(state, decider), bot, (cfg.seed * 31 + n * 977) | 0, watch(latest.current.flatMap((s) => s.events), ME)).then(({ move, why }) => {
+      if (!live) return;
+      // A pass has nothing to show, so it doesn't wait. Time spent thinking counts toward the pause.
+      const pause = move.t === 'pass' ? 0 : settings.botDelay * speedFactor(settings) - (performance.now() - asked);
+      timer = window.setTimeout(() => push(move, decider, false, n, why), Math.max(0, pause));
+    });
+    return () => { live = false; clearTimeout(timer); };
+  }, [state, decider, passing, cfg.seed, bot, settings, push, steps.length]);
 
   const view = useMemo(() => viewFor(state, ME), [state]);
   const seen = useRef(new WeakMap<GameEvent[], GameEvent[]>());

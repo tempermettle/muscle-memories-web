@@ -17,10 +17,33 @@ export function freshTurn(): TurnFlags {
   };
 }
 
-/** Copies everything a move can change. The card table never changes, so it is shared. */
+const cloneItem = (i: StackItem): StackItem => ({ ...i });
+const clonePlayer = (P: PlayerState): PlayerState => ({
+  ...P, hand: [...P.hand], deck: [...P.deck], memory: [...P.memory], grave: [...P.grave], wall: P.wall.map((w) => ({ ...w })),
+  turn: { ...P.turn, next: { ...P.turn.next } },
+});
+
+/**
+ * Copies everything a move can change. The card table and deck lists never
+ * change, and neither does a queued step, so those are shared. Bots copy the
+ * duel thousands of times a move, so this is written out by hand: a test
+ * checks nothing given to `apply` is ever changed.
+ */
 export function cloneState(s: State): State {
-  const { cards, ...rest } = s;
-  return { ...structuredClone(rest), cards };
+  return {
+    ...s,
+    arena: [...s.arena],
+    players: [clonePlayer(s.players[0]), clonePlayer(s.players[1])],
+    stack: s.stack.map(cloneItem),
+    resolving: s.resolving && cloneItem(s.resolving),
+    combat: s.combat && {
+      ...s.combat, atkMods: [...s.combat.atkMods], guardCrush: [...s.combat.guardCrush], guards: [...s.combat.guards],
+      blockers: s.combat.blockers.map((b) => ({ ...b })),
+    },
+    priority: s.priority && { ...s.priority },
+    tasks: [...s.tasks],
+    mettleAtTurn: [...s.mettleAtTurn],
+  };
 }
 
 export function emit(d: Draft, player: PlayerId, body: EventBody): void {

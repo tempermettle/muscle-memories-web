@@ -1,16 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /** Start from a fixed seed at top speed, and fail on any error the page reports. */
-async function open(page: Page, seed: number, settings: Record<string, unknown> = {}, heroes = ['arielle-salt', 'drew-blood']) {
+async function open(page: Page, seed: number, settings: Record<string, unknown> = {}, heroes = ['arielle-salt', 'drew-blood'], bot = 'timmy') {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.addInitScript(([s, h, set]) => {
+  await page.addInitScript(([s, h, set, b]) => {
     if (sessionStorage.getItem('ready')) return;
     sessionStorage.setItem('ready', '1');
     localStorage.setItem('mm.settings', JSON.stringify({ speed: 'instant', botDelay: 0, ...(set as object) }));
-    localStorage.setItem('mm.duel', JSON.stringify({ cfg: { seed: s, format: 'memento', heroes: h, arena: true }, moves: [] }));
-  }, [seed, heroes, settings] as const);
+    localStorage.setItem('mm.duel', JSON.stringify({ cfg: { seed: s, format: 'memento', heroes: h, arena: true }, bot: b, moves: [] }));
+  }, [seed, heroes, settings, bot] as const);
   await page.goto('/');
   await page.getByRole('button', { name: 'Continue your duel' }).click();
   return errors;
@@ -60,6 +60,27 @@ async function playOut(page: Page, press: (sel: string) => Promise<void>, confir
   throw new Error('The duel never ended');
 }
 
+/** Take hits, set nothing and make any choices until it's your turn to act. */
+async function toMyTurn(page: Page) {
+  for (let n = 0; n < 250; n++) {
+    // Look and act in one go, so the table can't move on in between and end your turn by mistake.
+    const mine = await page.evaluate(() => {
+      const click = (sel: string) => document.querySelector<HTMLElement>(sel)?.click();
+      if (document.querySelector('.sheet')) {
+        click('.sheet-options button, .sheet-cards button:not([disabled])');
+        setTimeout(() => click('.sheet .big-btn:not([disabled])'), 20);
+        return false;
+      }
+      if (document.querySelector('.ab-title')?.textContent === 'Your turn') return true;
+      click('.action-bar button');
+      return false;
+    });
+    if (mine) return;
+    await page.waitForTimeout(60);
+  }
+  throw new Error(`It was never your turn: ${await page.locator('main').innerText()}`);
+}
+
 test('a full duel with only a mouse', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop');
   const errors = await open(page, 11);
@@ -89,7 +110,7 @@ test('a full duel with only the keyboard', async ({ page }, info) => {
 test('arrow keys walk the hand, Escape cancels, U takes it back', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop');
   await open(page, 1, { windows: 'never' });
-  while (!/Your turn/.test((await page.locator('.ab-title').textContent()) ?? '')) await page.keyboard.press('Space');
+  await toMyTurn(page);
   const uid = () => page.evaluate(() => (document.activeElement as HTMLElement).dataset.uid);
   await page.keyboard.press('ArrowDown');
   const first = await uid();
@@ -113,10 +134,22 @@ test('arrow keys walk the hand, Escape cancels, U takes it back', async ({ page 
   await expect(page.locator(".side-me [data-nav='hand']")).toHaveCount(before);
 });
 
+test('P sets nothing in the End step', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await open(page, 1, { windows: 'never' });
+  await toMyTurn(page);
+  await page.keyboard.press('Space');
+  await expect(page.locator('.ab-title')).toHaveText('Set a card?');
+  await page.keyboard.press('Space'); // Nothing is picked, so there is nothing to confirm.
+  await expect(page.locator('.ab-title')).toHaveText('Set a card?');
+  await page.keyboard.press('p');
+  await expect(page.locator('.ab-title')).not.toHaveText('Set a card?');
+});
+
 test('drag a card to the stage, with labels on the targets, and Escape cancels', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop');
   await open(page, 1, { windows: 'never' });
-  while (!/Your turn/.test((await page.locator('.ab-title').textContent()) ?? '')) await page.keyboard.press('Space');
+  await toMyTurn(page);
   const card = page.locator(".side-me [data-nav='hand']:not(.off)").first();
   const from = (await card.boundingBox())!;
   const to = (await page.locator('.exchange').boundingBox())!;
@@ -141,7 +174,7 @@ test('drag a card to the stage, with labels on the targets, and Escape cancels',
 test('a card you can\'t use says why', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop');
   await open(page, 1, { windows: 'never' });
-  while (!/Your turn/.test((await page.locator('.ab-title').textContent()) ?? '')) await page.keyboard.press('Space');
+  await toMyTurn(page);
   await page.locator(".side-me [data-nav='hand'].off").first().click({ position: { x: 12, y: 20 } });
   await expect(page.locator('.toast')).toContainText('Why not:');
 });
@@ -168,3 +201,22 @@ test('reduced motion keeps every message and drops the travel', async ({ page },
   if (await banner.count()) expect(await banner.evaluate((e) => getComputedStyle(e).animationName)).toBe('appear');
   expect(await page.locator('.fan-slot > *').first().evaluate((e) => parseFloat(getComputedStyle(e).animationDuration))).toBeLessThan(0.001);
 });
+
+for (const bot of ['johnny', 'spike']) {
+  test(`${bot} thinks in a worker, and the page stays smooth`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop');
+    const errors = await open(page, 21, { windows: 'never' }, ['drew-blood', 'arielle-salt'], bot);
+    await expect(page.locator('.side-opp .portrait-name .pill')).toHaveText(new RegExp(bot, 'i'));
+    // Note the longest stretch the page itself was busy while a few dozen moves go by.
+    await page.evaluate(() => {
+      const w = window as unknown as { worst: number };
+      w.worst = 0;
+      new PerformanceObserver((l) => l.getEntries().forEach((e) => { w.worst = Math.max(w.worst, e.duration); })).observe({ type: 'longtask' });
+    });
+    const press = (sel: string) => page.locator(sel).first().click({ timeout: 800, position: { x: 12, y: 20 } });
+    for (let n = 0; n < 40 && !(await over(page).count()); n++) await step(page, n, press, () => press('.action-bar .big-btn')).catch(() => {});
+    expect(page.workers().length).toBeGreaterThan(0);
+    expect(await page.evaluate(() => (window as unknown as { worst: number }).worst)).toBeLessThan(120);
+    expect(errors).toEqual([]);
+  });
+}

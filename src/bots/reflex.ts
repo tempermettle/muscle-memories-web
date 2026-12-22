@@ -1,0 +1,248 @@
+import { cardDef } from '../cards/effects';
+import { cardData } from '../cards/library';
+import {
+  abilityDef, apply, blockLimit, blood, chainLinkPrice, currentAtk, currentDef, explain, legalMoves, playPrice,
+  type Move, type PlayerId, type State, type Uid,
+} from '../engine';
+import { combinations, memorySuggestion, pitchOptions } from '../engine/cost';
+import { abilitySwing, idOf, keep, opsWorth, swing } from './worth';
+
+/** How a player leans. The three bots, and their picture of you, are sets of these. */
+export interface Lean {
+  /** What a hand card is worth when you might spend it defending. */
+  card: number;
+  /** What a point of damage taken is worth. */
+  pain: number;
+  /** Above 1, one big hit beats two small ones. */
+  big: number;
+  /** What a hand card costs on your own turn, when you're about to draw back up. */
+  spend: number;
+  /** Extra value a card has to this player, by id: their pieces. */
+  piece: (id: string) => number;
+}
+
+export const PLAIN: Lean = { card: 1.9, pain: 1, big: 1, spend: 0.45, piece: () => 0 };
+
+const value = (s: State, u: Uid, w: Lean) => keep(idOf(s, u)) + w.piece(idOf(s, u));
+
+/** Pay with the cards this player would miss least. */
+export function payWell(s: State, p: PlayerId, m: Move, w: Lean): Move {
+  if (m.t !== 'play' || !m.pitch.length) return m;
+  const card = cardData(idOf(s, m.uid));
+  const sets = pitchOptions(s, p, playPrice(s, p, card), m.from === 'hand' ? m.uid : null);
+  const cost = (us: Uid[]) => us.reduce((n, u) => n + value(s, u, w), 0);
+  const pitch = sets.reduce((a, b) => (cost(b) < cost(a) ? b : a), m.pitch);
+  return { ...m, pitch, memory: memorySuggestion(s, [...s.players[p].memory, ...pitch], card.recovery) };
+}
+
+/* ----------------------------------------------------------- your own turn */
+
+/** Hand cards you set are replaced when you draw up, so each one is a card gained. */
+const refuelWorth = (s: State, p: PlayerId): number => {
+  const P = s.players[p];
+  return 2.1 * Math.min(2, P.wallSize - P.wall.length, P.hand.length) + (P.blade ? 0 : 1.6);
+};
+
+/** Will this player get another attack this turn? If so, cheap attacks first leave cards for it. */
+function goesAgain(s: State, p: PlayerId): boolean {
+  const P = s.players[p];
+  if (P.turn.cantStand) return false;
+  if (P.hero === 'arielle-salt' && !s.gearOff[p] && (P.wall.length > 0 || P.turn.galeForce)) return true;
+  if (P.hero === 'drew-blood' && !s.gearOff[p] && blood(s, p) < 3) return true;
+  return P.memory.length >= chainLinkPrice(s, p) + 1;
+}
+
+/** The best swing you'd have if you were standing with this much Memory. */
+function bestFollowUp(s: State, p: PlayerId, memoryLeft: number, w: Lean): number {
+  const P = s.players[p];
+  const players = [...s.players] as State['players'];
+  players[p] = { ...P, stood: true, memory: P.memory.slice(Math.max(0, P.memory.length - memoryLeft)) };
+  const t = { ...s, players };
+  const refuels = P.hero === 'arielle-salt' && !s.gearOff[p];
+  let best = refuels ? refuelWorth(s, p) : 0;
+  const see = (u: Uid, from: 'hand' | 'wall') => {
+    const c = cardData(idOf(t, u));
+    if (c.kind === 'attack' && !explain(t, p, u, from)) best = Math.max(best, swing(t, p, c.id) + 0.5 * opsWorth(cardDef(c.id).onHit) - w.spend * (1 + c.startup));
+  };
+  P.hand.forEach((u) => see(u, 'hand'));
+  P.wall.forEach((x) => see(x.uid, 'wall'));
+  return best;
+}
+
+/** How much this player likes a move in their main phase. Ending the turn is worth 0. */
+export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
+  const P = s.players[p];
+  const foe = s.players[p === 0 ? 1 : 0];
+  switch (m.t) {
+    case 'play': {
+      const id = idOf(s, m.uid);
+      const c = cardData(id);
+      const d = cardDef(id);
+      const each = c.kind === 'attack' && goesAgain(s, p) ? w.spend + 1 : w.spend;
+      const spent = each * (m.pitch.length + 1) + 0.12 * [m.uid, ...m.pitch].reduce((n, u) => n + w.piece(idOf(s, u)), 0);
+      if (c.kind === 'attack') {
+        const hit = swing(s, p, id);
+        return (hit >= foe.mettle ? 30 : 0) + hit ** w.big + 0.5 * opsWorth(d.onHit) + 0.7 * opsWorth(d.onConnect) + opsWorth(d.onPlay) - spent - 0.35 * c.recovery;
+      }
+      const ops = d.resolve ?? [];
+      const setup = ops.some((o) => o.op === 'next');
+      if (setup && (!P.stood || bestFollowUp(s, p, P.memory.length, w) <= 0)) return -1;
+      // Set-up cards go before the attack they help.
+      return opsWorth(ops) - spent + (setup ? 14 : 0);
+    }
+    case 'memory': {
+      const ops = cardDef(idOf(s, m.uid)).memory!.ops;
+      if (ops.some((o) => o.op === 'next')) return P.stood && bestFollowUp(s, p, P.memory.length, w) > 0 ? 15 : -1;
+      return opsWorth(ops) - 0.5 - w.spend * m.pitch.length;
+    }
+    case 'chainLink': return bestFollowUp(s, p, P.memory.length - chainLinkPrice(s, p), w) - 0.55 * m.memory.length;
+    case 'ability':
+    case 'super': {
+      const a = abilityDef(m.id);
+      if (a.attack) {
+        const hit = abilitySwing(s, p, m.id, m.wall.length);
+        return (hit >= foe.mettle ? 30 : 0) + hit ** w.big - 0.6 * m.memory.length - 1.1 * m.wall.length + opsWorth(a.attack.after);
+      }
+      switch (m.id) {
+        case 'shadowstep': return Math.max(blood(s, p) < 3 ? 0.6 : -1, bestFollowUp(s, p, P.memory.length, w) - (blood(s, p) >= 3 ? 1 : 0));
+        case 'anchor': return bestFollowUp(s, p, P.memory.length, w) - 1.1 * m.wall.length;
+        case 'refuel': return goesAgain(s, p) && bestFollowUp(s, p, P.memory.length, w) > refuelWorth(s, p) + 1 ? 0.2 : refuelWorth(s, p);
+        case 'swap-blades': return P.stood && P.wall.length >= 3 ? 9 : -1;
+        case 'gale-force': return P.wall.length < 2 && P.hand.length >= 4 && P.stood ? 12 : -1;
+        default: return opsWorth(a.ops) - 0.6 * m.memory.length;
+      }
+    }
+    default: return 0;
+  }
+}
+
+/* ------------------------------------------------------------- defending */
+
+/** What this attack does beyond damage if any of it gets through. */
+function hitExtras(s: State): number {
+  const c = s.combat!;
+  if (c.isSuper) return 0;
+  const d = cardDef(c.src);
+  return opsWorth(d.onHit) + opsWorth(c.adapt === null ? undefined : d.adapt?.[c.adapt]?.onHit);
+}
+
+/** Every distinct block, best first for this player. */
+export function blocks(s: State, p: PlayerId, w: Lean): { m: Extract<Move, { t: 'block' }>; v: number }[] {
+  const P = s.players[p];
+  const atk = currentAtk(s);
+  const limit = Math.min(blockLimit(s), P.hand.length, 6);
+  const extras = hitExtras(s);
+  const out: { m: Extract<Move, { t: 'block' }>; v: number }[] = [];
+  for (let n = 0; n <= limit; n++) {
+    for (const uids of combinations(P.hand, n)) {
+      const def = uids.reduce((x, u) => x + cardData(idOf(s, u)).def, 0);
+      const through = Math.max(0, atk - def);
+      const cost = uids.reduce((x, u) => x + w.card + 0.16 * value(s, u, w), 0);
+      const pain = w.pain * through + (through ? extras : 0) + (through >= P.mettle ? 500 + through : 0);
+      out.push({ m: { t: 'block', uids }, v: -pain - cost - 0.05 * Math.max(0, def - atk) });
+    }
+  }
+  return out.sort((a, b) => b.v - a.v);
+}
+
+/** Reactions, for either side of an exchange. Passing is worth 0. */
+export function answers(s: State, p: PlayerId, m: Move, w: Lean): number {
+  if (m.t !== 'play' && m.t !== 'memory') return -1;
+  const id = idOf(s, m.uid);
+  const d = cardDef(id);
+  const ops = (m.t === 'memory' ? d.memory!.ops : d.resolve) ?? [];
+  const cards = m.t === 'memory' ? m.pitch.length : m.pitch.length + (m.from === 'hand' ? 1 : 0.6);
+  const mine = s.active === p;
+  const spent = cards * (mine ? w.spend : w.card);
+  if (d.counters) return opsWorth(ops) + 1 - spent;
+  if (!s.combat) return -1;
+  const through = Math.max(0, currentAtk(s) - currentDef(s));
+  if (s.combat.attacker === p) {
+    const more = ops.reduce((n, o) => n + (o.op === 'attackBonus' ? (o.atk ?? 0) : 0), 0);
+    if (!more) return -1;
+    const gain = Math.max(0, currentAtk(s) + more - currentDef(s)) - through;
+    const foe = s.players[p === 0 ? 1 : 0];
+    return gain + (through === 0 && gain > 0 ? hitExtras(s) : 0) + (through < foe.mettle && through + gain >= foe.mettle ? 50 : 0) - spent;
+  }
+  if (cardData(id).kind !== 'defenceReaction' && m.t === 'play') return -1;
+  const def = m.t === 'play' ? cardData(id).def : opsWorth(ops);
+  const stopped = Math.min(def, through);
+  const perfect = def >= through;
+  const P = s.players[p];
+  return w.pain * stopped + (perfect && through ? hitExtras(s) : 0) + (perfect ? opsWorth(d.perfectGuard) : 0)
+    + (through >= P.mettle && through > 0 ? 500 : 0) - spent;
+}
+
+/* ----------------------------------------------------------------- choices */
+
+export function picks(s: State, p: PlayerId, w: Lean): string[] {
+  const d = s.decision;
+  if (d?.kind !== 'choose') return [];
+  const P = s.players[p];
+  const by = (f: (u: Uid) => number) => [...d.options].sort((a, b) => f(b) - f(a));
+  const live = (u: Uid) => (cardData(idOf(s, u)).memoryAbility ? 1 : 0);
+  switch (d.key) {
+    case 'adapt': return [currentAtk(s) >= 0 ? '0' : '1'];
+    case 'null': return by(live).slice(0, 1);
+    case 'handToWall': return by((u) => (cardData(idOf(s, u)).kind === 'attack' ? 4 : 0) + value(s, u, w)).slice(0, d.max);
+    case 'handToMemory': {
+      // Fill Memory toward a Chain Link, or toward the strong Blood levels.
+      const want = Math.max(0, 3 - P.memory.length);
+      return by((u) => -value(s, u, w)).slice(0, Math.min(d.max, Math.max(d.min, want)));
+    }
+    case 'lookTop': return keep(idOf(s, d.options[0]!)) < 3.4 ? d.options.slice(0, 1) : [];
+    case 'graveToDeck': return by((u) => value(s, u, w)).slice(0, d.max);
+    case 'blockerBonus': return d.options.slice(0, 1);
+    case 'keepBlockers': return by((u) => cardData(idOf(s, u)).def).slice(0, d.min);
+    case 'keepOneMemory': return by(live).slice(0, 1);
+    case 'memoryToDeck': {
+      // Blood Rage hurts every turn and locks your Reactions, so come out of it if you can.
+      const out = P.memory.length - 3;
+      return out <= d.max ? by((u) => -live(u)).slice(0, out) : [];
+    }
+  }
+}
+
+/** The wall card to set: an attack worth swinging later, or any spare for Arielle's gas. */
+export function setPick(s: State, p: PlayerId, w: Lean): Move {
+  const P = s.players[p];
+  if (!P.hand.length) return { t: 'set', uid: null };
+  const uid = [...P.hand].sort((a, b) => rank(b) - rank(a))[0]!;
+  function rank(u: Uid): number {
+    const c = cardData(idOf(s, u));
+    return (c.kind === 'attack' ? 3 : 0) - 0.5 * c.def + value(s, u, w);
+  }
+  return { t: 'set', uid };
+}
+
+/** A quick, sensible move for whoever is deciding. Every look ahead plays both sides with this. */
+export function reflex(s: State, w: Lean): Move {
+  const d = s.decision!;
+  const p = d.p;
+  switch (d.kind) {
+    case 'block': return blocks(s, p, w)[0]!.m;
+    case 'choose': return { t: 'choose', picks: picks(s, p, w) };
+    case 'endSet': return setPick(s, p, w);
+    case 'window': return { t: 'pass' };
+    default: {
+      let best: Move = d.kind === 'main' ? { t: 'endTurn' } : { t: 'pass' };
+      let top = 0;
+      for (const m of legalMoves(s, p)) {
+        const v = d.kind === 'main' ? likes(s, p, m, w) : answers(s, p, m, w);
+        if (v > top) [best, top] = [m, v];
+      }
+      return payWell(s, p, best, w);
+    }
+  }
+}
+
+/** Play on with reflexes until `stop` says so. */
+export function playOn(s: State, leans: [Lean, Lean], stop: (s: State) => boolean, seen?: (before: State, m: Move, after: State) => void): State {
+  for (let n = 0; n < 120 && !s.result && !stop(s); n++) {
+    const m = reflex(s, leans[s.decision!.p]);
+    const next = apply(s, m).state;
+    seen?.(s, m, next);
+    s = next;
+  }
+  return s;
+}
