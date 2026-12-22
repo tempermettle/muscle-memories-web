@@ -1,6 +1,4 @@
 import { useMemo, useState } from 'react';
-import { isReady } from '../cards/effects';
-import { DATA } from '../cards/library';
 import { Sheet } from '../table/Sheets';
 import { TERMS, termFor } from './glossary';
 import { LESSONS } from './lessons';
@@ -33,11 +31,6 @@ export function LearnPage({ go }: { go: (route: string) => void }) {
           </ol>
         </section>
       ))}
-      <section>
-        <h2>On the way</h2>
-        <p className="dim">These heroes bring their own primers when they arrive.</p>
-        <ul className="lessons">{DATA.heroes.filter((h) => !isReady(h.id)).map((h) => <li key={h.id}><div className="soon"><b>{h.name}</b><small>{h.elements.join(' and ')} · {h.archetype}</small></div></li>)}</ul>
-      </section>
       <p><button onClick={() => go('glossary')}>Open the glossary</button></p>
     </main>
   );

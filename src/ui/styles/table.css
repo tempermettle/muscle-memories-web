@@ -216,7 +216,7 @@
 .turn-banner.me { --from: 70px; }
 .turn-banner span { font: 400 clamp(28px, 6vw, 56px)/1 var(--serif); padding: 14px 48px; color: var(--paper); white-space: nowrap; background: linear-gradient(90deg, transparent, var(--side-opp) 18%, var(--side-opp) 82%, transparent); }
 .turn-banner.me span { background: linear-gradient(90deg, transparent, var(--side-me) 18%, var(--side-me) 82%, transparent); }
-.toast { position: fixed; left: 50%; bottom: 22px; z-index: 75; transform: translateX(-50%); max-width: min(560px, 90vw); background: var(--ink); color: var(--paper); border-radius: 999px; padding: 8px 16px; font-size: 12px; box-shadow: var(--shadow); pointer-events: none; }
+.toast { position: fixed; left: 50%; bottom: 22px; z-index: 75; transform: translateX(-50%); width: max-content; max-width: min(560px, 90vw); background: var(--ink); color: var(--paper); border-radius: 999px; padding: 8px 16px; font-size: 12px; box-shadow: var(--shadow); pointer-events: none; }
 .preview { position: fixed; left: 16px; top: 50%; transform: translateY(-50%); z-index: 72; pointer-events: none; --card-w: 230px; }
 .preview .card, .sheet .card, .browse .card { box-shadow: 0 18px 50px -10px rgb(0 0 0 / .5); }
 .preview.pinned { pointer-events: auto; }
@@ -335,7 +335,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
 }
 @media (max-width: 639px) {
   .coach { padding: 8px 12px; } .coach p { font-size: 13.5px; margin: 2px 0 4px; } .coach .eyebrow { display: none; }
-  .site { padding: 6px 12px; gap: 0; } .site button { padding: 6px 8px; } .site .brand { font-size: 19px; padding-left: 0; }
+  .site { padding: 6px 12px; gap: 0; } .site { flex-wrap: nowrap; } .site button { padding: 6px 5px; font-size: 12px; } .site .brand { font-size: 18px; padding-left: 0; white-space: nowrap; }
   .board { padding: 6px 8px 0; gap: 6px; }
   .side-opp { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'who piles' 'fan fan'; gap: 4px 8px; }
   .side-opp .portrait { grid-area: who; } .side-opp .piles { grid-area: piles; }

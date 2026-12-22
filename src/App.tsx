@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BOTS, botName, type BotId } from './bots/names';
 import { isReady } from './cards/effects';
-import { DATA } from './cards/library';
-import { newDuel, type DuelConfig } from './engine';
+import { DATA, deckList, heroData } from './cards/library';
+import { DecksPage } from './decks/DecksPage';
+import { check, flat } from './decks/rules';
+import { savedDecks } from './decks/store';
+import { newDuel, type DuelConfig, type FormatId } from './engine';
 import { GlossaryList, GlossarySheet, LearnPage } from './learn/LearnPage';
 import { LessonScreen } from './learn/LessonScreen';
 import { lesson as findLesson } from './learn/lessons';
@@ -40,9 +43,9 @@ export function App() {
   const [word, setWord] = useState<string | null>(null);
   const saved = savedDuel();
 
-  const deal = (heroes: [string, string], bot: BotId, arena: boolean) => {
+  const deal = ({ cfg, bot }: Setup) => {
     forgetDuel();
-    setDuel({ cfg: { seed: Math.floor(Math.random() * 2 ** 31), format: 'memento', heroes, arena }, bot, resume: false });
+    setDuel({ cfg: { ...cfg, seed: Math.floor(Math.random() * 2 ** 31) }, bot, resume: false });
     go('duel');
   };
   const resume = () => {
@@ -55,15 +58,16 @@ export function App() {
   const learning = page === 'learn' && arg ? findLesson(arg) : undefined;
   let body;
   if (page === 'duel' && duel) {
-    body = <Match1 key={duel.cfg.seed} going={duel} settings={settings} change={change} onLeave={() => go('play')} onRematch={() => deal(duel.cfg.heroes, duel.bot, duel.cfg.arena ?? false)} />;
+    body = <Match1 key={duel.cfg.seed} going={duel} settings={settings} change={change} onLeave={() => go('play')} onRematch={() => deal(duel)} />;
   } else if (learning) {
     body = <LessonScreen key={learning.id} lesson={learning} settings={settings} change={change} onLeave={() => go('learn')} onNext={(id) => go(id ? `learn/${id}` : 'play')} />;
   } else {
     body = (
       <>
-        <nav className="site" aria-label="Site"><button className="brand" onClick={() => go('')}>Muscle Memories</button>{([['learn', 'Learn'], ['play', 'Play'], ['glossary', 'Glossary']] as const).map(([to, name]) => <button key={to} className={page === to ? 'on' : ''} aria-current={page === to ? 'page' : undefined} onClick={() => go(to)}>{name}</button>)}</nav>
+        <nav className="site" aria-label="Site"><button className="brand" onClick={() => go('')}>Muscle Memories</button>{([['learn', 'Learn'], ['play', 'Play'], ['decks', 'Decks'], ['glossary', 'Glossary']] as const).map(([to, name]) => <button key={to} className={page === to ? 'on' : ''} aria-current={page === to ? 'page' : undefined} onClick={() => go(to)}>{name}</button>)}</nav>
         {page === 'learn' ? <LearnPage go={go} /> : page === 'glossary' ? <main className="page"><h1>Glossary</h1><GlossaryList /></main>
-          : page === 'play' || page === 'duel' ? <PlaySetup saved={saved !== null} resume={resume} forget={() => { forgetDuel(); change({}); }} deal={deal} /> : <Home go={go} saved={saved !== null} resume={resume} />}
+          : page === 'decks' ? <DecksPage at={route.slice('decks/'.length)} go={go} />
+          : page === 'play' || page === 'duel' ? <PlaySetup key={arg} chosen={arg} go={go} saved={saved !== null} resume={resume} forget={() => { forgetDuel(); change({}); }} deal={deal} /> : <Home go={go} saved={saved !== null} resume={resume} />}
       </>
     );
   }
@@ -86,6 +90,7 @@ function Home({ go, saved, resume }: { go: (to: string) => void; saved: boolean;
           {saved && <button className="door main" onClick={resume}><b>Continue</b><small>Your duel is where you left it.</small></button>}
           {next && <button className={`door${saved ? '' : ' main'}`} onClick={() => go(`learn/${next.id}`)}><b>Learn</b><small>Next up: {next.title}</small></button>}
           <button className="door" onClick={() => go('play')}><b>Play</b><small>Pick a hero and an opponent.</small></button>
+          <button className="door" onClick={() => go('decks')}><b>Decks</b><small>Build your own, or look through ours.</small></button>
         </div>
       )}
       {!started() && !saved && <p className="dim">Played before? <button className="link" onClick={() => go('play')}>Go straight to a duel</button></p>}
@@ -93,36 +98,69 @@ function Home({ go, saved, resume }: { go: (to: string) => void; saved: boolean;
   );
 }
 
-function PlaySetup({ saved, resume, forget, deal }: { saved: boolean; resume: () => void; forget: () => void; deal: (h: [string, string], bot: BotId, arena: boolean) => void }) {
-  const [mine, setMine] = useState(FIRST);
-  const [theirs, setTheirs] = useState('drew-blood');
+interface Setup { cfg: Omit<DuelConfig, 'seed'>; bot: BotId }
+
+/** Heroes the ready-made Memento decks were matched for. Either hero may name the other. */
+const paired = (a: string, b: string) => heroData(a).memento.balancedAgainst === b || heroData(b).memento.balancedAgainst === a;
+/** Ready-made decks that haven't had enough play yet. */
+const UNTESTED = ['paul-ariety/nostalgia'];
+
+function PlaySetup({ chosen, saved, resume, forget, deal, go }: { chosen?: string; saved: boolean; resume: () => void; forget: () => void; deal: (s: Setup) => void; go: (to: string) => void }) {
+  const decks = useMemo(savedDecks, []);
+  const from = decks.find((d) => d.id === chosen);
+  const [format, setFormat] = useState<FormatId>(from?.format ?? 'memento');
+  const [heroes, setHeroes] = useState<[string, string]>([from?.hero ?? FIRST, from?.hero === 'drew-blood' ? FIRST : 'drew-blood']);
+  const [picked, setPicked] = useState<[string, string]>([from?.id ?? '', '']);
   const [bot, setBot] = useState<BotId>('timmy');
   const [arena, setArena] = useState(false);
+  const [first, setFirst] = useState<'' | '0' | '1'>('');
   // Everyone's starting hero comes first. The rest keep the data's order.
-  const heroes = [...DATA.heroes].sort((a, b) => Number(b.id === FIRST) - Number(a.id === FIRST));
-  const pick = (title: string, value: string, set: (id: string) => void, tag: boolean) => (
+  const list = [...DATA.heroes].sort((a, b) => Number(b.id === FIRST) - Number(a.id === FIRST));
+  const both = (p: 0 | 1, x: string) => (was: [string, string]): [string, string] => (p ? [was[0], x] : [x, was[1]]);
+  const options = (p: 0 | 1) => decks.filter((d) => d.hero === heroes[p] && d.format === format);
+  const deckOf = (p: 0 | 1) => options(p).find((d) => d.id === picked[p] && !check(d).length);
+  const pick = (p: 0 | 1, title: string) => (
     <fieldset>
       <legend>{title}</legend>
-      {heroes.map((h) => (
-        <button key={h.id} className={`hero${value === h.id ? ' on' : ''}`} aria-pressed={value === h.id} disabled={!isReady(h.id)} onClick={() => set(h.id)}>
-          <b>{h.name}</b>{h.elements.join(' and ')} · {h.archetype}{tag && h.id === FIRST && <span className="pill">Start here</span>}{!isReady(h.id) && <span className="pill">Coming soon</span>}
+      {list.map((h) => (
+        <button key={h.id} className={`hero${heroes[p] === h.id ? ' on' : ''}`} aria-pressed={heroes[p] === h.id} disabled={!isReady(h.id)} onClick={() => setHeroes(both(p, h.id))}>
+          <b>{h.name}</b>{h.elements.join(' and ')} · {h.archetype}
+          {!p && h.id === FIRST && <span className="pill">Start here</span>}{!isReady(h.id) && <span className="pill">Coming soon</span>}
+          {p === 1 && format === 'memento' && !deckOf(0) && paired(heroes[0], h.id) && <span className="pill">Even match</span>}
+          {UNTESTED.includes(`${h.id}/${format}`) && <span className="pill warn">Untested deck</span>}
         </button>
       ))}
+      {options(p).length > 0 && (
+        <label className="deck-pick">Deck <select value={deckOf(p)?.id ?? ''} onChange={(e) => setPicked(both(p, e.target.value))}>
+          <option value="">Ready-made</option>
+          {options(p).map((d) => { const bad = check(d).length > 0; return <option key={d.id} value={d.id} disabled={bad}>{d.name}{bad ? ' (not finished)' : ''}</option>; })}
+        </select></label>
+      )}
     </fieldset>
   );
+  const start = () => {
+    const cards = (p: 0 | 1) => { const d = deckOf(p); return d ? flat(d) : deckList(heroes[p], format); };
+    deal({ cfg: { format, heroes, arena, ...((deckOf(0) || deckOf(1)) && { decks: [cards(0), cards(1)] }), ...(first && { first: Number(first) as 0 | 1 }) }, bot });
+  };
   return (
     <main className="page start">
       <h1>Play</h1>
       {saved && <div className="row"><button className="big-btn" onClick={resume}>Continue your duel</button><button onClick={forget}>Forget it</button></div>}
-      {pick('Your hero', mine, setMine, true)}
+      <fieldset>
+        <legend>Format</legend>
+        {([['memento', 'A quick duel with small decks, one of each card.'], ['nostalgia', 'The full-length duel, with more Mettle and bigger decks.']] as const).map(([f, line]) => <button key={f} className={`hero${format === f ? ' on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}><b>{DATA.formats[f].name}</b>{line}</button>)}
+      </fieldset>
+      {pick(0, 'Your hero')}
+      <p><button onClick={() => go('decks')}>Build a deck</button></p>
       <fieldset>
         <legend>Your opponent</legend>
         {BOTS.map((b) => <button key={b.id} className={`hero${bot === b.id ? ' on' : ''}`} aria-pressed={bot === b.id} onClick={() => setBot(b.id)}><b>{b.name}</b>{b.line}</button>)}
       </fieldset>
-      {pick('Their hero', theirs, setTheirs, false)}
+      {pick(1, 'Their hero')}
       <div className="row">
+        <label>First turn <select value={first} onChange={(e) => setFirst(e.target.value as typeof first)}><option value="">Coin flip</option><option value="0">You</option><option value="1">Them</option></select></label>
         <label><input type="checkbox" checked={arena} onChange={(e) => setArena(e.target.checked)} /> Play in an arena</label>
-        <button className="big-btn" onClick={() => deal([mine, theirs], bot, arena)}>Start a duel</button>
+        <button className="big-btn" onClick={start}>Start a duel</button>
       </div>
     </main>
   );

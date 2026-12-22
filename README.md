@@ -6,7 +6,7 @@ This is the web version: learn the game, build a deck and play a full duel again
 
 ![The duel table](docs/screenshot.png)
 
-**In progress.** Hands-on lessons take you from your first hit to beating a bot, and you can play full duels as Arielle Salt, Drew Blood, Anne Kerr, Art Tillery, Paul Ariety, Brie Auche or Cass Cade against three bots: Timmy, Johnny and Spike. The deckbuilder is still to come.
+**In progress.** Hands-on lessons take you from your first hit to beating a bot, and you can play full duels as Arielle Salt, Drew Blood, Anne Kerr, Art Tillery, Paul Ariety, Brie Auche or Cass Cade against three bots: Timmy, Johnny and Spike. Duels come in two formats, quick (Memento) and full length (Nostalgia), with ready-made decks or your own from the deckbuilder.
 
 ## Run it
 
@@ -31,6 +31,7 @@ npm run dev
 - `src/cards`: the card data, and one entry per card for what it does.
 - `src/bots`: the three bots. A bot is only ever given what a player in its seat could see, and guesses the rest.
 - `src/table`: the duel screen, drag and drop, callouts and settings.
+- `src/decks`: the deckbuilder. What makes a deck legal, share codes, and decks saved in your browser.
 - `src/learn`: the lessons, coaching, glossary and duel review. A lesson is a rigged position played on the real table by the real rules, and its numbers are read from the card data.
 - `src/ui`: the card face, and the styles. Every animation time is in `motion.css`.
 - `docs/open-rulings.md`: questions the printed rules leave open.

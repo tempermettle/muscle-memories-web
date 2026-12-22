@@ -137,3 +137,14 @@ Questions the printed rules don't settle, and what the app does for now. Values 
 | Can you use Rewrite and put down nothing? | Yes. You draw nothing. |
 | Which wall cards can Reload take? | Any of them, face up or face down. |
 | Can Closed Loop put back only some of the cards you paid? | No. All or none, and you pick their order. |
+
+## Decks and Nostalgia
+
+| Question | What the app does |
+| --- | --- |
+| Which Reactions count for the "few Reactions" warning? | Plain Reactions only. Attack Reactions and Defence Reactions can't stop a Grab. |
+| Can a card with two elements go in a deck that has only one of them? | Yes. It costs 1 more Startup, for the missing element. |
+| Can discounts remove the Startup added for a missing element? | No. They can still take off the printed pips. |
+| Can both players bring the same hero with different decks? | Yes. |
+| Does your opponent see your deck list? | No. Bots assume your hero's ready-made deck until they see something else. |
+| Can you change your deck between duels? | Yes, any time. A duel in progress keeps the deck it started with. |

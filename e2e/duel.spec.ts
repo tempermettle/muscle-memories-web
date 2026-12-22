@@ -1,16 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /** Start from a fixed seed at top speed, and fail on any error the page reports. */
-async function open(page: Page, seed: number, settings: Record<string, unknown> = {}, heroes = ['arielle-salt', 'drew-blood'], bot = 'timmy') {
+async function open(page: Page, seed: number, settings: Record<string, unknown> = {}, heroes = ['arielle-salt', 'drew-blood'], bot = 'timmy', format = 'memento') {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.addInitScript(([s, h, set, b]) => {
+  await page.addInitScript(([s, h, set, b, f]) => {
     if (sessionStorage.getItem('ready')) return;
     sessionStorage.setItem('ready', '1');
     localStorage.setItem('mm.settings', JSON.stringify({ speed: 'instant', botDelay: 0, coach: false, ...(set as object) }));
-    localStorage.setItem('mm.duel', JSON.stringify({ cfg: { seed: s, format: 'memento', heroes: h, arena: true }, bot: b, moves: [] }));
-  }, [seed, heroes, settings, bot] as const);
+    localStorage.setItem('mm.duel', JSON.stringify({ cfg: { seed: s, format: f, heroes: h, arena: true }, bot: b, moves: [] }));
+  }, [seed, heroes, settings, bot, format] as const);
   await page.goto('/#/play');
   await page.getByRole('button', { name: 'Continue your duel' }).click();
   return errors;
@@ -23,9 +23,11 @@ const main = (page: Page) => page.locator('.action-bar .big-btn');
 async function step(page: Page, n: number, press: (sel: string) => Promise<void>, confirm: () => Promise<void>) {
   const sheet = page.locator('.sheet');
   if (await sheet.count()) {
-    const option = sheet.locator('.sheet-options button, .sheet-cards button:not([disabled])');
+    // Never the same card twice, or picking two would undo itself forever.
+    const open = ".sheet-options button, .sheet-cards button:not([disabled]):not([aria-pressed='true'])";
+    const option = sheet.locator(open);
     if (await option.count()) {
-      await press('.sheet-options button, .sheet-cards button:not([disabled])');
+      await press(open);
       if (!(await sheet.count())) return;
     }
     if (await sheet.locator('.big-btn:not([disabled])').count()) await press('.sheet .big-btn');
@@ -57,7 +59,7 @@ async function playOut(page: Page, press: (sel: string) => Promise<void>, confir
       if (!/Timeout|detached|not visible|not stable/i.test(e.message)) throw e;
     });
   }
-  throw new Error('The duel never ended');
+  throw new Error(`The duel never ended: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 500)} | sheet: ${await page.locator('.sheet').allInnerTexts()}`);
 }
 
 /** Take hits, set nothing and make any choices until it's your turn to act. */
@@ -97,6 +99,15 @@ for (const [name, hero, where] of [['Anne Kerr', 'anne-kerr', 'desktop'], ['Art 
   await playOut(page, press, () => press('.action-bar .big-btn'));
   await expect(over(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+test('a full Nostalgia duel', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const errors = await open(page, 14, {}, ['cass-cade', 'art-tillery'], 'spike', 'nostalgia');
+  const press = (sel: string) => page.locator(sel).first().click({ timeout: 800, position: { x: 12, y: 20 } });
+  await playOut(page, press, () => press('.action-bar .big-btn'));
+  await expect(over(page)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

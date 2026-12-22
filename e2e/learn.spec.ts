@@ -199,7 +199,7 @@ test('a coached duel speaks up, and ends in a review', async ({ page }, info) =>
 test('all seven heroes are listed, starting with Arielle', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop');
   await open(page, 'play');
-  const mine = page.locator('fieldset').first().locator('.hero');
+  const mine = page.locator('fieldset', { hasText: 'Your hero' }).locator('.hero');
   await expect(mine).toHaveCount(7);
   await expect(mine.first()).toContainText('Arielle Salt');
   await expect(mine.first()).toHaveAttribute('aria-pressed', 'true');

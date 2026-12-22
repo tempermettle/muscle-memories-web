@@ -1,0 +1,71 @@
+/* The deckbuilder. Shared pieces (cards, sheets, buttons) are in table.css. */
+.deck-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.shelf { list-style: none; padding: 0; margin: 14px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; }
+.shelf li { min-width: 0; }
+.shelf .door { width: 100%; padding: 14px 16px; overflow-wrap: anywhere; } .shelf b { font: 400 24px/1.1 var(--serif); display: block; }
+.shelf .deck-acts { margin: 6px 0 0; }
+.fine, .page small.fine { color: var(--go); }
+.warning { color: var(--warn); } .warning ul { margin: 0; padding-left: 20px; }
+.gone { background: var(--sel-bg); padding: 8px 12px; border-radius: 8px; }
+textarea { font: 13px/1.45 var(--mono); color: var(--ink); background: var(--card); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; width: 100%; resize: vertical; }
+
+.builder { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; max-width: 1500px; margin: 0 auto; padding: 16px 18px 40px; }
+.pool { min-width: 0; }
+.filters { display: grid; gap: 10px; }
+.els { display: flex; flex-wrap: wrap; gap: 6px; } .els button { display: flex; gap: 6px; align-items: center; padding: 4px 10px 4px 6px; }
+.selects { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; }
+.selects label > span { display: block; font-size: 11px; color: var(--muted); } .selects .tickbox { padding: 5px 0; }
+.more-btn { display: none; }
+.pool-grid { --card-w: 200px; list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, var(--card-w)); gap: 20px 16px; justify-content: space-evenly; }
+.pool-grid li.never .card-btn { opacity: .5; }
+.under { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 8px; }
+.stepper { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.stepper button { width: 30px; height: 30px; min-height: 0; padding: 0; font-size: 17px; line-height: 1; } .stepper button[aria-disabled='true'] { opacity: .45; }
+.stepper b { min-width: 20px; text-align: center; font-size: 15px; } .stepper .none { color: var(--muted); font-weight: 400; }
+
+.deck-panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 14px 16px; min-width: 0; align-self: start; position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+/* Being a drop target must not unpin it. */
+.dz.ok > .deck-panel { position: sticky; } .dz.ok > .deck-panel::after { top: 4px; }
+.deck-panel p { margin: 4px 0; } .deck-panel h3 { font: 400 20px/1.2 var(--serif); margin: 16px 0 4px; }
+.deck-name { width: 100%; font: 400 28px/1.2 var(--serif); color: var(--ink); background: none; border: 0; border-bottom: 1px dashed var(--line); padding: 2px 0; }
+.legality { margin-top: 10px; } .legality > b { font: 400 34px/1 var(--serif); display: inline-block; }
+.legality ul { list-style: none; margin: 4px 0; padding: 0; } .legality .link { color: var(--warn); text-align: left; padding: 3px 0; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding: 3px 0; } .rows li.bad .row-name { color: var(--warn); font-weight: 600; }
+.row-name { flex: 1; min-width: 0; border: 0; background: none; text-align: left; padding: 4px 0; display: flex; align-items: center; gap: 7px; touch-action: manipulation; }
+.row-els { display: inline-flex; gap: 2px; background: #fff; border-radius: 4px; padding: 2px; } .row-els svg { width: 14px; height: 14px; display: block; }
+
+.shape dl { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0; } .shape dt { font-size: 11px; color: var(--muted); } .shape dd { margin: 0; font: 400 22px/1.1 var(--serif); }
+.curve { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; max-width: 320px; }
+.curve li { display: grid; grid-template-rows: auto 64px auto; text-align: center; }
+.curve i { background: var(--accent); border-radius: 3px 3px 0 0; transform-origin: bottom; transition: transform var(--t-bar) ease; }
+.curve b { border-top: 1px solid var(--rule); font-weight: 400; } .curve span { color: var(--muted); }
+.pips { list-style: none; margin: 6px 0; padding: 0; } .pips li { display: flex; gap: 7px; align-items: center; margin: 3px 0; }
+
+.big-card { display: flex; flex-wrap: wrap; gap: 18px; margin: 12px 0; justify-content: center; --card-w: min(300px, 78vw); } .big-card > div:last-child { flex: 1 1 200px; max-width: 340px; }
+.share { margin: 14px 0; display: grid; gap: 6px; justify-items: start; } .share textarea { overflow-wrap: anywhere; }
+.sheet .playable .card { box-shadow: 0 0 0 3px var(--go); } .sheet .spent { opacity: .35; }
+.builder-tabs { display: none; }
+
+.pop { display: inline-block; animation: hp-pop var(--t-hp) ease-out; }
+.reflow { animation: reflow var(--t-reflow) var(--ease-slide); }
+.fly { position: fixed; z-index: 1000; margin: 0; pointer-events: none; animation: fly var(--t-travel) var(--ease-slide) both; }
+
+@media (max-width: 1023px) {
+  .builder { display: block; padding-bottom: 90px; }
+  .builder.show-cards .deck-panel, .builder.show-deck .pool { display: none; }
+  .deck-panel { position: static; max-height: none; }
+  .builder-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); }
+  .builder-tabs button { min-height: 44px; }
+  .toast { bottom: 78px; }
+}
+@media (max-width: 639px) {
+  .builder { padding: 10px 12px 90px; }
+  .pool-grid { --card-w: min(158px, calc(50vw - 20px)); gap: 16px 10px; }
+  .more-btn { display: block; } .filters:not(.more) .els, .filters:not(.more) .selects { display: none; }
+  .under { flex-wrap: wrap; justify-content: flex-end; }
+  .els button { flex: 1 1 28%; justify-content: center; }
+  .selects label:not(.tickbox) { flex: 1 1 40%; } .selects select { width: 100%; min-height: 44px; }
+}
+@media (pointer: coarse) { .stepper button { width: 44px; height: 44px; } .tickbox { min-height: 44px; display: flex; align-items: center; gap: 6px; } }
+.deck-pick { grid-column: 1 / -1; }

@@ -7,8 +7,8 @@ const TOUCH_HOLD = 220;
 const EDGE = 64;
 
 export type DragFrom = 'hand' | 'wall' | 'memory';
-/** `minion:` is one of their minions, by its uid. */
-export type Target = 'stage' | 'memory' | 'wall' | 'theirWall' | `minion:${Uid}`;
+/** `minion:` is one of their minions, by its uid. `deck` and `pool` are the two halves of the deckbuilder. */
+export type Target = 'stage' | 'memory' | 'wall' | 'theirWall' | 'deck' | 'pool' | `minion:${Uid}`;
 export interface Dragged { uid: Uid; from: DragFrom }
 
 export interface DragRules {
@@ -25,7 +25,7 @@ interface Api {
 }
 const Ctx = createContext<Api | null>(null);
 
-const TARGETS: Target[] = ['stage', 'memory', 'wall', 'theirWall'];
+const TARGETS: Target[] = ['stage', 'memory', 'wall', 'theirWall', 'deck', 'pool'];
 
 /** Pointer drag and drop. Touch holds to pick up, so a quick swipe still scrolls. */
 export function DragLayer({ rules, children }: { rules: DragRules; children: ReactNode }) {
@@ -132,7 +132,7 @@ export function DragLayer({ rules, children }: { rules: DragRules; children: Rea
       if (ev.key === 'Escape' && active) { ev.preventDefault(); ev.stopPropagation(); end(false); }
     }, false);
     on('contextmenu', (ev) => { ev.preventDefault(); if (active && !touch) end(false); }, false);
-    on('blur', () => end(false));
+    on('blur', (ev) => ev.target === window && end(false)); // Leaving the window, not a button losing focus as you press the card.
     on('touchmove', (ev) => { if ((armed || active) && ev.cancelable) ev.preventDefault(); }, false);
     cancel.current = () => end(false);
   }, []);

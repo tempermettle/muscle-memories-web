@@ -19,6 +19,9 @@
   /* 220ms to turn over, 260ms to travel. */
   --t-unwall: calc(var(--speed) * 480ms);
   --t-sprung: calc(var(--speed) * 900ms);
+  --t-travel: calc(var(--speed) * 260ms);
+  --t-reflow: calc(var(--speed) * 200ms);
+  --t-bar: calc(var(--speed) * 300ms);
   --t-crumb: calc(var(--speed) * 320ms);
   --t-crumb-gap: calc(var(--speed) * 110ms);
   --t-boom: calc(var(--speed) * 620ms);
@@ -69,6 +72,8 @@
 @keyframes sprung { 0% { opacity: 0; transform: scaleX(.2); } 30%, 60% { opacity: .55; transform: none; } to { opacity: 0; } }
 @keyframes warm { 0% { opacity: 0; } 45% { opacity: 1; } to { opacity: 0; } }
 @keyframes crumb { 0% { opacity: 0; transform: translateY(-16px) scale(1.5); } 70% { opacity: 1; transform: translateY(1px); } }
+@keyframes reflow { 0% { transform: translate(var(--fx), var(--fy)); } }
+@keyframes fly { to { opacity: .3; transform: translate(var(--dx), var(--dy)) scale(.2); } }
 @keyframes callout {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2) skew(-8deg); }
   14% { opacity: 1; transform: translate(-50%, -50%) scale(1) skew(-8deg); }
