@@ -99,6 +99,20 @@ export type Op =
   | { op: 'recall'; n: number }
   /** The fighter across from you can't stand for the rest of this turn. */
   | { op: 'cantStand' }
+  /** Put up to this many cards from hand into your graveyard. */
+  | { op: 'prep'; n: number }
+  | { op: 'gain'; n: number }
+  | { op: 'standMinions' }
+  /** Bring a minion back from your graveyard. It attacks at once. */
+  | { op: 'rise' }
+  | { op: 'moreRise'; n: number; free?: true }
+  | { op: 'benchMinion' }
+  /** Look at your top cards, bin any, and put the rest back in any order. */
+  | { op: 'sortTop'; n: number }
+  | { op: 'salvage' }
+  /** Destroy one of your minions to weaken the attack by its printed DEF. */
+  | { op: 'offer' }
+  | { op: 'stale'; spare?: Uid }
   | { op: 'keepOneMemory' }
   | { op: 'memoryToDeck'; max: number };
 
@@ -127,7 +141,9 @@ export type Step =
   | { op: 'strike' }
   | { op: 'finishAttack' }
   | { op: 'finishItem' }
-  | { op: 'chosen'; key: ChoiceKey; picks: string[]; held?: Uid[]; either?: Either[]; then?: Op[] };
+  /** This minion attacks: the other fighter, or one of their minions. */
+  | { op: 'minionAttack'; uid: Uid; at?: Uid }
+  | { op: 'chosen'; key: ChoiceKey; picks: string[]; held?: Uid[]; either?: Either[]; then?: Op[]; /** How many cards were on offer. */ of?: number };
 
 /** `p` is the player the step belongs to: the effect's controller. */
 export type Task = (Op | Step) & { p: PlayerId; src: string };
@@ -136,7 +152,8 @@ export type ChoiceKey =
   | 'adapt' | 'null' | 'handToWall' | 'handToMemory' | 'lookTop' | 'graveToDeck'
   | 'blockerBonus' | 'keepBlockers' | 'keepOneMemory' | 'memoryToDeck' | 'swapHand' | 'swapMemory' | 'either'
   | 'burn' | 'plant' | 'passBack' | 'tickOne' | 'throwBombs' | 'bombOrder' | 'lookHand'
-  | 'magnetize' | 'recall' | 'arc';
+  | 'magnetize' | 'recall' | 'arc'
+  | 'prep' | 'rise' | 'aim' | 'benchMinion' | 'sortGrave' | 'sortOrder' | 'salvage' | 'offer' | 'yeast';
 
 /* ------------------------------------------------------------------ state */
 
@@ -144,13 +161,23 @@ export interface CardInst { uid: Uid; id: string; owner: PlayerId }
 /** A live bomb on top of a wall. It uses no slot, and stays if the card under it leaves. */
 export interface Bomb { uid: Uid; wall: PlayerId; fuse: number }
 /** `guard`: a Tatami card, which can block once from the wall. */
-export interface WallSlot { uid: Uid; faceUp: boolean; guard?: true }
+export interface WallSlot { uid: Uid; faceUp: boolean; guard?: true; stood?: boolean; crumbs?: number }
+/** A minion in play: a wall card that stands or rests, and counts the damage it has taken. */
+export interface MinionSlot extends WallSlot { stood: boolean; crumbs: number }
 
 /** `guardCrush` 0 means none. */
 export interface NextAttack { atk: number; less: number; drawIfFull: number; guardCrush: number; undertow: boolean }
 
 export interface TurnFlags {
   attacks: number;
+  /** How many of them came from anywhere but your hand (arena). */
+  away: number;
+  /** Attacks your minions made this turn. */
+  minions: number;
+  /** Times you used Rise, extra ones you may still use, and whether they're free. */
+  rises: number;
+  moreRises: number;
+  freeRise: boolean;
   /** One of your attacks has dealt damage this turn (Opening). */
   hit: boolean;
   next: NextAttack;
@@ -211,7 +238,8 @@ export interface StackItem {
   uid: Uid | null;
   /** Card id, or the hero ability or super id. */
   src: string;
-  from: 'hand' | 'wall' | 'memory' | 'hero' | 'bomb';
+  /** `minion`: a minion in play is attacking. It stays in its slot. */
+  from: 'hand' | 'wall' | 'memory' | 'hero' | 'bomb' | 'minion';
   target: number | null;
   /** Extra damage this Grab was charged with. */
   more?: number;
@@ -225,6 +253,9 @@ export interface Combat {
   isSuper: boolean;
   /** A bomb going off. Nobody's fighter is swinging. */
   isBomb: boolean;
+  /** The minion that is attacking, and the one being attacked instead of the fighter. */
+  minion: Uid | null;
+  at: Uid | null;
   from: StackItem['from'];
   baseAtk: number;
   /** Flat bonuses with the name of what gave them, so the table can explain the number. */
@@ -232,6 +263,8 @@ export interface Combat {
   guardCrush: number[];
   adapt: number | null;
   firstThisTurn: boolean;
+  /** That player's first attack this turn from anywhere but their hand (arena). */
+  firstAway: boolean;
   undertow: boolean;
   blockers: { uid: Uid; bonus: number; from: 'hand' | 'wall' }[];
   guards: { src: string; p: PlayerId; n: number }[];
@@ -293,10 +326,12 @@ export interface State {
 export interface Payment { pitch: Uid[]; memory: Uid[] }
 
 export type Move =
-  | ({ t: 'play'; uid: Uid; from: 'hand' | 'wall' } & Payment)
+  /** `at` is the minion an attack goes for. Without it, it goes for the fighter. */
+  | ({ t: 'play'; uid: Uid; from: 'hand' | 'wall'; at?: Uid } & Payment)
+  | { t: 'minion'; uid: Uid; memory: Uid[]; at?: Uid }
   | { t: 'memory'; uid: Uid; pitch: Uid[] }
   | { t: 'ability'; id: string; memory: Uid[]; wall: Uid[]; pitch?: Uid[] }
-  | { t: 'super'; id: string; memory: Uid[]; wall: Uid[]; pitch?: Uid[] }
+  | { t: 'super'; id: string; memory: Uid[]; wall: Uid[]; pitch?: Uid[]; at?: Uid }
   /** `into` names a Skim card, for a cheaper price. */
   | { t: 'chainLink'; memory: Uid[]; into?: Uid }
   | { t: 'block'; uids: Uid[] }
@@ -325,8 +360,13 @@ export type EventBody =
   | { e: 'block'; uids: Uid[]; def: number }
   | { e: 'counter'; target: StackItem; by: string }
   | { e: 'fizzle'; item: StackItem }
-  | { e: 'resolve'; item: StackItem; outcome: 'hit' | 'blocked' | 'full' | 'done'; atk: number; def: number; damage: number }
+  | { e: 'resolve'; item: StackItem; outcome: 'hit' | 'blocked' | 'full' | 'done' | 'gone'; atk: number; def: number; damage: number; at?: Uid }
   | { e: 'damage'; to: PlayerId; n: number; mettle: number; src: string }
+  | { e: 'gain'; n: number; mettle: number; src: string }
+  | { e: 'minionEnter'; uid: Uid; how: 'play' | 'rise' | 'bench' }
+  | { e: 'minionLeave'; uid: Uid; to: Zone }
+  /** `n` is how many it has now. */
+  | { e: 'crumbs'; uid: Uid; n: number; add: number }
   | { e: 'perfectGuard'; src: string }
   | { e: 'guardBreak'; arena: string }
   | { e: 'stand'; reason: StandReason | 'turn' }

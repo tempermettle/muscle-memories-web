@@ -14,7 +14,7 @@ export const freshNext = (): NextAttack => ({ atk: 0, less: 0, drawIfFull: 0, gu
 
 export function freshTurn(): TurnFlags {
   return {
-    attacks: 0, hit: false, next: freshNext(), grab: { less: 0, more: 0 }, chainLess: 0, noRecoveryLess: 0,
+    attacks: 0, away: 0, minions: 0, rises: 0, moreRises: 0, freeRise: false, hit: false, next: freshNext(), grab: { less: 0, more: 0 }, chainLess: 0, noRecoveryLess: 0,
     chainReady: false, shadowReady: false, galeForce: false, used: [], into: null, cheapLink: false, booms: 0, cantStand: false, guardBroke: false,
   };
 }
@@ -83,8 +83,9 @@ export function queue(d: Draft, ...tasks: Task[]): void {
 
 const isPublic = (z: Zone) => z === 'memory' || z === 'grave' || z === 'stack' || z === 'block' || z === 'bomb';
 
-export interface MoveOptions { faceUp?: boolean; guard?: true; bottom?: boolean; reason: string }
+export interface MoveOptions { faceUp?: boolean; guard?: true; minion?: { stood: boolean }; bottom?: boolean; reason: string }
 
+/** Takes a card out of its zone, and says if everyone had seen it. */
 function take(P: PlayerState, uid: Uid, from: Zone): boolean {
   if (from === 'wall') {
     const i = P.wall.findIndex((w) => w.uid === uid);
@@ -103,20 +104,22 @@ function take(P: PlayerState, uid: Uid, from: Zone): boolean {
 export function moveCard(d: Draft, uid: Uid, from: Zone, to: Zone, o: MoveOptions): void {
   const owner = ownerOf(d.s, uid);
   const P = d.s.players[owner];
+  const minion = from === 'wall' && P.wall.some((w) => w.uid === uid && w.crumbs !== undefined);
   const wasUp = take(P, uid, from);
   const faceUp = to === 'wall' ? (o.faceUp ?? false) : isPublic(to);
-  if (to === 'wall') P.wall.push(o.guard ? { uid, faceUp, guard: true } : { uid, faceUp });
+  if (to === 'wall') P.wall.push(o.guard ? { uid, faceUp, guard: true } : o.minion ? { uid, faceUp, stood: o.minion.stood, crumbs: 0 } : { uid, faceUp });
   else if (to === 'deck') {
     if (o.bottom === false) P.deck.unshift(uid);
     else P.deck.push(uid);
   } else if (to !== 'stack' && to !== 'block' && to !== 'bomb') P[to].push(uid);
   emit(d, owner, { e: 'move', uid, owner, from, to, faceUp: wasUp || faceUp, reason: o.reason });
+  if (minion) emit(d, owner, { e: 'minionLeave', uid, to });
 }
 
 export const activeArena = (s: State): string | null => (s.arenaOn ? (s.arena[0] ?? null) : null);
 
-/** An arena can change how many cards a wall holds. Crowded Kitchen arrives with its hero. */
-export const wallLimit = (s: State, p: PlayerId): number => s.players[p].wallSize + (activeArena(s) === 'tatami-room' ? 1 : 0);
+/** An arena can change how many cards a wall holds. */
+export const wallLimit = (s: State, p: PlayerId): number => s.players[p].wallSize + (activeArena(s) === 'tatami-room' ? 1 : activeArena(s) === 'crowded-kitchen' ? -1 : 0);
 export const wallRoom = (s: State, p: PlayerId): number => Math.max(0, wallLimit(s, p) - s.players[p].wall.length);
 
 /* ------------------------------------------------------------ life and deck */
@@ -207,4 +210,4 @@ export const attackOnStack = (s: State): StackItem | null =>
   s.combat ? (s.stack.find((i) => i.id === s.combat!.item) ?? null) : null;
 
 /** Card id and name behind a stack item, for events and messages. */
-export const itemName = (i: StackItem): string => (i.uid || i.from === 'memory' ? cardData(i.src).name : i.src);
+export const itemName = (i: StackItem): string => (i.uid || i.from === 'memory' || i.from === 'minion' ? cardData(i.src).name : i.src);

@@ -1,6 +1,7 @@
 import { DATA } from '../cards/library';
 import { bombsInHand, bombsOf, canStick } from './bombs';
-import { canTakeTop, other, wallLimit } from './core';
+import { minionsInGrave, minionsOf, riseIsFree, risesLeft } from './minions';
+import { canTakeTop, other, wallLimit, wallRoom } from './core';
 import type { Element, FormatId, Op, PlayerId, State } from './types';
 
 export interface AbilityDef {
@@ -38,6 +39,9 @@ export interface AbilityDef {
   attack?: { atk: number; guardCrush: number; perVent?: number; after?: Op[] };
 }
 
+/** What Arielle's blade counter adds to her attacks. */
+export const BLADE = 1;
+
 export const has = (s: State, p: PlayerId, hero: string): boolean => s.players[p].hero === hero && !s.gearOff[p];
 
 /** Is this player's opponent tethered to them? */
@@ -58,6 +62,25 @@ const cantStand = (s: State, p: PlayerId): string | null => {
 };
 
 export const ABILITIES: AbilityDef[] = [
+  {
+    id: 'rise', hero: 'brie-auche', name: 'Rise', how: 'free', isSuper: false,
+    memory: (s, p) => (riseIsFree(s, p) ? 0 : 1), vent: noVent,
+    blocked: (s, p) => (risesLeft(s, p) <= 0 ? 'you already used it this turn'
+      : !minionsInGrave(s, p).length ? 'there is no minion in your graveyard'
+        : wallRoom(s, p) ? null : 'your wall has no empty slot'),
+    ops: [{ op: 'rise' }],
+  },
+  {
+    id: 'fresh-batch', hero: 'brie-auche', name: 'Fresh Batch', how: 'free', isSuper: true,
+    memory: superPrice, vent: noVent, blocked: () => null,
+    ops: [{ op: 'moreRise', n: 2, free: true }],
+  },
+  {
+    id: 'peace-offering', hero: 'brie-auche', name: 'Peace Offering', how: 'reaction', defence: true, isSuper: true,
+    memory: superPrice, vent: noVent,
+    blocked: (s, p) => (minionsOf(s, p).length ? null : 'you have no minion in play'),
+    ops: [{ op: 'offer' }],
+  },
   {
     id: 'magnetize', hero: 'paul-ariety', name: 'Magnetize', how: 'end', isSuper: false,
     memory: () => 1, vent: noVent,

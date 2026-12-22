@@ -7,7 +7,8 @@ const TOUCH_HOLD = 220;
 const EDGE = 64;
 
 export type DragFrom = 'hand' | 'wall' | 'memory';
-export type Target = 'stage' | 'memory' | 'wall' | 'theirWall';
+/** `minion:` is one of their minions, by its uid. */
+export type Target = 'stage' | 'memory' | 'wall' | 'theirWall' | `minion:${Uid}`;
 export interface Dragged { uid: Uid; from: DragFrom }
 
 export interface DragRules {

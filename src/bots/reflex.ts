@@ -1,11 +1,11 @@
 import { cardDef } from '../cards/effects';
 import { cardData } from '../cards/library';
 import {
-  abilityDef, apply, counterTargets, grabDamage, grabParts, grabSize, armed, blockLimit, bombsInHand, bombsOf, passable, plantable, blockPool, blood, chainLinkPrice, currentAtk, currentDef, explain, legalMoves, opsOf, playPrice, tethered, wallLimit, withBlockers,
+  abilityDef, apply, counterTargets, grabDamage, grabParts, grabSize, armed, blockLimit, bombsInHand, bombsOf, passable, plantable, blockPool, blood, chainLinkPrice, currentAtk, currentDef, incoming, minionAt, lifeOf, minionsInGrave, risesLeft, wallRoom, explain, legalMoves, opsOf, playPrice, tethered, wallLimit, withBlockers,
   type Move, type Op, type PlayerId, type State, type Uid,
 } from '../engine';
 import { combinations, memorySuggestion, pitchOptions } from '../engine/cost';
-import { abilitySwing, idOf, keep, opsWorth, swing } from './worth';
+import { abilitySwing, hitMinion, idOf, keep, minionSwing, minionWorth, opsWorth, swing } from './worth';
 
 /** How a player leans. The three bots, and their picture of you, are sets of these. */
 export interface Lean {
@@ -122,6 +122,15 @@ function directWorth(s: State, p: PlayerId, id: string): number {
   return n - (spare ? 0.6 : 1.3) * cost;
 }
 
+/** What a minion does on the turn it comes up, and what it's worth after that. */
+function riseWorth(s: State, p: PlayerId, u: Uid): number {
+  const c = cardData(idOf(s, u));
+  const d = cardDef(c.id);
+  return minionSwing(s, p, u) + 0.5 * opsWorth(d.onHit) + opsWorth(d.onPlay) + 0.8 * Math.max(0, c.def - 1) + (d.leads || d.freeRise ? 1.5 : 0);
+}
+/** Minions this player could still bring back this turn if they had more Rises. */
+const moreToRise = (s: State, p: PlayerId): number => Math.min(minionsInGrave(s, p).length, wallRoom(s, p)) - risesLeft(s, p);
+
 /** How much this player likes a move in their main phase. Ending the turn is worth 0. */
 export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
   const P = s.players[p];
@@ -135,10 +144,15 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
       const spent = each * (m.pitch.length + 1) + 0.12 * [m.uid, ...m.pitch].reduce((n, u) => n + w.piece(idOf(s, u)), 0);
       if (c.kind === 'attack') {
         const hit = swing(s, p, id);
+        if (m.at) return hitMinion(s, m.at, hit) + opsWorth(d.onHit) + 0.7 * opsWorth(d.onConnect) + opsWorth(d.onPlay) + bombSwing(s, p) - spent - 0.35 * c.recovery;
         return (hit >= foe.mettle ? 30 : 0) + hit ** w.big + 0.5 * opsWorth(d.onHit) + 0.7 * opsWorth(d.onConnect) + opsWorth(d.onPlay) + bombSwing(s, p) - spent - 0.35 * c.recovery;
       }
       // It lands next turn, after they've had a chance to send it back.
       if (c.kind === 'bomb') return 0.6 * blast(s, [m.uid]) - spent - 0.35 * c.recovery;
+      // It can't attack until next turn, and it takes this one to put down.
+      if (c.kind === 'minion') return 0.45 * keep(id) - spent - 0.35 * c.recovery;
+      if (id === 'preheat') return s.active === p && moreToRise(s, p) > 0 ? 4 - spent : -1;
+      if (id === 'bench-rest') return P.hand.some((u) => u !== m.uid && cardData(idOf(s, u)).kind === 'minion') && wallRoom(s, p) > 1 ? 1.9 - spent : -1;
       if (id === 'wind-up' && !bombsInHand(s, p).length && !armed(s, p).length) return 0.5 - spent;
       const size = grabSize(id, true);
       if (size) {
@@ -151,6 +165,12 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
       if (setup && (!P.stood || bestFollowUp(s, p, P.memory.length, w) <= 0)) return -1;
       // Set-up cards go before the attack they help.
       return opsWorth(ops) - spent + (setup ? 14 : 0);
+    }
+    case 'minion': {
+      const d = cardDef(idOf(s, m.uid));
+      const hit = minionSwing(s, p, m.uid);
+      if (m.at) return hitMinion(s, m.at, hit) + opsWorth(d.onHit) + opsWorth(d.onPlay) - 0.35 * m.memory.length;
+      return (hit >= foe.mettle ? 30 : 0) + hit ** w.big + 0.5 * opsWorth(d.onHit) + opsWorth(d.onPlay) + 0.5 * bombSwing(s, p) - 0.35 * m.memory.length;
     }
     case 'memory': {
       const ops = cardDef(idOf(s, m.uid)).memory!.ops;
@@ -165,6 +185,7 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
       const a = abilityDef(m.id);
       if (a.attack) {
         const hit = abilitySwing(s, p, m.id, m.wall.length);
+        if (m.t === 'super' && m.at) return hitMinion(s, m.at, hit) - 0.6 * m.memory.length - 1.1 * m.wall.length + opsWorth(a.attack.after);
         return (hit >= foe.mettle ? 30 : 0) + hit ** w.big - 0.6 * m.memory.length - 1.1 * m.wall.length + opsWorth(a.attack.after);
       }
       switch (m.id) {
@@ -185,6 +206,8 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
           const hit = grabHit(s, p, grabSize(m.id, false));
           return (hit >= foe.mettle ? 40 : 0) + 1.2 * hit ** w.big - 0.9 * m.memory.length;
         }
+        case 'rise': return Math.max(...minionsInGrave(s, p).map((u) => riseWorth(s, p, u))) - 0.4 * m.memory.length;
+        case 'fresh-batch': return 4.5 * Math.min(2, moreToRise(s, p)) - 0.9 * m.memory.length;
         case 'hook-throw': return hookWorth(s, p) - w.spend;
         case 'sanzu-crossing':
         case 'hand-cannon': return directWorth(s, p, m.id);
@@ -202,11 +225,15 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
 /** What this attack does beyond damage if any of it gets through. */
 function hitExtras(s: State): number {
   const c = s.combat!;
-  const sent = (s.players[c.attacker === 0 ? 1 : 0].magnet ? 2.5 : 0) + (c.isBomb ? 0 : passable(s, c.attacker).length ? 2.5 : 0);
+  const sent = (!c.at && s.players[c.attacker === 0 ? 1 : 0].magnet ? 2.5 : 0) + (c.isBomb ? 0 : passable(s, c.attacker).length ? 2.5 : 0);
   if (c.isSuper) return sent;
   const d = cardDef(c.src);
   return sent + (c.undertow ? 0.6 : 0) + opsWorth(d.onHit) + opsWorth(c.adapt === null ? undefined : d.adapt?.[c.adapt]?.onHit);
 }
+
+/** A minion that blocks is one she can Rise, so she'd rather block with those. */
+const fuel = (s: State, p: PlayerId, u: Uid): number =>
+  (s.players[p].hero === 'brie-auche' && !s.gearOff[p] && cardData(idOf(s, u)).kind === 'minion' ? (minionsInGrave(s, p).length ? 0.9 : 1.8) : 0);
 
 /** Every distinct block, best first for this player. */
 export function blocks(s: State, p: PlayerId, w: Lean): { m: Extract<Move, { t: 'block' }>; v: number }[] {
@@ -222,7 +249,7 @@ export function blocks(s: State, p: PlayerId, w: Lean): { m: Extract<Move, { t: 
       const def = uids.reduce((x, u) => x + cardData(idOf(s, u)).def, 0);
       const through = Math.max(0, atk - def);
       // Tatami cards in the wall are there to block.
-      const cost = uids.reduce((x, u) => x + (P.hand.includes(u) ? w.card + 0.16 * value(s, u, w) + 0.6 * heldBack(s, u) : 1), 0);
+      const cost = uids.reduce((x, u) => x + (P.hand.includes(u) ? w.card + 0.16 * value(s, u, w) + 0.6 * heldBack(s, u) - fuel(s, p, u) : 1), 0);
       const pain = w.pain * through + (through ? extras : 0) + (through >= P.mettle ? 500 + through : 0);
       out.push({ m: { t: 'block', uids }, v: -pain - cost - 0.05 * Math.max(0, def - atk) });
     }
@@ -272,6 +299,13 @@ export function answers(s: State, p: PlayerId, m: Move, w: Lean): number {
     const saved = Math.min(4, now);
     return w.pain * saved + (saved === now && now ? hitExtras(s) : 0) + (plantable(s, p).length ? 2 : 0) + (now >= s.players[p].mettle && saved ? 400 : 0) - 1.1 * m.memory.length;
   }
+  if (m.t === 'super' && m.id === 'peace-offering') {
+    if (!s.combat || s.combat.attacker === p || s.combat.at) return -1;
+    const now = incoming(s);
+    const give = offered(s, p);
+    const saved = Math.min(now, cardData(idOf(s, give)).def);
+    return w.pain * saved + (saved === now && now ? hitExtras(s) : 0) + (now >= s.players[p].mettle && saved ? 400 : 0) - minionWorth(s, give) - 0.8 * m.memory.length;
+  }
   if (m.t === 'super') return directWorth(s, p, m.id);
   if (m.t !== 'play' && m.t !== 'memory') return -1;
   const id = idOf(s, m.uid);
@@ -295,6 +329,13 @@ export function answers(s: State, p: PlayerId, m: Move, w: Lean): number {
     return gain + (through === 0 && gain > 0 ? hitExtras(s) : 0) + (through < foe.mettle && through + gain >= foe.mettle ? 50 : 0) - spent;
   }
   if (cardData(id).kind !== 'defenceReaction' && m.t === 'play') return -1;
+  if (s.combat.at) {
+    // Only a minion is at stake, so it's worth a card only if that saves a good one.
+    const target = minionAt(s, s.combat.at);
+    if (!target || m.t !== 'play') return -1;
+    const life = lifeOf(s, target);
+    return through >= life && through - cardData(id).def < life ? minionWorth(s, target.uid) - spent : -1;
+  }
   const caught = m.t === 'play' && stops(s, id);
   const extra = (id === 'thorn-catch' && tethered(s, p) ? 3 : 0) + (id === 'hidden-blade' && m.t === 'play' && m.from === 'wall' ? 2 : 0) + (d.goesTo === 'wall' ? 1 : 0);
   const def = caught ? through : m.t === 'play' ? cardData(id).def + liveDef(s, p, id, m) : opsWorth(ops);
@@ -303,6 +344,14 @@ export function answers(s: State, p: PlayerId, m: Move, w: Lean): number {
   const P = s.players[p];
   return extra + (caught ? 0.8 * s.combat.blockers.length : 0) + w.pain * stopped + (perfect && through ? hitExtras(s) : 0) + (perfect ? opsWorth(d.perfectGuard) : 0)
     + (through >= P.mettle && through > 0 ? 500 : 0) - spent;
+}
+
+/** The minion to give up: the smallest one that stops it all, or else the one that stops the most. */
+function offered(s: State, p: PlayerId): Uid {
+  const now = incoming(s);
+  const all = s.players[p].wall.filter((x) => x.crumbs !== undefined).map((x) => x.uid);
+  const def = (u: Uid) => cardData(idOf(s, u)).def;
+  return all.sort((a, b) => Math.min(now, def(b)) - Math.min(now, def(a)) || minionWorth(s, a) - minionWorth(s, b))[0]!;
 }
 
 /* ----------------------------------------------------------------- choices */
@@ -316,6 +365,26 @@ export function picks(s: State, p: PlayerId, w: Lean): string[] {
   switch (d.key) {
     case 'adapt': return [currentAtk(s) >= 0 ? '0' : '1'];
     case 'null': return by(live).slice(0, 1);
+    // A minion in the graveyard is one to Rise. Anything else stays in hand.
+    case 'prep': {
+      const minions = by((u) => (s.active === p ? riseWorth(s, p, u) : -keep(idOf(s, u)))).filter((u) => cardData(idOf(s, u)).kind === 'minion');
+      return minions.slice(0, d.max);
+    }
+    case 'rise': return by((u) => riseWorth(s, p, u)).slice(0, 1);
+    case 'aim': {
+      const uid = d.src.split(':')[1]!;
+      const hit = minionSwing(s, p, uid);
+      const extra = 0.5 * opsWorth(cardDef(idOf(s, uid)).onHit);
+      const foe = s.players[p === 0 ? 1 : 0];
+      const worth = (o: string) => (o === 'fighter' ? hit + (hit >= foe.mettle ? 30 : 0) : hitMinion(s, o, hit) + extra);
+      return [...d.options].sort((a, b) => worth(b) - worth(a)).slice(0, 1);
+    }
+    case 'benchMinion':
+    case 'salvage': return by((u) => keep(idOf(s, u))).slice(0, 1);
+    case 'sortGrave': return d.options.filter((u) => cardData(idOf(s, u)).kind === 'minion');
+    case 'sortOrder': return by((u) => value(s, u, w)).slice(0, 1);
+    case 'offer': return [offered(s, p)];
+    case 'yeast': return by((u) => minionWorth(s, u) / Math.max(1, lifeOf(s, minionAt(s, u)!))).slice(0, 1);
     case 'recall': return by((u) => value(s, u, w)).slice(0, d.min);
     case 'arc': return d.options.slice(0, 1);
     // A magnet is worth a Memory card unless there's no Grab to follow it.
@@ -362,12 +431,14 @@ export function picks(s: State, p: PlayerId, w: Lean): string[] {
 export function setPick(s: State, p: PlayerId, w: Lean): Move {
   const P = s.players[p];
   if (!P.hand.length) return { t: 'set', uid: null };
+  // A full wall leaves no slot to Rise into.
+  if (P.hero === 'brie-auche' && !s.gearOff[p] && wallRoom(s, p) <= 1) return { t: 'set', uid: null };
   const uid = [...P.hand].sort((a, b) => rank(b) - rank(a))[0]!;
   function rank(u: Uid): number {
     const c = cardData(idOf(s, u));
     // An armed bomb gets planted for free the next time an attack connects.
     const bomb = c.kind === 'bomb' ? (armed(s, p).length < 2 ? 5 : 2) : 0;
-    return (c.kind === 'attack' ? 3 : 0) + bomb - 0.5 * c.def + value(s, u, w);
+    return (c.kind === 'attack' ? 3 : c.kind === 'minion' ? -4 : 0) + bomb - 0.5 * c.def + value(s, u, w);
   }
   return { t: 'set', uid };
 }

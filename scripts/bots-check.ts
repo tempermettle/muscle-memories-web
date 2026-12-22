@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 
-const HEROES = ['arielle-salt', 'drew-blood', 'anne-kerr', 'art-tillery', 'paul-ariety'];
+const HEROES = ['arielle-salt', 'drew-blood', 'anne-kerr', 'art-tillery', 'paul-ariety', 'brie-auche'];
 const per = Number(process.argv[2] ?? 80);
 const SHARDS = 4;
 

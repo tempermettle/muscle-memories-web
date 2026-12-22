@@ -10,6 +10,7 @@ const TIMES: [string, string, string, string, string][] = [
   ['', 'portrait-face hurt', 'hurt', '0.4s', 'ease-in-out'],
   ['', 'portrait-hp', 'hp-pop', '0.35s', 'ease-out'],
   ['', 'tile', 'tile-in', '0.28s', 'ease-out'],
+  ['', 'tile minion', 'rise', '0.62s', 'cubic-bezier(0.2, 0.9, 0.3, 1)'],
   ['fan-slot', 'card-btn', 'draw-in', '0.3s', 'ease-out'],
   ['fan fan-top|fan-slot', 'cw', 'draw-in-top', '0.3s', 'ease-out'],
   ['', 'turn-chip', 'chip-in', '0.4s', 'ease-out'],

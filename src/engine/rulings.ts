@@ -5,7 +5,7 @@
 export const RULINGS = {
   /** Discounts never take a Chain Link below this, unless a card says it costs no Memory. */
   chainLinkMinimum: 1,
-  /** A Memento duel offers "Call it" after this many turns with no change in either Mettle. */
+  /** A Memento duel offers "Call it" after this many turns with neither fighter losing Mettle. */
   calmTurnsToCallIt: 8,
   /** Remnant Edge's price counts as Recovery, so it gets the Blood bonus. */
   superAttacksCountAsRecovery: true,
@@ -23,4 +23,6 @@ export const RULINGS = {
   bombHitsMoveBombs: false,
   /** Tidal Breaker is a Grab you play, so it uses up a Charge Field or a Static Cling discount. */
   superGrabsCount: true,
+  /** Attacking with a minion costs the Recovery printed on it. If false, it always costs 1 Memory. */
+  minionsPayPrintedRecovery: true,
 } as const;

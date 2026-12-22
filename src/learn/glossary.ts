@@ -25,6 +25,8 @@ const BASICS: [string, string][] = [
   ['Counter', 'The countered card goes to the graveyard and does nothing. Its costs stay paid.'],
   ['Instant', 'Play it any time, on either turn. It happens at once and can’t be answered.'],
   ['Reaction', 'Answers something on the stack. The last one played resolves first.'],
+  ['Minion', 'Lives in its owner’s wall and attacks for them. It can’t block. An attack can go for it instead of the fighter, and nobody can block that.'],
+  ['Crumb', 'Damage on a minion. It stays there. When crumbs reach the minion’s DEF, it goes to the graveyard.'],
   ['Action', 'Rests your fighter like an attack, but nobody is attacking. Only a Reaction can stop it.'],
   ['◆', 'An ability that works from your Memory. Pay its pips, use it, then the card goes to the graveyard. ◆ Static costs nothing and stays on.'],
 ];
@@ -36,7 +38,7 @@ const HERO: [string, string, string][] = [
   ['Short Fuse', 'art-tillery', 'Short Fuse'],
   ['Gas', 'arielle-salt', 'Gas is'], ['Vent', 'arielle-salt', 'Gas is'], ['Anchor', 'arielle-salt', 'Gas is'], ['Blades', 'arielle-salt', 'Blades:'], ['Refuel', 'arielle-salt', 'Action - Refuel'],
   ['Cyclone Cut', 'arielle-salt', 'Super: Cyclone'], ['Gale Force', 'arielle-salt', 'Super: Gale'],
-  ['Rise', 'brie-auche', 'Rise -'], ['Leaven', 'brie-auche', 'Leaven:'],
+  ['Rise', 'brie-auche', 'Rise -'], ['Leaven', 'brie-auche', 'Leaven:'], ['Stale', 'brie-auche', 'Leaven:'], ['Fresh Batch', 'brie-auche', 'Super: Fresh'], ['Peace Offering', 'brie-auche', 'Super: Peace'],
   ['Magnetize', 'paul-ariety', 'Magnetize -'], ['Tidal Breaker', 'paul-ariety', 'Super: Tidal'],
   ['Case Swap', 'cass-cade', 'Case Swap'],
 ];

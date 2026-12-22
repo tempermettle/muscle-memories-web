@@ -7,7 +7,7 @@ Questions the printed rules don't settle, and what the app does for now. Values 
 | Question | What the app does |
 | --- | --- |
 | How low can a Chain Link's price go? | 1 Memory, unless a card says it costs none. |
-| When can a Memento duel be called? | After 8 turns in a row with no change in either fighter's Mettle, the active player may call it. Higher Mettle wins, and equal is a draw. |
+| When can a Memento duel be called? | After 8 turns in a row with neither fighter losing Mettle, the active player may call it. Higher Mettle wins, and equal is a draw. |
 | When exactly can you play an Instant on the other player's turn? | Whenever something is on the stack, and once at the start and once at the end of their turn. |
 | What if an attack gains Guard Crush after blocks? | The defender keeps that many blockers, their choice. The rest go back to hand. |
 | When is a Perfect Guard checked? | As the attack resolves, after all DEF is counted. |
@@ -90,3 +90,29 @@ Questions the printed rules don't settle, and what the app does for now. Values 
 | What if Arc has two things it could counter? | You pick as you play it. |
 | When is Flowing counted? | Live for an attack, and as it resolves for Tidewall, after costs are paid. |
 | Does countering a hero move count for Charged Cage? | No. It says a card. |
+
+## Brie Auche
+
+| Question | What the app does |
+| --- | --- |
+| "Pay {R} and rest one: it attacks." How much is that? | The Recovery printed on the minion, so a minion with none attacks for free. |
+| What does playing a minion from hand cost? | Everything printed on it, Startup and Recovery, like any other card. |
+| Does a set minion count as in play? | No. A face-down card is just a set card until it is played. Playing it uses its own slot. |
+| What if the wall is full when a minion resolves? | It goes to the graveyard. |
+| Can a minion that Rises attack later instead? | No. It attacks at once, then it is rested. |
+| Can a minion that Rises attack another minion? | Yes. Brie picks as it attacks. |
+| Does a minion's attack rest Brie, or open a Chain Link? | Neither. It doesn't take away a Chain Link she already has. |
+| Does "the next attack you declare" apply to a minion's attack? | Yes. She declares it. |
+| When does Leaven Bank a card? | As the attack is declared, even if it is then blocked or countered. |
+| What happens to a countered minion? | It stays in its slot, rested. |
+| Can you answer an attack on a minion? | Yes. A Defence Reaction means fewer crumbs. It still counts as a hit, even if nothing gets through. |
+| Does extra damage to a minion carry over to the fighter? | No. |
+| Does hitting a minion knock off a magnet, or let you pass back a bomb? | It passes back a bomb, because it is a hit. The magnet stays, because nobody hit the fighter. |
+| Can a bomb attack a minion? | No. Bombs go for the fighter. |
+| What if the target leaves before the attack resolves? | The attack hits nothing and does nothing else. |
+| When does she pick the minion for Peace Offering? | As it resolves. |
+| Can Stale destroy a minion? | Yes, when its crumbs reach its DEF. |
+| Do two Yeasts in Memory save two minions? | No. One minion of her choice each turn. |
+| Can Mettle go above where it started? | Yes. No card sets a limit. |
+| Can an effect that takes a random wall card take a minion? | Yes. Its crumbs are gone. |
+| Do minions in the wall when Crowded Kitchen arrives have to leave? | No. They stay, but nothing else goes in until there is room. |

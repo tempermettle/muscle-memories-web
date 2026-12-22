@@ -1,5 +1,5 @@
 import { cardData } from '../cards/library';
-import { abilityDef, blockPool, chainLinkPrice, suggestPlay, newDuel, position, type Applied, type Decision, type DuelConfig, type GameEvent, type Move, type PlayerId, type State, type Uid } from '../engine';
+import { abilityDef, blockPool, chainLinkPrice, minionPrice, suggestPlay, newDuel, position, type Applied, type Decision, type DuelConfig, type GameEvent, type Move, type PlayerId, type State, type Uid } from '../engine';
 import type { Act, Goal, Lesson, LessonStep, Scene } from './types';
 
 export const LEARNER = 'arielle-salt';
@@ -40,9 +40,14 @@ export function toMove(s: State, a: Act): Move {
   if ('play' in a) {
     const from = a.from ?? 'hand';
     const m = suggestPlay(s, p, find(s, from === 'wall' ? wall : P.hand, [a.play])[0]!, from);
-    if (!a.pitch) return m;
+    const at = a.at ? { at: find(s, s.players[p === 0 ? 1 : 0].wall.map((w) => w.uid), [a.at])[0]! } : {};
+    if (!a.pitch) return { ...m, ...at };
     const pitch = find(s, P.hand, a.pitch);
-    return { ...m, pitch, memory: [...P.memory, ...pitch].slice(0, m.memory.length) };
+    return { ...m, ...at, pitch, memory: [...P.memory, ...pitch].slice(0, m.memory.length) };
+  }
+  if ('minion' in a) {
+    const uid = find(s, wall, [a.minion])[0]!;
+    return { t: 'minion', uid, memory: P.memory.slice(0, minionPrice(s, uid)) };
   }
   if ('block' in a) return { t: 'block', uids: find(s, blockPool(s, p), a.block) };
   if ('memory' in a) return { t: 'memory', uid: find(s, P.memory, [a.memory])[0]!, pitch: find(s, P.hand, a.pitch ?? []) };
@@ -92,6 +97,8 @@ export function reached(g: Goal, move: Move, by: PlayerId, events: GameEvent[]):
     case 'block': return mine && move.t === 'block';
     case 'choose': return mine && move.t === 'choose';
     case 'bomb': return mine && events.some((e) => e.e === 'stick' && e.how === g.how && e.player === YOU);
+    case 'minionDown': return events.some((e) => e.e === 'minionLeave' && e.to === 'grave' && e.player === THEM);
+    case 'stale': return events.some((e) => e.e === 'crumbs' && e.player === YOU);
     case 'set': return mine && move.t === 'set' && move.uid !== null;
     case 'endTurn': return mine && move.t === 'endTurn';
     case 'attackDone': return events.some((e) => e.e === 'resolve' && e.item.kind === 'attack' && e.player === (g.by === 'you' ? YOU : THEM)

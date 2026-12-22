@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react';
 import { cardData } from '../cards/library';
 import {
-  abilityDef, atkParts, blockLimit, currentAtk, currentDef, defParts, grabParts, grabSize, isGrab, withBlockers, type GameEvent, type PlayerId, type StackItem, type Uid, type View,
-} from '../engine';
+  abilityDef, atkParts, blockLimit, currentAtk, currentDef, defParts, grabParts, grabSize, isGrab, withBlockers, type GameEvent, type PlayerId, type StackItem, type Uid, type View, lifeOf, minionAt } from '../engine';
 import { CardFace } from '../ui/CardFace';
 import { DropZone } from './drag';
 import type { Teller } from './describe';
 
 const parts = (ps: { src: string; n: number }[], t: Teller) => ps.map((p) => `${t.src(p.src)} ${p.n}`).join(' + ');
 
-function Face({ item }: { item: Pick<StackItem, 'src' | 'uid'> }): ReactNode {
-  if (item.uid) return <CardFace id={item.src} />;
+function Face({ item }: { item: Pick<StackItem, 'src' | 'uid' | 'from'> }): ReactNode {
+  if (item.uid || item.from === 'minion') return <CardFace id={item.src} />;
   const a = abilityDef(item.src);
   return (
     <div className="cw"><div className="back" style={{ font: 'italic 400 20px/1.1 var(--serif)', color: '#f4f1ea', textAlign: 'center', padding: 8 }}>{a.name}</div></div>
@@ -25,12 +24,20 @@ function lastResult(events: GameEvent[], t: Teller): { cls: string; badge: strin
     if (e.e === 'counter') return { cls: 'countered', badge: 'Countered', text: `${t.src(e.by)} stops ${t.src(e.target.src)}`, key: i };
     if (e.e === 'grab') return { cls: 'hit', badge: 'Grabbed', text: `${t.src(e.src)}: ${e.n} damage`, key: i };
     if (e.e === 'resolve' && e.item.kind === 'attack') {
-      const badge = { hit: 'Hit', blocked: 'Blocked', full: 'Fully blocked', done: '' }[e.outcome];
-      const text = e.outcome === 'full' ? `${t.src(e.item.src)}: ${e.atk} ATK against ${e.def} DEF` : `${t.src(e.item.src)}: ${e.damage} damage${e.def ? ` gets through ${e.def} DEF` : ''}`;
+      const badge = { hit: 'Hit', blocked: 'Blocked', full: 'Fully blocked', done: '', gone: 'Missed' }[e.outcome];
+      const text = e.outcome === 'gone' ? `${t.src(e.item.src)}: its target has left` : e.at ? `${t.src(e.item.src)}: ${e.damage} on ${t.card(e.at)}` : e.outcome === 'full' ? `${t.src(e.item.src)}: ${e.atk} ATK against ${e.def} DEF` : `${t.src(e.item.src)}: ${e.damage} damage${e.def ? ` gets through ${e.def} DEF` : ''}`;
       return { cls: e.outcome, badge, text, key: i };
     }
   }
   return null;
+}
+
+/** What an attack on a minion would do right now. */
+function aimed(v: View, at: Uid, n: number): string {
+  const m = minionAt(v, at);
+  if (!m) return 'Its target has left';
+  const life = lifeOf(v, m);
+  return n >= life ? 'Destroys it now' : `Leaves it ${life - n} life now`;
 }
 
 /** A Grab has no DEF to beat, so it shows one number. */
@@ -66,7 +73,7 @@ export function Exchange({ v, me, t, events, blocking, planned }: {
         <div className="exchange">
           <div key={main.id} className={`xc-card enter${main.as === 'bomb' && main.kind === 'attack' ? ' boom' : ''}`}><Face item={main} /></div>
           <div className="xc-math">
-            <span className="eyebrow">{c?.isBomb ? `${t.whose(c.attacker)[0]!.toUpperCase()}${t.whose(c.attacker).slice(1)} bomb goes off` : c ? t.does(c.attacker, 'attack') : t.does(main.p, 'play')} {main.from === 'wall' && '· from the wall'}</span>
+            <span className="eyebrow">{c?.isBomb ? `${t.whose(c.attacker)[0]!.toUpperCase()}${t.whose(c.attacker).slice(1)} bomb goes off` : c?.minion ? `${t.whose(c.attacker)[0]!.toUpperCase()}${t.whose(c.attacker).slice(1)} minion attacks` : c ? t.does(c.attacker, 'attack') : t.does(main.p, 'play')} {main.from === 'wall' && '· from the wall'}{c?.at && ` · at ${t.card(c.at)}`}</span>
             {c ? (
               <>
                 <div className="xc-nums" aria-label={`${atk} ATK against ${def} DEF`}>
@@ -74,8 +81,9 @@ export function Exchange({ v, me, t, events, blocking, planned }: {
                 </div>
                 <div className="xc-labels"><span>ATK: {parts(atkParts(now), t)}</span>{def > 0 && <span>DEF: {[parts(defParts(v), t), extra ? `chosen ${extra}` : ''].filter(Boolean).join(' + ')}</span>}</div>
                 <div className="xc-flags">
-                  {limit !== Infinity && <span className="pill warn">Guard Crush: {limit === 1 ? '1 card' : `${limit} cards`} can block</span>}
-                  <span className="pill">{through ? `Hits for ${through} now` : 'Fully blocked now'}</span>
+                  {c.at && <span className="pill warn">Can't be blocked</span>}
+                  {limit !== Infinity && !c.at && <span className="pill warn">Guard Crush: {limit === 1 ? '1 card' : `${limit} cards`} can block</span>}
+                  <span className="pill">{c.at ? aimed(v, c.at, through) : through ? `Hits for ${through} now` : 'Fully blocked now'}</span>
                 </div>
               </>
             ) : <><div className="ab-title">{t.src(main.src)}</div>{isGrab(main) && <GrabMath v={v} item={main} t={t} />}</>}

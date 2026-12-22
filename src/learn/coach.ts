@@ -1,7 +1,7 @@
 import { cardData } from '../cards/library';
 import { cardDef } from '../cards/effects';
 import {
-  abilitiesOf, apply, blockPool, chainLinkPrice, currentAtk, currentDef, explain, explainAbility, explainChainLink, legalMoves, opsOf, withBlockers, type Move, type PlayerId, type State, type View,
+  abilitiesOf, apply, blockPool, chainLinkPrice, currentAtk, currentDef, incoming, explain, explainAbility, explainChainLink, legalMoves, opsOf, withBlockers, type Move, type PlayerId, type State, type View,
 } from '../engine';
 import { readStore, writeStore } from '../table/settings';
 
@@ -36,7 +36,7 @@ export function tip(v: View, me: PlayerId): Tip | null {
   if (d.kind === 'endSet') return { rule: 'set', text: 'Setting a card costs you nothing: you draw back up right after.' };
   if (d.kind === 'respond' && v.combat && v.combat.attacker !== me) {
     const m = legalMoves(v, me).find((x) => x.t === 'play' && cardData(v.cards[x.uid]!.id).kind === 'defenceReaction');
-    const through = currentAtk(v) - currentDef(v);
+    const through = incoming(v);
     return m?.t === 'play' && through > 0 ? { rule: 'answer', text: `${nameOf(v, m.uid)} would stop ${Math.min(through, cardData(v.cards[m.uid]!.id).def)} more.` } : null;
   }
   if (d.kind !== 'main') return null;
@@ -91,7 +91,7 @@ export function warning(s: View, me: PlayerId, m: Move): Tip | null {
     if (last && through(m.uids.filter((u) => !answers.includes(u))) < P.mettle) return keepIt();
   }
   if (last && m.t !== 'block') return keepIt();
-  if (m.t === 'pass' && s.decision?.kind === 'respond' && s.combat && s.combat.attacker !== me) {
+  if (m.t === 'pass' && s.decision?.kind === 'respond' && s.combat && s.combat.attacker !== me && !s.combat.at) {
     const coming = (x: State) => currentAtk(x) - currentDef(x) - x.stack.filter((i) => i.as === 'defenceReaction').reduce((n, i) => n + cardData(i.src).def, 0);
     if (coming(s) < P.mettle) return null;
     const save = legalMoves(s, me).find((x) => x.t === 'play' && coming(apply({ ...s, rng: 1 }, x).state) < P.mettle);

@@ -12,12 +12,13 @@ export function guess(v: View, seed: number): State {
   delete s.viewer;
   s.cards = { ...v.cards };
   s.rng = seed | 0;
-  const known = v.decision?.kind === 'choose' && v.decision.p === v.viewer && v.decision.key === 'lookTop' ? v.decision.options[0]! : null;
+  const look = v.decision?.kind === 'choose' && v.decision.p === v.viewer && ['lookTop', 'sortGrave', 'sortOrder'].includes(v.decision.key) ? v.decision : null;
+  const known = look ? [...(look.held ?? []), ...look.options] : [];
 
   for (const p of [0, 1] as PlayerId[]) {
     const P = s.players[p];
-    // A card you are being shown sits on top of your deck, not among the unknowns.
-    if (known && p === v.viewer) P.deck[0] = known;
+    // Cards you are being shown sit on top of your deck, not among the unknowns.
+    if (p === v.viewer) known.forEach((u, i) => { P.deck[i] = u; });
     const list = p === v.viewer ? P.list : deckList(P.hero, v.format);
     const pool = [...list];
     for (const c of Object.values(s.cards)) {

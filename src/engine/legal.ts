@@ -6,6 +6,7 @@ import { canStick } from './bombs';
 import { blockPool } from './combat';
 import { combinations, memorySuggestion, paysFor, pitchOptions, price, total, type Price } from './cost';
 import { abilitiesOf, abilityDef, inBloodRage, tethered, type AbilityDef } from './heroes';
+import { minionAt, minionPrice, minionsOf } from './minions';
 import { RULINGS } from './rulings';
 import type { CardData, Element, Move, PlayerId, Reason, State, Uid } from './types';
 
@@ -58,8 +59,8 @@ function timing(s: State, p: PlayerId, kind: CardData['kind'], counters: 'action
   if (kind === 'instant') {
     return ['main', 'respond', 'window'].includes(dec.kind) ? null : no('timing', 'finish this decision first');
   }
-  if (kind === 'attack' || kind === 'action' || kind === 'bomb') {
-    if (dec.kind !== 'main') return no('timing', `${kind === 'attack' ? 'attacks' : kind === 'bomb' ? 'bombs' : 'Actions'} are played on your turn, with nothing on the stack`);
+  if (kind === 'attack' || kind === 'action' || kind === 'bomb' || kind === 'minion') {
+    if (dec.kind !== 'main') return no('timing', `${kind === 'attack' ? 'attacks' : kind === 'bomb' ? 'bombs' : kind === 'minion' ? 'minions' : 'Actions'} are played on your turn, with nothing on the stack`);
     return s.players[p].stood ? null : no('rested', 'your fighter is rested, so stand again first');
   }
   if (dec.kind !== 'respond') return no('timing', 'Reactions answer something on the stack');
@@ -93,6 +94,7 @@ export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' |
   if (!there) return no('zone', `it isn't in your ${zone === 'memory' ? 'Memory' : zone}`);
   const card = cardOf(s, uid);
   const def = cardDef(card.id);
+  if (zone === 'wall' && minionAt(s, uid)) return no('inPlay', "it's already in play. It can attack once a turn");
   if (zone === 'memory') {
     const m = def.memory;
     if (!m) return no('noAbility', 'it has no ◆ ability');
@@ -107,9 +109,10 @@ export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' |
   }
   const t = timing(s, p, card.kind, def.counters);
   if (t) return t;
-  const barred = card.kind === 'defenceReaction' ? noDefence(s) : card.kind === 'attack' || card.kind === 'action' || card.kind === 'bomb' ? promised(s, p, uid) : null;
+  const barred = card.kind === 'defenceReaction' ? noDefence(s) : card.kind === 'attack' || card.kind === 'action' || card.kind === 'bomb' || card.kind === 'minion' ? promised(s, p, uid) : null;
   if (barred) return barred;
   if (card.kind === 'bomb' && !canStick(s, other(p))) return no('noWall', 'their wall has no card for it to stick to');
+  if (card.kind === 'minion' && zone === 'hand' && !wallRoom(s, p)) return no('noRoom', 'your wall has no empty slot for it');
   if (card.recovery === 0 && inBloodRage(s, p)) return no('bloodRage', "in Blood Rage you can't play cards without Recovery");
   const cost = playPrice(s, p, card);
   const short = pitchReason(s, p, cost, zone === 'hand' ? uid : null);
@@ -117,6 +120,20 @@ export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' |
   const missing = card.recovery - P.memory.length - cost.pay;
   return missing > 0 ? no('recovery', `you need ${plural(missing, 'more card')} in Memory for its Recovery`) : null;
 }
+
+/** Why this minion can't attack right now, or null if it can. */
+export function explainMinion(s: State, p: PlayerId, uid: Uid): Reason | null {
+  if (s.result) return no('over', 'the duel is over');
+  const m = s.cards[uid]?.owner === p ? minionAt(s, uid) : undefined;
+  if (!m) return no('notYours', "it isn't a minion of yours in play");
+  if (s.decision?.kind !== 'main' || s.decision.p !== p) return no('timing', 'minions attack on your turn, with nothing on the stack');
+  if (!m.stood) return no('rested', "it's rested. It stands at the start of your turn");
+  const missing = minionPrice(s, uid) - s.players[p].memory.length;
+  return missing > 0 ? no('memory', `you need ${plural(missing, 'more card')} in Memory for it to attack`) : null;
+}
+
+/** What an attack by `p` could go for instead of the fighter. */
+export const attackTargets = (s: State, p: PlayerId): Uid[] => minionsOf(s, other(p)).map((m) => m.uid);
 
 /** Hand cards that could pay for an ability. */
 export const abilityPitch = (s: State, p: PlayerId, a: AbilityDef): Uid[] =>
@@ -199,15 +216,19 @@ export function check(s: State, m: Move): Reason | null {
   const p = dec.p;
   const P = s.players[p];
   const wrong = no('timing', "you can't do that now");
+  if ('at' in m && m.at !== undefined && !attackTargets(s, p).includes(m.at)) return no('target', "that isn't one of their minions");
   switch (m.t) {
     case 'play': {
       const r = explain(s, p, m.uid, m.from);
       if (r) return r;
       const card = cardOf(s, m.uid);
+      if (m.at && card.kind !== 'attack') return no('target', 'only an attack can go for a minion');
       const hand = P.hand.filter((u) => u !== m.uid);
       if (!within(m.pitch, hand) || !paysFor(s, m.pitch, playPrice(s, p, card))) return badPayment;
       return m.memory.length === card.recovery && within(m.memory, [...P.memory, ...m.pitch]) ? null : badPayment;
     }
+    case 'minion':
+      return explainMinion(s, p, m.uid) ?? (m.memory.length === minionPrice(s, m.uid) && within(m.memory, P.memory) ? null : badPayment);
     case 'memory': {
       const r = explain(s, p, m.uid, 'memory');
       if (r) return r;
@@ -217,6 +238,7 @@ export function check(s: State, m: Move): Reason | null {
     case 'ability':
     case 'super': {
       const a = abilityDef(m.id);
+      if (m.t === 'super' && m.at && !a.attack) return no('target', 'only an attack can go for a minion');
       return a.isSuper === (m.t === 'super') ? checkAbility(s, p, a, m) : wrong;
     }
     case 'chainLink': {
@@ -301,6 +323,13 @@ export function legalMoves(s: State, p: PlayerId): Move[] {
     }
     if (v.max === 1) for (const u of wall) out.push({ t, id: a.id, memory, wall: [u] });
     else for (let n = v.min; n <= v.max; n++) out.push({ t, id: a.id, memory, wall: wall.slice(0, n) });
+  }
+  for (const m of minionsOf(s, p)) if (!explainMinion(s, p, m.uid)) out.push({ t: 'minion', uid: m.uid, memory: memorySuggestion(s, P.memory, minionPrice(s, m.uid)) });
+  // Any attack can go for a minion instead.
+  const foes = attackTargets(s, p);
+  if (foes.length) for (const m of [...out]) {
+    const hits = m.t === 'minion' || (m.t === 'play' && cardOf(s, m.uid).kind === 'attack') || (m.t === 'super' && abilityDef(m.id).attack);
+    if (hits) for (const at of foes) out.push({ ...m, at } as Move);
   }
   if (!explainChainLink(s, p)) out.push({ t: 'chainLink', memory: memorySuggestion(s, P.memory, chainLinkPrice(s, p)) });
   for (const into of [...P.hand, ...P.wall.map((w) => w.uid)]) {

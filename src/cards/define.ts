@@ -39,6 +39,7 @@ export interface CardDef {
   guardLess?: number;
   /** A bomb that can't be passed back. */
   sticky?: true;
+  /** As you play it. For a minion, as it attacks. */
   onPlay?: Op[];
   adapt?: [AdaptOption, AdaptOption];
   onConnect?: Op[];
@@ -58,6 +59,10 @@ export interface CardDef {
   /** Reactions the defender plays against it cost this much more Startup. */
   answerMore?: number;
   perfectGuard?: Op[];
+  /** ATK this minion gives your other minions. */
+  leads?: number;
+  /** Rise costs no Memory while this minion is in play. */
+  freeRise?: true;
   memory?: MemoryDef;
 }
 

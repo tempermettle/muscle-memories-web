@@ -40,6 +40,10 @@ async function act(page: Page, a: Act) {
       if (!missing) break;
       await tap(page, card(page, missing));
     }
+    if ('at' in a && a.at) await tap(page, card(page, a.at, 'wall'));
+    await confirm(page).click();
+  } else if ('minion' in a) {
+    await tap(page, card(page, a.minion, 'wall'));
     await confirm(page).click();
   } else if ('block' in a) {
     for (const id of a.block) await tap(page, (await card(page, id).count()) ? card(page, id) : card(page, id, 'wall'));
@@ -53,7 +57,7 @@ async function act(page: Page, a: Act) {
     await confirm(page).click();
   } else if ('ability' in a || 'super' in a) {
     const name = ('ability' in a ? a.ability : a.super).replace(/-/g, ' ');
-    await page.locator('.ability', { hasText: new RegExp(name, 'i') }).click();
+    await page.locator('.ability').filter({ has: page.locator('b', { hasText: new RegExp(name, 'i') }) }).click();
     const pitch = 'ability' in a ? a.pitch?.[0] : undefined;
     if (pitch && !(await page.locator(`.card-btn.pitch[data-card='${pitch}']`).count())) await tap(page, card(page, pitch));
     const want = a.wall ?? [];

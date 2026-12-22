@@ -42,7 +42,7 @@ export function viewFor(s: State, viewer: PlayerId): View {
   v.combat?.blockers.forEach((b) => show(b.uid));
   if (v.decision?.kind === 'choose') {
     // Your own choice shows you its cards, even the top of your deck. Theirs shows nothing.
-    if (v.decision.p === viewer) v.decision.options.forEach((u) => s.cards[u] && show(u));
+    if (v.decision.p === viewer) [...v.decision.options, ...(v.decision.held ?? [])].forEach((u) => s.cards[u] && show(u));
     else {
       v.decision.options = v.decision.options.map(() => HIDDEN);
       if (v.decision.held) v.decision.held = v.decision.held.map(() => HIDDEN);

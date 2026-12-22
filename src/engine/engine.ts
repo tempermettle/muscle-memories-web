@@ -9,6 +9,7 @@ import {
 import { counterTargets } from './grabs';
 import { abilityDef, blood, has, inBloodRage, opsOf } from './heroes';
 import { canSet, check } from './legal';
+import { crumble, enter, minionAt, minionsOf } from './minions';
 import { choose, runChosen, runOp } from './ops';
 import { RULINGS } from './rulings';
 import type {
@@ -100,7 +101,7 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
     case 'play': {
       const card = cardOf(s, m.uid);
       const def = cardDef(card.id);
-      const kind = card.kind === 'attack' ? 'attack' : card.kind === 'action' || card.kind === 'bomb' ? 'action' : card.kind === 'instant' ? 'instant' : 'reaction';
+      const kind = card.kind === 'attack' ? 'attack' : card.kind === 'action' || card.kind === 'bomb' || card.kind === 'minion' ? 'action' : card.kind === 'instant' ? 'instant' : 'reaction';
       const target = def.counters ? (counterTargets(s, p, def.counters).at(-1)?.id ?? null) : null;
       const item: StackItem = { id: s.nextItem++, kind, as: card.kind, p, uid: m.uid, src: card.id, from: m.from, target, ...(def.grab && { more: P.turn.grab.more }) };
       moveCard(d, m.uid, m.from, 'stack', { reason: 'play' });
@@ -110,13 +111,18 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       if (card.recovery === 0) P.turn.noRecoveryLess = 0;
       if (def.grab) P.turn.grab = { less: 0, more: 0 };
       if (kind === 'attack') {
-        declare(d, item, { baseAtk: card.atk ?? 0, recovery: card.recovery, isSuper: false, guardCrush: def.guardCrush ? [def.guardCrush] : [], undertow: def.undertow ?? false });
-        queue(d, ...(def.adapt ? [stepOf({ op: 'adapt' }, p, card.id)] : []), ...ops(def.onPlay, p, card.id), stepOf({ op: 'askBlock' }, other(p)));
+        declare(d, item, { baseAtk: card.atk ?? 0, recovery: card.recovery, isSuper: false, guardCrush: def.guardCrush ? [def.guardCrush] : [], undertow: def.undertow ?? false, at: m.at ?? null });
+        queue(d, ...(def.adapt ? [stepOf({ op: 'adapt' }, p, card.id)] : []), ...ops(def.onPlay, p, card.id), afterDeclare(s, p));
         return;
       }
       place(d, item, p, dec, def.resolve);
       return;
     }
+    case 'minion':
+      for (const u of m.memory) moveCard(d, u, 'memory', 'deck', { reason: 'recovery' });
+      if (m.memory.length) emit(d, p, { e: 'pay', what: 'recovery', n: m.memory.length });
+      queue(d, { op: 'minionAttack', uid: m.uid, ...(m.at && { at: m.at }), p, src: '' });
+      return;
     case 'memory': {
       const id = cardOf(s, m.uid).id;
       const mem = cardDef(id).memory!;
@@ -154,11 +160,11 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       if (a.attack) {
         declare(d, item, {
           baseAtk: a.attack.atk, recovery: RULINGS.superAttacksCountAsRecovery ? m.memory.length : 0, isSuper: true,
-          guardCrush: [a.attack.guardCrush], undertow: false,
+          guardCrush: [a.attack.guardCrush], undertow: false, at: (m.t === 'super' && m.at) || null,
         });
         const extra = m.wall.length * (a.attack.perVent ?? 0);
         if (extra) s.combat!.atkMods.push({ src: 'Vent', n: extra });
-        queue(d, stepOf({ op: 'askBlock' }, other(p)));
+        queue(d, afterDeclare(s, p));
         return;
       }
       place(d, item, p, dec, opsOf(s, a));
@@ -195,7 +201,7 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       if (m.uid) moveCard(d, m.uid, 'hand', 'wall', { reason: 'set' });
       return;
     case 'choose':
-      if (dec.kind === 'choose') queue(d, stepOf({ op: 'chosen', key: dec.key, picks: m.picks, ...(dec.held && { held: dec.held }), ...(dec.either && { either: dec.either }), ...(dec.then && { then: dec.then }) }, p, dec.src));
+      if (dec.kind === 'choose') queue(d, stepOf({ op: 'chosen', key: dec.key, picks: m.picks, ...(dec.held && { held: dec.held }), ...(dec.either && { either: dec.either }), ...(dec.then && { then: dec.then }), of: dec.options.length + (dec.key === 'sortOrder' ? dec.held!.length : 0) }, p, dec.src));
       return;
     case 'callIt':
       decideByMettle(d, 'calledIt', p);
@@ -241,17 +247,37 @@ function place(d: Draft, item: StackItem, p: PlayerId, dec: NonNullable<State['d
   if (hits.length > 1) s.decision = { kind: 'choose', p, key: 'arc', src: `${item.src}:${item.id}`, options: hits.map((i) => String(i.id)), min: 1, max: 1 };
 }
 
-function declare(d: Draft, item: StackItem, a: Pick<Combat, 'baseAtk' | 'recovery' | 'isSuper' | 'guardCrush' | 'undertow'>): void {
+/** Nobody can block for a minion, so an attack on one goes straight to Reactions. */
+const afterDeclare = (s: State, p: PlayerId): Task => (s.combat!.at ? stepOf({ op: 'openRespond' }, p) : stepOf({ op: 'askBlock' }, other(p)));
+
+/** A minion rests and attacks. The fighter behind it doesn't rest. */
+function minionAttack(d: Draft, p: PlayerId, uid: Uid, at: Uid | null): void {
+  const { s } = d;
+  const card = cardOf(s, uid);
+  const def = cardDef(card.id);
+  minionAt(s, uid)!.stood = false;
+  const item: StackItem = { id: s.nextItem++, kind: 'attack', as: 'minion', p, uid: null, src: card.id, from: 'minion', target: null };
+  announce(d, item);
+  declare(d, item, { baseAtk: card.atk ?? 0, recovery: card.recovery, isSuper: false, guardCrush: def.guardCrush ? [def.guardCrush] : [], undertow: false, at }, uid);
+  const leaven: Op[] = has(s, p, 'brie-auche') ? [{ op: 'topToMemory' }] : [];
+  queue(d, ...ops(leaven, p, 'leaven'), ...ops(def.onPlay, p, card.id), afterDeclare(s, p));
+}
+
+function declare(d: Draft, item: StackItem, a: Pick<Combat, 'baseAtk' | 'recovery' | 'isSuper' | 'guardCrush' | 'undertow' | 'at'>, minion: Uid | null = null): void {
   const { s } = d;
   const T = s.players[item.p].turn;
-  s.players[item.p].stood = false;
-  T.chainReady = false;
-  T.shadowReady = false;
+  if (!minion) { // A minion's attack leaves the fighter, and any open Chain Link, alone.
+    s.players[item.p].stood = false;
+    T.chainReady = false;
+    T.shadowReady = false;
+    T.into = null;
+  }
+  if (minion) T.minions += 1;
   T.attacks += 1;
-  T.into = null;
+  if (item.from !== 'hand') T.away += 1;
   s.stack.push(item);
   s.combat = {
-    item: item.id, attacker: item.p, src: item.src, from: item.from, isBomb: false, ...a, adapt: null, blockers: [], guards: [],
+    item: item.id, attacker: item.p, src: item.src, from: item.from, isBomb: false, minion, ...a, firstAway: item.from !== 'hand' && T.away === 1, adapt: null, blockers: [], guards: [],
     atkMods: T.next.atk ? [{ src: 'Set up earlier', n: T.next.atk }] : [],
     firstThisTurn: s.players[0].turn.attacks + s.players[1].turn.attacks === 1, drawIfFull: T.next.drawIfFull,
   };
@@ -331,7 +357,7 @@ function exec(d: Draft, t: Task): void {
       const item = s.stack.pop();
       if (!item) {
         // Bombs can go off before the main phase starts. Then the turn just carries on.
-        if (s.phase === 'main') queue(d, stepOf({ op: 'askMain' }, s.active));
+        if (s.phase === 'main' && s.tasks[0]?.op !== 'askMain') queue(d, stepOf({ op: 'askMain' }, s.active));
         return;
       }
       s.resolving = item;
@@ -356,12 +382,20 @@ function exec(d: Draft, t: Task): void {
     case 'finishAttack':
       finishAttack(d, s.resolving!);
       return;
+    case 'minionAttack':
+      minionAttack(d, p, t.uid, t.at ?? null);
+      return;
     case 'finishItem':
       finishItem(d, s.resolving!);
       return;
     case 'heroEnd':
       if (has(s, p, 'paul-ariety') && !s.players[p].magnet && s.players[p].memory.length) {
         s.decision = { kind: 'choose', p, key: 'magnetize', src: 'magnetize', options: [...s.players[p].memory], min: 0, max: 1 };
+      }
+      if (has(s, p, 'brie-auche') && minionsOf(s, p).length) {
+        const yeast = s.players[p].memory.some((u) => s.cards[u]!.id === 'yeast');
+        if (yeast) choose(d, p, 'yeast', 'yeast', minionsOf(s, p).map((m) => m.uid), 1, 1);
+        else queue(d, { op: 'stale', p, src: 'stale' });
       }
       if (inBloodRage(s, p)) queue(d, { op: 'memoryToDeck', max: 2, p, src: 'blood-rage' });
       return;
@@ -396,6 +430,7 @@ function startTurn(d: Draft, p: PlayerId): void {
     emit(d, p, { e: 'counters', what: 'tether', n: 0 });
   }
   stand(d, p, 'turn');
+  for (const m of minionsOf(s, p)) m.stood = true;
   tick(d, bombsOf(s, p).map((b) => b.uid));
   if (inBloodRage(s, p)) damage(d, p, 2, 'blood-rage', p);
   if (activeArena(s) === 'rooftops' && !P.wall.length) draw(d, p, 1, 'rooftops');
@@ -411,7 +446,8 @@ function endTurn(d: Draft, p: PlayerId): void {
   if (s.turn === 1) drawUp(other(p));
   if (s.result) return;
   const now: [number, number] = [s.players[0].mettle, s.players[1].mettle];
-  s.calmTurns = now[0] === s.mettleAtTurn[0] && now[1] === s.mettleAtTurn[1] ? s.calmTurns + 1 : 0;
+  // Gaining Mettle doesn't get anyone closer to a knockout, so it doesn't restart the count.
+  s.calmTurns = now[0] >= s.mettleAtTurn[0] && now[1] >= s.mettleAtTurn[1] ? s.calmTurns + 1 : 0;
   s.mettleAtTurn = now;
   queue(d, stepOf({ op: 'turnStart' }, other(p)));
 }
@@ -445,17 +481,24 @@ function strike(d: Draft, item: StackItem): void {
   const atk = currentAtk(s);
   const def = currentDef(s);
   const dealt = Math.max(0, atk - def);
-  const full = dealt === 0;
-  emit(d, p, { e: 'resolve', item, outcome: full ? 'full' : def > 0 ? 'blocked' : 'hit', atk, def, damage: dealt });
-  if (!c.isBomb) { // A bomb never opens a Chain Link, or closes one.
+  const target = c.at ? minionAt(s, c.at) : null;
+  if (c.at && !target) { // What it was aimed at has left, so it hits nothing.
+    emit(d, p, { e: 'resolve', item, outcome: 'gone', atk, def, damage: 0, at: c.at });
+    return;
+  }
+  // An attack on a minion always counts as a hit, even if a guard stopped every crumb.
+  const full = dealt === 0 && !target;
+  emit(d, p, { e: 'resolve', item, outcome: full ? 'full' : def > 0 && !target ? 'blocked' : 'hit', atk, def, damage: dealt, ...(c.at && { at: c.at }) });
+  if (!c.isBomb && !c.minion) { // A bomb or a minion never opens a Chain Link, or closes one.
     P.turn.chainReady = !(full && !c.isSuper && cardDef(item.src).poke);
     P.turn.shadowReady = !c.isSuper && c.recovery === 0;
   }
-  if (!full) {
-    P.turn.hit = true;
-    dropMagnet(d, other(p)); // Hitting whoever magnetized you shakes it off.
+  if (dealt > 0) P.turn.hit = true;
+  if (target) crumble(d, [target.uid], dealt, p);
+  else {
+    if (!full) dropMagnet(d, other(p)); // Hitting whoever magnetized you shakes it off.
+    damage(d, other(p), dealt, item.src, p);
   }
-  damage(d, other(p), dealt, item.src, p);
   if (s.result) return;
   if (full && !c.isBomb && has(s, p, 'arielle-salt') && P.blade) {
     P.blade = false;
@@ -471,7 +514,7 @@ function strike(d: Draft, item: StackItem): void {
   if (full && c.drawIfFull) mine.push({ op: 'draw', n: c.drawIfFull });
   if (c.undertow && !full) mine.push({ op: 'topToMemory' });
   const theirs: Task[] = full && c.undertow ? ops([{ op: 'topToMemory' }], other(p), item.src) : [];
-  if (full) {
+  if (dealt === 0) {
     for (const g of c.guards) {
       const perfect = cardDef(g.src).perfectGuard;
       if (!perfect) continue;
@@ -498,7 +541,7 @@ function finishAttack(d: Draft, item: StackItem): void {
   if (item.uid) leaveStack(d, item);
   s.combat = null;
   s.resolving = null;
-  if (!item.uid) queue(d, ...ops(abilityDef(item.src).attack?.after, item.p, item.src));
+  if (item.as === 'super') queue(d, ...ops(abilityDef(item.src).attack?.after, item.p, item.src));
 }
 
 function finishItem(d: Draft, item: StackItem): void {
@@ -507,6 +550,7 @@ function finishItem(d: Draft, item: StackItem): void {
   if (item.kind === 'action') T.chainReady = item.as !== 'bomb';
   if (item.uid && item.as !== 'memory') T.shadowReady = cardData(item.src).recovery === 0;
   if (item.as === 'bomb' && canStick(s, other(item.p))) stick(d, item.uid!, 'stack', other(item.p), 'throw');
+  else if (item.as === 'minion' && wallRoom(s, item.p)) enter(d, item.uid!, 'stack', 'play');
   else if (item.uid) leaveStack(d, item);
   // Magnetize can be answered like an Action, but it isn't one.
   if (item.kind === 'action' && item.src !== 'magnetize' && activeArena(s) === 'power-station') topToMemory(d, item.p, 'power-station');

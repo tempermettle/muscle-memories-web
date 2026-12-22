@@ -3,7 +3,9 @@ import type { Side } from '../engine';
 
 /** One move, by card id, for a lesson's partner and for the worked answer. */
 export type Act =
-  | { play: string; from?: 'wall'; pitch?: string[] }
+  /** `at` is one of their minions, attacked instead of the fighter. */
+  | { play: string; from?: 'wall'; pitch?: string[]; at?: string }
+  | { minion: string }
   | { block: string[] }
   | { memory: string; pitch?: string[] }
   | { ability: string; wall?: string[]; pitch?: string[] }
@@ -26,6 +28,10 @@ export type Goal =
   | { when: 'choose' }
   /** You stuck a bomb to their wall. */
   | { when: 'bomb'; how: 'throw' | 'plant' | 'pass' }
+  /** One of their minions went to the graveyard. */
+  | { when: 'minionDown' }
+  /** One of your minions took its crumb for the turn. */
+  | { when: 'stale' }
   | { when: 'set' }
   | { when: 'endTurn' }
   /** An attack finished. `by` is who attacked, `full` whether all of it was blocked. */

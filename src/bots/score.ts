@@ -1,7 +1,7 @@
 import { DATA } from '../cards/library';
 import { cardData } from '../cards/library';
-import { bombsOf, type PlayerId, type State } from '../engine';
-import { idOf, keep } from './worth';
+import { bombsOf, minionsInGrave, minionsOf, type PlayerId, type State, wallRoom } from '../engine';
+import { idOf, keep, minionWorth } from './worth';
 
 const WIN = 1000;
 
@@ -39,6 +39,9 @@ function side(s: State, p: PlayerId, e: Eyes): number {
     // An armed one is a free attack next time yours connects.
     if (!s.gearOff[p]) v += Math.min(2, P.wall.filter((w) => cardData(idOf(s, w.uid)).kind === 'bomb').length);
   }
+  for (const x of minionsOf(s, p)) v += minionWorth(s, x.uid);
+  // Something to Rise next turn, and a slot to put it in.
+  if (P.hero === 'brie-auche' && !s.gearOff[p]) v += Math.min(2.4, 1.6 * minionsInGrave(s, p).length) * (wallRoom(s, p) ? 1 : 0.4);
   if (P.tether) v += 0.3;
   // The next Grab will hit much harder, unless they shake it off first.
   if (P.magnet) v += 2.4;

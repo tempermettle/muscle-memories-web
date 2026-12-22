@@ -16,7 +16,7 @@ export class Teller {
   /** A stack item or effect source: a card, an ability or an arena. */
   src(id: string): string {
     const base = id.split(':')[0]!;
-    const own: Record<string, string> = { 'blood-rage': 'Blood Rage', plant: 'Plant a bomb', 'pass-back': 'Pass it back', bomb: 'Bombs away' };
+    const own: Record<string, string> = { 'blood-rage': 'Blood Rage', plant: 'Plant a bomb', 'pass-back': 'Pass it back', bomb: 'Bombs away', leaven: 'Leaven', stale: 'Stale' };
     if (own[base]) return own[base]!;
     for (const find of [() => cardData(base).name, () => abilityDef(base).name, () => arenaData(base).name]) {
       try { return find(); } catch { /* try the next kind */ }
@@ -35,6 +35,7 @@ export class Teller {
         const paid = all.filter((x) => x.e === 'move' && x.reason === 'pitch').length;
         const pay = paid ? `, pitching ${paid}` : '';
         const from = e.sprung ? ' from the wall' : '';
+        if (e.item.from === 'minion') return say('Attack', `${this.whose(p)[0]!.toUpperCase()}${this.whose(p).slice(1)} ${this.src(e.item.src)} attacks.`, e.item.src);
         if (e.item.kind === 'attack') return say('Attack', `${this.does(p, 'attack')} with ${this.src(e.item.src)}${from}${pay}.`, e.item.src);
         return say('Action', `${this.does(p, e.item.uid ? 'play' : 'use')} ${this.src(e.item.src)}${from}${pay}.`, e.item.src);
       }
@@ -47,6 +48,8 @@ export class Teller {
       case 'fizzle': return say('Miss', `${this.src(e.item.src)} has nothing left to counter.`);
       case 'resolve':
         if (e.item.kind !== 'attack') return null;
+        if (e.outcome === 'gone') return say('Miss', `${this.src(e.item.src)} finds its target gone.`, e.item.src);
+        if (e.at) return say('Hit', `${this.src(e.item.src)} hits ${this.card(e.at)} for ${e.damage}${e.def ? `: ${e.atk} against ${e.def}` : ''}.`, e.item.src);
         return say(e.outcome === 'full' ? 'Blocked' : 'Hit', e.outcome === 'full'
           ? `${this.src(e.item.src)} is fully blocked: ${e.atk} against ${e.def}.`
           : `${this.src(e.item.src)} hits for ${e.damage}${e.def ? `: ${e.atk} against ${e.def}` : ''}.`, e.item.src);
@@ -83,6 +86,12 @@ export class Teller {
       }
       case 'fuse': return e.n ? say('Fuse', `${this.card(e.uid)} burns down to ${e.n}.`) : null;
       case 'bombOff': return say('Boom', `${this.src(e.item.src)} goes off in ${this.whose(p === 0 ? 1 : 0)} wall!`, e.item.src);
+      case 'minionEnter': return say(e.how === 'rise' ? 'Rise' : 'Minion', e.how === 'rise' ? `${this.card(e.uid)} rises in ${this.whose(p)} wall.` : `${this.card(e.uid)} settles in ${this.whose(p)} wall, rested.`);
+      case 'minionLeave': return e.to === 'grave' ? say('Minion', `${this.card(e.uid)} goes to the graveyard.`) : null;
+      case 'crumbs':
+        if (all.some((x) => x.e === 'resolve' && x.at === e.uid)) return null;
+        return say('Stale', `${this.card(e.uid)} takes ${e.add === 1 ? 'a crumb' : `${e.add} crumbs`}.`);
+      case 'gain': return say('Mettle', `${this.src(e.src)}: ${this.does(p, 'gain').replace('You', 'you')} ${e.n} Mettle.`);
       case 'move': return this.moveLine(e, say);
       case 'duelEnd': return {
         side: 'sys', verb: 'End',
@@ -100,6 +109,10 @@ export class Teller {
     if (e.reason === 'null') return say('Null', `${name} is destroyed from ${this.whose(p)} Memory.`);
     if (e.reason === 'burn') return say('Burn', `${this.does(p, 'burn')} ${name} from Memory.`);
     if (e.reason === 'rattle') return say('Rattle', `${p === this.me ? name : 'A card'} is knocked from ${this.whose(p)} hand into ${their} wall.`);
+    if (e.reason === 'prep') return say('Prep', `${this.does(p, 'put')} ${name} into ${their} graveyard.`);
+    if (step === 'deck>grave') return say('Graveyard', `${name} goes from ${this.whose(p)} deck to ${their} graveyard.`);
+    if (step === 'grave>hand') return say('Take back', `${this.does(p, 'take')} ${name} back from ${their} graveyard.`);
+    if (step === 'hand>wall' && e.reason === 'bench') return null;
     if (step === 'hand>wall') return say('Set', `${this.does(p, 'set')} ${p === this.me ? name : 'a card'} in ${their} wall.`);
     if (step === 'wall>deck' && e.reason !== 'vent') return say('Wall', `${p === this.me ? name : 'A card'} goes from ${this.whose(p)} wall to the bottom of ${their} deck.`);
     if (e.reason === 'tatami') return say('Tatami', `${name} stays in ${this.whose(p)} wall, ready to block.`);

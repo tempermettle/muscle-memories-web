@@ -3,6 +3,7 @@ import { cardData } from '../cards/library';
 import { apply } from './engine';
 import { chainLinkPrice, explain, explainAbility, explainChainLink, suggestPlay } from './legal';
 import { abilityDef } from './heroes';
+import { minionPrice } from './minions';
 import { position, type Side } from './position';
 import type { DuelConfig, GameEvent, Move, PlayerId, State, Uid } from './types';
 
@@ -59,6 +60,18 @@ export class Table {
     const p = this.who;
     return this.do({ t: 'super', id, memory: this.P(p).memory.slice(0, 3), wall: wall.map((c) => this.uid(p, 'wall', c)) });
   }
+  /** Attack with a minion in play, at the fighter or at one of their minions. */
+  minion(id: string, at?: string): this {
+    const p = this.who;
+    const uid = this.uid(p, 'wall', id);
+    return this.do({ t: 'minion', uid, memory: this.P(p).memory.slice(0, minionPrice(this.s, uid)), ...(at && { at: this.uid(p === 0 ? 1 : 0, 'wall', at) }) });
+  }
+  /** An attack card that goes for a minion. */
+  hit(id: string, at: string): this {
+    const p = this.who;
+    return this.do({ ...suggestPlay(this.s, p, this.uid(p, 'hand', id), 'hand'), at: this.uid(p === 0 ? 1 : 0, 'wall', at) });
+  }
+  slot(p: PlayerId, id: string) { return this.P(p).wall.find((w) => this.s.cards[w.uid]!.id === id); }
   chainLink(into?: string): this {
     const p = this.who;
     const uid = into ? this.uid(p, this.ids(p, 'hand').includes(into) ? 'hand' : 'wall', into) : null;

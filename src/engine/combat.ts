@@ -1,7 +1,8 @@
 import { cardData } from '../cards/library';
 import { cardDef } from '../cards/effects';
 import { activeArena, cardOf, other } from './core';
-import { blood, bloodBonus, has } from './heroes';
+import { BLADE, blood, bloodBonus, has } from './heroes';
+import { ledBy } from './minions';
 import type { PlayerId, State, Uid } from './types';
 
 export interface Part { src: string; n: number }
@@ -21,9 +22,11 @@ export function atkParts(s: State): Part[] {
   }
   // A bomb hits for what's printed on it. Blood and Blades are the fighter's.
   if (c.isBomb) return [...parts, ...c.atkMods];
+  if (activeArena(s) === 'stone-oven' && c.firstAway) parts.push({ src: 'Stone Oven', n: 1 });
+  if (c.minion) return [...parts, ...ledBy(s, p, c.minion), ...(activeArena(s) === 'open-field' && c.firstThisTurn ? [{ src: 'Open Field', n: 1 }] : []), ...c.atkMods];
   const b = c.recovery > 0 ? bloodBonus(blood(s, p)) : 0;
   if (b) parts.push({ src: 'Blood', n: b });
-  if (has(s, p, 'arielle-salt') && s.players[p].blade) parts.push({ src: 'Blades', n: 1 });
+  if (has(s, p, 'arielle-salt') && s.players[p].blade) parts.push({ src: 'Blades', n: BLADE });
   if (activeArena(s) === 'open-field' && c.firstThisTurn) parts.push({ src: 'Open Field', n: 1 });
   return [...parts, ...c.atkMods];
 }
@@ -40,6 +43,8 @@ export function defParts(s: State): Part[] {
   ];
 }
 export const currentDef = (s: State): number => sum(defParts(s));
+/** What the defending fighter would lose if it resolved now. An attack on a minion never reaches them. */
+export const incoming = (s: State): number => (s.combat && !s.combat.at ? Math.max(0, currentAtk(s) - currentDef(s)) : 0);
 
 /** The most hand cards that can block this attack. */
 export function blockLimit(s: State): number {

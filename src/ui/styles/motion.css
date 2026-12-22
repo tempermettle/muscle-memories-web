@@ -15,6 +15,9 @@
   --t-hurt: calc(var(--speed) * 400ms);
   --t-snap: calc(var(--speed) * 420ms);
   --t-fuse: calc(var(--speed) * 380ms);
+  --t-rise: calc(var(--speed) * 620ms);
+  --t-crumb: calc(var(--speed) * 320ms);
+  --t-crumb-gap: calc(var(--speed) * 110ms);
   --t-boom: calc(var(--speed) * 620ms);
   --t-grab: calc(var(--speed) * 640ms);
   --t-hp: calc(var(--speed) * 350ms);
@@ -57,6 +60,9 @@
 @keyframes snap { 0% { opacity: 0; transform: translateY(-46px) scale(1.35) rotate(-24deg); } 45% { opacity: 1; transform: scale(1.35); } 70% { transform: scale(.94); } }
 @keyframes fuse-out { 40% { opacity: 1; transform: scale(2.1); } }
 @keyframes boom { 0% { opacity: 0; transform: scale(.5); } 40% { opacity: 1; transform: scale(1.15); filter: brightness(1.25); } 62% { transform: scale(1.15); filter: brightness(1.25); } 82% { transform: translateY(14px) scale(.96); filter: none; } }
+@keyframes rise { 0% { opacity: 0; transform: translateY(calc(var(--toward) * -58px)) scale(.8); } 55% { opacity: 1; transform: translateY(calc(var(--toward) * 5px)) scale(1.05); } }
+@keyframes warm { 0% { opacity: 0; } 45% { opacity: 1; } to { opacity: 0; } }
+@keyframes crumb { 0% { opacity: 0; transform: translateY(-16px) scale(1.5); } 70% { opacity: 1; transform: translateY(1px); } }
 @keyframes callout {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2) skew(-8deg); }
   14% { opacity: 1; transform: translate(-50%, -50%) scale(1) skew(-8deg); }

@@ -76,7 +76,7 @@ export function launch(d: Draft, uid: Uid): void {
   // Nobody declared this, so nothing waiting for "the next attack you declare" is spent on it.
   s.combat = {
     item: item.id, attacker: p, src: card.id, from: 'bomb', baseAtk: card.atk ?? 0, recovery: 0, isSuper: false, isBomb: true, adapt: null,
-    blockers: [], guards: [], atkMods: [], guardCrush: def.guardCrush ? [def.guardCrush] : [], undertow: false, firstThisTurn: false, drawIfFull: 0,
+    blockers: [], guards: [], atkMods: [], guardCrush: def.guardCrush ? [def.guardCrush] : [], undertow: false, firstThisTurn: false, firstAway: false, minion: null, at: null, drawIfFull: 0,
   };
   queue(d, { op: 'askBlock', p: b.wall, src: '' });
 }

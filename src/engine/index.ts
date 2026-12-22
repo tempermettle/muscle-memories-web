@@ -1,9 +1,10 @@
 export { apply, IllegalMove, newDuel, replay, type Applied } from './engine';
 export { armed, bombsInHand, bombsOf, passable, plantable } from './bombs';
 export { counterTargets, grabDamage, grabParts, grabSize, isGrab } from './grabs';
-export { ownerOf, wallLimit } from './core';
-export { abilityPitch, canCallIt, chainLinkPrice, check, explain, explainAbility, explainChainLink, legalMoves, playPrice, suggestPlay } from './legal';
-export { atkParts, blockLimit, blockPool, currentAtk, currentDef, defParts, withBlockers } from './combat';
+export { ledBy, lifeOf, minionAt, minionPrice, minionsInGrave, minionsOf, riseIsFree, risesLeft } from './minions';
+export { ownerOf, wallLimit, wallRoom } from './core';
+export { abilityPitch, canCallIt, chainLinkPrice, check, explain, explainAbility, explainChainLink, explainMinion, attackTargets, legalMoves, playPrice, suggestPlay } from './legal';
+export { atkParts, blockLimit, blockPool, currentAtk, currentDef, defParts, incoming, withBlockers } from './combat';
 export { abilitiesOf, abilityDef, opsOf, tethered, blood, bloodBonus, inBloodRage } from './heroes';
 export { isHidden, viewEvents, viewFor, type View } from './view';
 export { makeRng } from './rng';

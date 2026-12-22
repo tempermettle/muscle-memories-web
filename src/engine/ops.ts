@@ -6,6 +6,7 @@ import {
 } from './core';
 import { cardDef } from '../cards/effects';
 import { abilityDef } from './heroes';
+import { crumble, destroy, enter, isMinionCard, minionsInGrave, minionsOf } from './minions';
 import { grabParts, isGrab } from './grabs';
 import { RULINGS } from './rulings';
 import type { ChoiceKey, Op, PlayerId, StackItem, Task, Uid } from './types';
@@ -44,7 +45,18 @@ function counterItem(d: Draft, target: StackItem, p: PlayerId, src: string): voi
     if (activeArena(s) === 'sanzu-riverbank') draw(d, p, 1, 'sanzu-riverbank');
   }
   // Hero moves aren't cards.
-  if (target.uid && activeArena(s) === 'charged-cage') damage(d, other(p), 1, 'charged-cage', p);
+  if ((target.uid || target.from === 'minion') && activeArena(s) === 'charged-cage') damage(d, other(p), 1, 'charged-cage', p);
+}
+
+/** Put looked-at cards back one at a time, topmost first. `done` are already in order. */
+function askOrder(d: Draft, p: PlayerId, src: string, done: Uid[], left: Uid[]): void {
+  const P = d.s.players[p];
+  if (left.length > 1) {
+    d.s.decision = { kind: 'choose', p, key: 'sortOrder', src, options: left, min: 1, max: 1, held: done };
+    return;
+  }
+  const top = [...done, ...left];
+  P.deck = [...top, ...P.deck.filter((u) => !top.includes(u))];
 }
 
 /** Run one step of a card or hero effect. */
@@ -202,6 +214,43 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
     case 'cantStand':
       s.players[foe].turn.cantStand = true;
       return;
+    case 'prep':
+      choose(d, p, src, 'prep', P.hand, 0, t.n);
+      return;
+    case 'gain':
+      P.mettle += t.n;
+      emit(d, p, { e: 'gain', n: t.n, mettle: P.mettle, src });
+      return;
+    case 'standMinions':
+      for (const m of minionsOf(s, p)) m.stood = true;
+      return;
+    case 'rise':
+      if (!wallRoom(s, p)) return;
+      P.turn.rises += 1;
+      choose(d, p, src, 'rise', minionsInGrave(s, p), 1, 1);
+      return;
+    case 'moreRise':
+      P.turn.moreRises += t.n;
+      if (t.free) P.turn.freeRise = true;
+      return;
+    case 'benchMinion':
+      if (wallRoom(s, p)) choose(d, p, src, 'benchMinion', P.hand.filter((u) => isMinionCard(s, u)), 1, 1);
+      return;
+    case 'sortTop': {
+      topOfDeck(d, p); // Reshuffles if the deck is empty.
+      const top = P.deck.slice(0, t.n);
+      if (top.length) s.decision = { kind: 'choose', p, key: 'sortGrave', src, options: top, min: 0, max: top.length };
+      return;
+    }
+    case 'salvage':
+      choose(d, p, src, 'salvage', minionsInGrave(s, p), 1, 1);
+      return;
+    case 'offer':
+      if (s.combat) choose(d, p, src, 'offer', minionsOf(s, p).map((m) => m.uid), 1, 1);
+      return;
+    case 'stale':
+      crumble(d, minionsOf(s, p).map((m) => m.uid).filter((u) => u !== t.spare), 1, p);
+      return;
     case 'keepOneMemory':
       if (P.memory.length > 1) choose(d, p, src, 'keepOneMemory', P.memory, 1, 1);
       return;
@@ -255,6 +304,47 @@ export function runChosen(d: Draft, t: Extract<Task, { op: 'chosen' }>): void {
       for (const b of back) returnBlocker(d, b, 'guardCrush');
       return;
     }
+    case 'prep':
+      for (const u of picks) moveCard(d, u, 'hand', 'grave', { reason: 'prep' });
+      return;
+    case 'rise': {
+      const uid = picks[0]!;
+      enter(d, uid, 'grave', 'rise');
+      const foes = minionsOf(s, other(p)).map((m) => m.uid);
+      if (foes.length) s.decision = { kind: 'choose', p, key: 'aim', src: `${s.cards[uid]!.id}:${uid}`, options: ['fighter', ...foes], min: 1, max: 1 };
+      else queue(d, { op: 'minionAttack', uid, p, src });
+      return;
+    }
+    case 'aim':
+      queue(d, { op: 'minionAttack', uid: src.split(':')[1]!, ...(picks[0] !== 'fighter' && { at: picks[0]! }), p, src });
+      return;
+    case 'benchMinion':
+      for (const u of picks) enter(d, u, 'hand', 'bench');
+      return;
+    case 'sortGrave': {
+      const { deck } = P;
+      const seen = deck.slice(0, t.of ?? 0);
+      for (const u of picks) moveCard(d, u, 'deck', 'grave', { reason: src });
+      askOrder(d, p, src, [], seen.filter((u) => !picks.includes(u)));
+      return;
+    }
+    case 'sortOrder': {
+      const done = [...(t.held ?? []), picks[0]!];
+      askOrder(d, p, src, done, P.deck.slice(0, t.of ?? 0).filter((u) => !done.includes(u)));
+      return;
+    }
+    case 'salvage':
+      for (const u of picks) moveCard(d, u, 'grave', 'hand', { reason: src });
+      return;
+    case 'offer':
+      for (const u of picks) {
+        s.combat?.atkMods.push({ src: abilityDef(src).name, n: -cardData(s.cards[u]!.id).def });
+        destroy(d, u);
+      }
+      return;
+    case 'yeast':
+      queue(d, { op: 'stale', p, src: 'stale', ...(picks[0] && { spare: picks[0] }) });
+      return;
     case 'recall':
       for (const u of picks) moveCard(d, u, 'memory', 'hand', { reason: 'recall' });
       return;

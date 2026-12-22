@@ -1,6 +1,7 @@
+import { remindAbility } from '../learn/reminders';
 import type { CSSProperties, ReactNode } from 'react';
 import { cardData, heroData } from '../cards/library';
-import { abilitiesOf, ownerOf, blood, explainAbility, inBloodRage, isHidden, type Bomb, type PlayerId, type Uid, type View } from '../engine';
+import { abilitiesOf, ownerOf, blood, explainAbility, inBloodRage, isHidden, type Bomb, type PlayerId, type Uid, type View, ledBy, lifeOf, risesLeft, type MinionSlot } from '../engine';
 import { CardBack, CardFace, cardLabel, elementColour, ElementIcon } from '../ui/CardFace';
 import { useDrag, type DragFrom } from './drag';
 
@@ -109,6 +110,8 @@ export function Portrait({ v, p, pilot, toAct, hits, hurt, onHero }: {
           {pulled && <span className="pill hooked" title="The next Grab on this fighter hits much harder. A hit on the other fighter shakes the magnet off.">Magnetized</span>}
           {P.turn.grab.more > 0 && <span className="pill">Next Grab +{P.turn.grab.more}</span>}
           {P.turn.grab.less > 0 && <span className="pill">Next Grab costs {P.turn.grab.less} less</span>}
+          {P.turn.freeRise && <span className="pill">Rise is free</span>}
+          {P.hero === 'brie-auche' && risesLeft(v, p) > 1 && <span className="pill">{risesLeft(v, p)} Rises left</span>}
           {P.turn.galeForce && <span className="pill">Free Anchor</span>}
           {waiting.atk > 0 && <span className="pill">Next attack +{waiting.atk}</span>}
           {waiting.less > 0 && <span className="pill">Next attack costs {waiting.less} less</span>}
@@ -138,10 +141,11 @@ export function Abilities({ v, me, armed, onPick }: { v: View; me: PlayerId; arm
       {abilitiesOf(v, me).map((a) => {
         const why = explainAbility(v, me, a.id);
         const vent = a.vent(v, me);
-        const price = [a.pitch ? 'pitch 1' : '', a.memory(v, me) ? `${a.memory(v, me)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : a.how === 'reaction' ? 'Reaction' : a.how === 'end' ? 'End step' : ''].filter(Boolean).join(', ') || 'free';
+        const price = [a.pitch ? 'pitch 1' : '', a.memory(v, me) ? `${a.memory(v, me)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : a.how === 'attack' ? 'Attack' : a.how === 'reaction' ? 'Reaction' : a.how === 'end' ? 'End step' : ''].filter(Boolean).join(', ') || 'free';
         return (
           <button key={a.id} className={`ability${a.isSuper ? ' super' : ''}${armed === a.id ? ' armed' : ''}`} aria-disabled={why !== null} title={why ? `Why not: ${why.text}` : undefined} onClick={() => onPick(a.id)}>
-            {a.name}<span className="price">{price}</span>
+            <span className="ability-top"><b>{a.name}</b><span className="price">{price}</span></span>
+            <span className="reminder">{remindAbility(a.id, v.format)}</span>
           </button>
         );
       })}
@@ -151,23 +155,24 @@ export function Abilities({ v, me, armed, onPick }: { v: View; me: PlayerId; arm
 
 /* ----------------------------------------------------------- wall and Memory */
 
-export function Tile({ v, uid, from, faceUp, guard = false, mark = {}, onPick, onHover, can, draggable = false }: {
-  v: View; uid: Uid; from: 'wall' | 'memory'; faceUp: boolean; guard?: boolean; mark?: Mark; onPick?: () => void; onHover?: Hover; can?: boolean; draggable?: boolean;
+export function Tile({ v, uid, from, faceUp, guard = false, mark = {}, onPick, onHover, can, draggable = false, minion }: {
+  v: View; uid: Uid; from: 'wall' | 'memory'; faceUp: boolean; guard?: boolean; minion?: MinionSlot; mark?: Mark; onPick?: () => void; onHover?: Hover; can?: boolean; draggable?: boolean;
 }) {
   const { lifted, props } = useDrag(draggable ? { uid, from } : null);
   if (isHidden(uid)) return <div className="tile down" role="img" aria-label="A face-down card" />;
   const c = cardData(v.cards[uid]!.id);
   return (
     <button
-      type="button" className={`tile${mark.selected ? ' paying' : can ? ' can' : ''}${lifted ? ' dragging-src' : ''}`} data-nav={from} data-uid={uid} data-card={c.id}
-      style={{ '--el': elementColour(c.element) } as CSSProperties} aria-label={`${cardLabel(c)}${guard ? ', can block once from the wall' : ''}${can ? ', can be used now' : ''}`} aria-pressed={Boolean(mark.selected)}
+      type="button" className={`tile${mark.selected ? ' paying' : can ? ' can' : ''}${lifted ? ' dragging-src' : ''}${minion ? ` minion${minion.stood ? '' : ' rested'}` : ''}`} data-nav={from} data-uid={uid} data-card={c.id}
+      style={{ '--el': elementColour(c.element) } as CSSProperties} aria-label={`${cardLabel(c)}${minion ? `. In play, ${minion.stood ? 'stood' : 'rested'}, ${lifeOf(v, minion)} life left` : ''}${guard ? ', can block once from the wall' : ''}${can ? ', can be used now' : ''}`} aria-pressed={Boolean(mark.selected)}
       onClick={onPick} {...props}
       onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(c.id)} onPointerLeave={() => onHover?.(null)}
       onFocus={(e) => e.currentTarget.matches(':focus-visible') && onHover?.(c.id)} onBlur={() => onHover?.(null)}
     >
-      <span className="tile-top"><ElementIcon el={c.element} />{c.memoryAbility && from === 'memory' && <span className="live">◆</span>}{from === 'wall' && faceUp && <span style={{ fontSize: 9 }}>{guard ? 'can block' : 'face up'}</span>}</span>
+      <span className="tile-top"><ElementIcon el={c.element} />{c.memoryAbility && from === 'memory' && <span className="live">◆</span>}{minion && <span className="mn-nums"><b className="mn-atk">{(c.atk ?? 0) + ledBy(v, ownerOf(v, uid), uid).reduce((n, x) => n + x.n, 0)}</b><b className="mn-life">{lifeOf(v, minion)}</b></span>}{from === 'wall' && faceUp && !minion && <span style={{ fontSize: 9 }}>{guard ? 'can block' : 'face up'}</span>}</span>
       <span className="tile-name">{c.name}</span>
-      {(mark.tag || can) && <span className="tile-tag">{mark.tag ?? 'USE'}</span>}
+      {minion && <span className="crumbs" aria-hidden="true">{Array.from({ length: minion.crumbs }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}{!minion.stood && <em>rested</em>}</span>}
+      {(mark.tag || can) && <span className="tile-tag">{mark.tag ?? (minion ? 'ATTACK' : 'USE')}</span>}
     </button>
   );
 }

@@ -1,15 +1,17 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { arenaData, cardData, heroData } from '../cards/library';
 import {
-  abilitiesOf, abilityDef, blockPool, canCallIt, chainLinkPrice, check, currentAtk, currentDef, explain, explainAbility, explainChainLink,
+  abilitiesOf, abilityDef, blockPool, canCallIt, chainLinkPrice, check, currentAtk, currentDef, explain, explainAbility, explainChainLink, explainMinion, minionAt, type MinionSlot,
   opsOf, wallLimit, withBlockers, type Move, type PlayerId, type Reason, type Uid, type View,
 } from '../engine';
 import { isQuiet, letGo, readMarks, remember, tip, took, warning, type Rule, type Tip } from '../learn/coach';
+import { remindAbility, remindCard, remindWords } from '../learn/reminders';
 import { turningPoints } from '../learn/review';
 import { CardFace, Glossary, RulesText } from '../ui/CardFace';
+import { Reminders } from '../ui/Reminders';
 import { Teller } from './describe';
 import { DragLayer, DropZone, type Dragged, type DragRules, type Target } from './drag';
-import { isFree, moveOf, needs, pitchable, startAbility, skims, startChain, startMemory, startPlay, toggle, togglePitch, type Draft } from './draft';
+import { aims, isFree, moveOf, needs, pitchable, startAbility, skims, startChain, startMemory, startMinion, startPlay, toggle, togglePitch, type Draft } from './draft';
 import { useMoments } from './Moments';
 import { Abilities, BombTile, FoeHand, Hand, Piles, Portrait, Tile, Zone, type Mark } from './pieces';
 import { speedFactor, type Settings } from './settings';
@@ -136,8 +138,19 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     return r ? (pin(c.id), why(r)) : plan(startMemory(v, ME, uid));
   };
   const canGuard = (uid: Uid) => draft?.k === 'block' && P.wall.some((w) => w.uid === uid && w.guard);
+  const targets = aims(v, ME, draft);
+  /** One of their minions: go for it instead of the fighter, or look at it. */
+  const tapFoe = (uid: Uid) => {
+    if (!draft || !targets.includes(uid)) return pin(v.cards[uid]!.id);
+    setDraft({ ...draft, at: 'at' in draft && draft.at === uid ? undefined : uid } as Draft);
+  };
   const tapWall = (uid: Uid) => {
     if (canGuard(uid)) return tapHand(uid);
+    if (minionAt(v, uid) && !(draft?.k === 'ability' && need!.wall.max)) {
+      if (draft?.k === 'minion' && draft.uid === uid) return setDraft(null);
+      const no = explainMinion(v, ME, uid);
+      return no ? (pin(v.cards[uid]!.id), why(no)) : plan(startMinion(v, ME, uid));
+    }
     if (draft?.k === 'ability' && need!.wall.max) return setDraft({ ...draft, wall: toggle(draft.wall, uid, need!.wall.max) });
     if (draft?.k === 'play' && draft.uid === uid) return setDraft(null);
     const r = explain(v, ME, uid, 'wall');
@@ -159,6 +172,8 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
       if (draft?.k === 'block') return (c.from === 'hand' || canGuard(c.uid)) && to === 'stage' && !draft.uids.includes(c.uid) ? 'Block' : null;
       if (draft?.k === 'set') return c.from === 'hand' && to === 'wall' ? 'Set' : null;
       if (c.from === 'hand' && to === 'memory' && canPitch.has(c.uid) && draft && 'pitch' in draft && !draft.pitch.includes(c.uid)) return 'Pitch';
+      if (c.from === 'wall' && minionAt(v, c.uid)) return (to === 'stage' || to.startsWith('minion:')) && !explainMinion(v, ME, c.uid) ? 'Attack' : null;
+      if (to.startsWith('minion:')) return c.from !== 'memory' && cardData(v.cards[c.uid]!.id).kind === 'attack' && !explain(v, ME, c.uid, c.from) ? 'Attack' : null;
       const bomb = c.from !== 'memory' && cardData(v.cards[c.uid]!.id).kind === 'bomb';
       if ((to !== 'stage' && !(to === 'theirWall' && bomb)) || explain(v, ME, c.uid, c.from)) return null;
       if (bomb) return 'Throw';
@@ -167,7 +182,12 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     drop(c, to) {
       if (to === 'wall') return commit({ t: 'set', uid: c.uid });
       if (to === 'memory' || draft?.k === 'block') return tapHand(c.uid);
-      const d = c.from === 'memory' ? startMemory(v, ME, c.uid) : startPlay(v, ME, c.uid, c.from);
+      const at = to.startsWith('minion:') ? to.slice(7) : undefined;
+      const from = c.from === 'memory' ? startMemory(v, ME, c.uid) : c.from === 'wall' && minionAt(v, c.uid) ? startMinion(v, ME, c.uid) : startPlay(v, ME, c.uid, c.from);
+      const d = { ...from, ...(at && { at }) } as Draft;
+      // Where it was dropped says who it's for, so there's nothing left to ask.
+      const n = needs(v, ME, d);
+      if (d.k === 'minion' && !n.memory) return commit(moveOf(d));
       return isFree(v, ME, d) ? commit(moveOf(d)) : setDraft(d);
     },
   };
@@ -241,9 +261,10 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
       n.pitch ? `Pitch ${n.pitch}: tap hand cards to change them.` : '', n.memory ? (draft.k === 'play' ? `Recovery ${n.memory}: goes from Memory under your deck. Tap Memory cards to change it.` : `Pay ${n.memory} Memory: tap Memory cards to change them.`) : '',
       n.wall.max ? (n.wall.min === n.wall.max ? `Vent ${n.wall.min}: tap a wall card.` : `Vent any number: tap wall cards for more ATK.`) : '',
       draft.k === 'chain' && draft.into ? 'It has to be your next attack.' : '',
+      targets.length ? ('at' in draft && draft.at ? `Attacking ${t.card(draft.at)}. Nobody can block. Tap it again to attack ${foe} instead.` : `Attacking ${foe}. To attack a minion instead, tap it.`) : '',
     ].filter(Boolean).join(' ') || 'Free to play.';
     const kind = draft.k === 'play' ? cardData(v.cards[draft.uid]!.id).kind : '';
-    primary = { label: kind === 'attack' ? 'Attack' : kind === 'bomb' ? 'Throw it' : draft.k === 'chain' ? 'Go again' : draft.k === 'play' ? 'Play it' : 'Use it', act: () => commit(moveOf(draft)) };
+    primary = { label: kind === 'attack' || draft.k === 'minion' ? 'Attack' : kind === 'bomb' ? 'Throw it' : draft.k === 'chain' ? 'Go again' : draft.k === 'play' ? 'Play it' : 'Use it', act: () => commit(moveOf(draft)) };
     others.push({ label: 'Cancel', act: () => setDraft(null) });
   } else if (dec.kind === 'main') {
     title = P.stood ? 'Your turn' : 'Go again?';
@@ -265,9 +286,10 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     text = 'You can play an Instant now.';
     primary = { label: 'Pass', act: () => commit({ t: 'pass' }) };
   }
+  if (kindOfDraft(v, draft) === 'minion') text += ' It takes an empty slot in your wall, and can attack from your next turn.';
   if (kindOfDraft(v, draft) === 'bomb') text += ' It sticks to their wall. This is your move for the turn, and it never opens a Chain Link.';
-  const plannedId = draft?.k === 'play' || draft?.k === 'memory' ? v.cards[draft.uid]!.id : null;
-  const words = plannedId ? (draft!.k === 'memory' ? [cardData(plannedId).memoryAbility!] : cardData(plannedId).text) : [];
+  const plannedId = draft?.k === 'play' || draft?.k === 'memory' || draft?.k === 'minion' ? v.cards[draft.uid]!.id : null;
+  const words = plannedId ? (draft!.k === 'memory' ? [cardData(plannedId).memoryAbility!] : cardData(plannedId).text) : draft?.k === 'ability' ? [remindAbility(draft.id, v.format)] : [];
 
   useEffect(() => {
     if (!dec || !bar.current) return;
@@ -351,13 +373,23 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
         onPick={() => (mine ? tapMemory(u) : pin(v.cards[u]!.id))} draggable={mine && draggable(u, 'memory')} />
     );
     const wall = (
-      <Zone title="Wall" count={`${Q.wall.length}/${wallLimit(v, p)}`} note={mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : 'only you see these') : 'face down'}>
+      <Zone title="Wall" count={`${Q.wall.length}/${wallLimit(v, p)}`} note={mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : P.hero === 'brie-auche' ? 'minions and face-down cards' : 'only you see these') : Q.wall.some((w) => w.crumbs !== undefined) ? 'minions face up' : 'face down'}>
         {v.bombs.filter((b) => b.wall === p).map((b) => <BombTile key={b.uid} v={v} bomb={b} me={ME} onHover={setHover} onPick={() => pin(v.cards[b.uid]!.id)} />)}
-        {Q.wall.map((w, i) => (
-          <Tile key={mine ? w.uid : i} v={v} uid={w.uid} from="wall" faceUp={w.faceUp} guard={w.guard} onHover={setHover} onPick={() => (mine ? tapWall(w.uid) : pin(v.cards[w.uid]!.id))}
-            mark={mine && draft?.k === 'ability' && draft.wall.includes(w.uid) ? { selected: true, tag: 'VENT' } : mine && blocking.includes(w.uid) ? { selected: true, tag: 'BLOCK' } : mine && canGuard(w.uid) ? { tag: 'CAN BLOCK' } : {}}
-            can={mine && !draft && Boolean(dec) && !explain(v, ME, w.uid, 'wall')} draggable={mine && draggable(w.uid, 'wall')} />
-        ))}
+        {Q.wall.map((w, i) => {
+          const minion = w.crumbs === undefined ? undefined : (w as MinionSlot);
+          const aimedAt = draft !== null && 'at' in draft && draft.at === w.uid;
+          if (minion && !mine) {
+            return (
+              <DropZone key={w.uid} to={`minion:${w.uid}`}>
+                <Tile v={v} uid={w.uid} from="wall" faceUp minion={minion} onHover={setHover} onPick={() => tapFoe(w.uid)} mark={aimedAt ? { selected: true, tag: 'TARGET' } : targets.includes(w.uid) ? { tag: 'TAP TO HIT' } : {}} />
+              </DropZone>
+            );
+          }
+          const can = !explain(v, ME, w.uid, 'wall') || (minion && !explainMinion(v, ME, w.uid));
+          return <Tile key={mine ? w.uid : i} minion={minion} v={v} uid={w.uid} from="wall" faceUp={w.faceUp} guard={w.guard} onHover={setHover} onPick={() => (mine ? tapWall(w.uid) : pin(v.cards[w.uid]!.id))}
+            mark={mine && draft?.k === 'ability' && draft.wall.includes(w.uid) ? { selected: true, tag: 'VENT' } : mine && blocking.includes(w.uid) ? { selected: true, tag: 'BLOCK' } : mine && canGuard(w.uid) ? { tag: 'CAN BLOCK' } : mine && draft?.k === 'minion' && draft.uid === w.uid ? { selected: true, tag: 'ATTACKING' } : {}}
+            can={mine && !draft && Boolean(dec) && can} draggable={mine && draggable(w.uid, 'wall')} />;
+        })}
         {Array.from({ length: Math.max(0, wallLimit(v, p) - Q.wall.length) }, (_, i) => <div key={`e${i}`} className="tile empty" />)}
       </Zone>
     );
@@ -431,6 +463,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
               <div className="action-bar" aria-live="polite">
                 <div className="ab-title">{title}</div>
                 {words.length > 0 && <div className="ab-text ab-card"><RulesText text={words.join(' ')} linked /></div>}
+                {plannedId && <Reminders list={remindWords(words.join(' '))} />}
                 {!dec && !v.result ? <div className="ab-text thinking">{foe} is thinking.</div> : text && <div className="ab-text">{text}</div>}
                 {shownTip && !picked && <div className="ab-tip"><b>Coach</b> {shownTip.text}</div>}
                 {problem && draft?.k !== 'block' && <div className="ab-error">{problem.text}</div>}
@@ -446,7 +479,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
       </div>
 
       {shown && !document.documentElement.classList.contains('dragging') && (
-        <div className={`preview${hover ? '' : ' pinned'}`} onClick={() => setPinned(null)}><CardFace id={shown} linked={!hover} /></div>
+        <div className={`preview${hover ? '' : ' pinned'}`} onClick={() => setPinned(null)}><CardFace id={shown} linked={!hover} /><Reminders list={remindCard(shown)} /></div>
       )}
       {fx.callout && <div key={fx.callout.id} className={`callout ${fx.callout.tone}`} aria-hidden="true">{fx.callout.text}<span className="callout-sub">{fx.callout.sub}</span></div>}
       {fx.banner && <div key={fx.banner.id} className={`turn-banner${fx.banner.mine ? ' me' : ''}`} aria-hidden="true"><span>{fx.banner.text}</span></div>}

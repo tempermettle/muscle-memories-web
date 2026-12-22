@@ -1,5 +1,5 @@
 import { cardData, heroData } from '../cards/library';
-import { apply, check, currentAtk, currentDef, legalMoves, type Decision, type Move, type PlayerId, type State, type View } from '../engine';
+import { apply, check, currentAtk, incoming, legalMoves, type Decision, type Move, type PlayerId, type State, type View } from '../engine';
 import { guess } from './guess';
 import { NO_HABITS, thrift, type Habits } from './habits';
 import type { BotId } from './names';
@@ -143,7 +143,7 @@ export function think(v: View, id: BotId, seed: number, habits: Habits = NO_HABI
     const live = blocks(world, me, lean).filter((o) => survives(apply(world, o.m).state, me));
     if (live.length) return { move: live[0]!.m, why: 'He had to stop that one to stay in the duel.' };
   }
-  if (d.kind === 'respond' && v.combat?.attacker === foe && currentAtk(world) - currentDef(world) >= world.players[me].mettle) {
+  if (d.kind === 'respond' && v.combat?.attacker === foe && incoming(world) >= world.players[me].mettle) {
     const live = legalMoves(world, me).filter((m) => m.t !== 'pass' && survives(apply(world, m).state, me, 1));
     const best = live.map((m) => {
       // A nicer payment is only nicer if it still leaves him alive.

@@ -619,6 +619,70 @@ export const LESSONS: Lesson[] = [
       },
     ],
   },
+  {
+    id: 'brie', section: 'heroes', hero: 'brie-auche', title: 'Brie Auche', why: 'Why throw every punch yourself when you can bake some help?',
+    recap: 'Get minions into your graveyard, then Rise one every turn. Every minion attack adds to your Memory, and that pays for the big turn.',
+    needs: { 'mother-dough.atk': 3, 'mother-dough.recovery': 0, 'hearth-strike.atk': 6, 'hearth-strike.startup': 2, 'crown-loaf.def': 3, 'crown-loaf.atk': 3, 'swoop.atk': 5, super: 3 }, windows: 'smart',
+    scenes: [
+      {
+        gear: true, heroes: ['brie-auche', 'arielle-salt'],
+        you: { hand: ['hearth-strike', 'preheat', 'oven-mitt'], memory: ['yeast'], grave: ['mother-dough'], deck: ['sift', 'knead', 'rolling-pin', 'batch-prep', 'hard-crust'] },
+        them: { mettle: 11, deck: ['swoop', 'flyby', 'plunge'] },
+        steps: [
+          { say: 'You are Brie. Minions live in your wall and attack for you. There’s one in your graveyard, and that’s right where you want it.', point: 'abilities' },
+          { ask: 'This is Rise. Put a Memory card under your deck to bring Mother Dough back. It attacks at once.', until: { when: 'ability', id: 'rise' }, point: 'abilities', only: true },
+          { say: 'It’s attacking, and that put a card into your Memory. That’s Leaven, and it just paid for the Rise. You’re still standing too, because the minion did the work.', point: 'yourMemory' },
+          { ask: 'So attack as well. Finish it with Hearth Strike.', until: { when: 'win' }, point: 'card:hearth-strike', fail: [{ on: { when: 'endTurn' }, text: 'You still had an attack of your own. After Rise, play Hearth Strike.' }] },
+        ],
+        solve: [{ ability: 'rise' }, { play: 'hearth-strike' }],
+      },
+      {
+        gear: true, turn: 'them', heroes: ['brie-auche', 'arielle-salt'],
+        you: { mettle: 12, hand: ['crown-loaf', 'dead-weight'], memory: ['yeast'], deck: ['sift', 'knead', 'rolling-pin', 'batch-prep', 'hard-crust', 'preheat'] },
+        them: { hand: ['swoop', 'slip-wind'], deck: ['flyby', 'plunge', 'hilt-bash', 'gale-strike', 'iron-strike', 'tailspin'] },
+        script: { main: [{ play: 'swoop' }] },
+        steps: [
+          { ask: 'How do minions get into your graveyard? Block with one. Pick Crown Loaf.', until: { when: 'block' }, point: 'card:crown-loaf' },
+          { ask: 'A minion in your hand blocks like any other card. It’s about to be your turn.', until: { when: 'yourTurn' } },
+          {
+            ask: 'Now Rise it.', until: { when: 'ability', id: 'rise' }, point: 'abilities',
+            fail: [{ on: { when: 'endTurn' }, text: 'Block with Crown Loaf so it goes to your graveyard. Then Rise it on your turn.' }],
+          },
+          { ask: 'Let it attack, then end your turn.', until: { when: 'stale' }, point: 'bar' },
+          { say: 'It took a crumb, because your minions go a little stale every turn. Crumbs are damage. When they reach its DEF, it goes to the graveyard, and you can Rise it all over again.', point: 'yourWall' },
+        ],
+        solve: [{ block: ['crown-loaf'] }, { ability: 'rise' }, { end: true }],
+      },
+      {
+        gear: true, heroes: ['brie-auche', 'arielle-salt'],
+        you: { memory: ['yeast', 'sift', 'batch-prep'], grave: ['mother-dough', 'crown-loaf', 'hot-cross-bun'], deck: ['knead', 'rolling-pin', 'hard-crust', 'preheat'] },
+        them: { mettle: 9, deck: ['swoop', 'flyby'] },
+        steps: [
+          { ask: 'Her big turn. Fresh Batch costs {super} Memory. Then you may Rise two more times, and it’s free. Use it now.', until: { when: 'super', id: 'fresh-batch' }, point: 'abilities', only: true },
+          { ask: 'Rise all three, and let every one of them hit.', until: { when: 'win' }, point: 'abilities', fail: [{ on: { when: 'endTurn' }, text: 'There was still a minion to bring back. Keep using Rise until all three have attacked.' }] },
+          { say: 'Her other super, Peace Offering, is for defending. Give up a minion, and the attack on you loses ATK equal to the DEF printed on it.' },
+        ],
+        solve: [{ super: 'fresh-batch' }, { ability: 'rise' }, { choose: ['crown-loaf'] }, { ability: 'rise' }, { choose: ['mother-dough'] }, { ability: 'rise' }],
+      },
+      {
+        gear: true, heroes: ['arielle-salt', 'brie-auche'],
+        you: { hand: ['swoop', 'slip-wind', 'tailspin'], deck: ['plunge', 'hilt-bash', 'flyby', 'gale-strike'] },
+        them: { wall: [{ id: 'crown-loaf', minion: true }], deck: ['sift', 'knead', 'rolling-pin'] },
+        steps: [
+          { say: 'Now you’re facing her. Crown Loaf will attack you every turn, and it makes her other minions stronger. You can go for it instead of Brie.', point: 'theirWall' },
+          {
+            ask: 'Pick Swoop, then tap Crown Loaf in her wall and attack. You can also drag Swoop right onto it.', until: { when: 'minionDown' }, point: 'card:swoop',
+            fail: [
+              { on: { when: 'attackDone', by: 'you' }, text: 'That one went for Brie. Pick Swoop, then tap Crown Loaf before you attack.' },
+              { on: { when: 'endTurn' }, text: 'Crown Loaf is still there. Pick Swoop, then tap it before you attack.' },
+            ],
+          },
+          { say: 'Nobody can block an attack on a minion. But she can Rise it again, so only go for the ones that hurt, and keep hitting Brie too.' },
+        ],
+        solve: [{ play: 'swoop', at: 'crown-loaf' }],
+      },
+    ],
+  },
 ];
 
 export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id);

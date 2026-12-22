@@ -30,14 +30,14 @@ describe('card data', () => {
     }
   });
   it('builds every card in both decks of every finished hero', () => {
-    for (const h of DATA.heroes.filter((x) => [A, D, N, 'art-tillery', 'paul-ariety'].includes(x.id))) {
+    for (const h of DATA.heroes.filter((x) => [A, D, N, 'art-tillery', 'paul-ariety', 'brie-auche'].includes(x.id))) {
       for (const [id] of [...h.memento.deck, ...h.nostalgia.deck]) expect(CARDS[id], id).toBeDefined();
     }
   });
   it('agrees with each card about its keywords and Guard Crush', () => {
     for (const [id, def] of Object.entries(CARDS)) {
       const words = cardData(id).text.join(' ');
-      const gc = /(?:^|\. )Guard Crush (\d)/.exec(words);
+      const gc = /(?:^|\. |^Its attacks have )Guard Crush (\d)/.exec(words);
       expect(def.guardCrush ?? null, id).toBe(gc ? Number(gc[1]) : null);
       expect(Boolean(def.perfectGuard), id).toBe(words.includes('Perfect Guard'));
       expect(Boolean(def.memory), id).toBe(cardData(id).memoryAbility !== null);

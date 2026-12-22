@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cardDef } from '../cards/effects';
 import { cardData, heroData } from '../cards/library';
-import type { ChoiceKey, Decision, Uid, View } from '../engine';
+import { lifeOf, minionAt, type ChoiceKey, type Decision, type Uid, type View } from '../engine';
 import { cardLabel, CardFace, RulesText } from '../ui/CardFace';
 
 import { plain } from '../learn/glossary';
+import { heroRules } from '../learn/reminders';
 import type { Hover } from './pieces';
 import type { Teller } from './describe';
 
@@ -38,6 +39,15 @@ const PROMPTS: Record<ChoiceKey, (n: string) => string> = {
   throwBombs: (n) => `Pick ${n} to throw. Bombs stick to their wall, and you pay nothing.`,
   bombOrder: () => 'More than one bomb is going off. Pick the next one.',
   lookHand: () => 'These are the cards in their hand.',
+  prep: (n) => `Prep: you may put ${n} from your hand into your graveyard. A minion there is ready to Rise.`,
+  rise: () => 'Pick a minion to bring back. It stands up in your wall and attacks at once.',
+  aim: () => 'Who does it attack?',
+  benchMinion: () => 'Pick a minion from your hand. It goes into your wall, rested.',
+  sortGrave: (n) => `These are your top cards. Put ${n} into your graveyard. The rest go back on top.`,
+  sortOrder: () => 'Pick the card that goes on top.',
+  salvage: () => 'Pick a minion to take back into your hand.',
+  offer: () => 'Pick one of your minions to give up. The attack gets weaker by the DEF printed on it.',
+  yeast: () => "Yeast: pick a minion that doesn't take a crumb this turn.",
   recall: (n) => `Recall: pick ${n} from your Memory to take back into your hand.`,
   arc: () => 'Pick what to counter.',
   magnetize: () => 'You may put a Memory card under your deck to magnetize them. It deals damage and makes your next Grab much bigger. They can counter it with a Reaction.',
@@ -78,6 +88,17 @@ export function ChoiceSheet({ v, d, t, onDone, onHover }: {
         <p>{PROMPTS.arc('')}</p>
         <div className="sheet-options">
           {d.options.map((o) => <button key={o} onClick={() => onDone([o])}>{t.src(v.stack.find((i) => String(i.id) === o)!.src)}</button>)}
+        </div>
+      </Sheet>
+    );
+  }
+  if (d.key === 'aim') {
+    const life = (u: Uid) => lifeOf(v, minionAt(v, u)!);
+    return (
+      <Sheet title={title} foot={table}>
+        <p>{PROMPTS.aim('')}</p>
+        <div className="sheet-options">
+          {d.options.map((o) => <button key={o} onClick={() => onDone([o])}>{o === 'fighter' ? heroData(v.players[d.p === 0 ? 1 : 0].hero).name : `${t.card(o)}, a minion with ${life(o)} life left`}</button>)}
         </div>
       </Sheet>
     );
@@ -125,13 +146,18 @@ export function Browse({ title, ids, onClose, onHover }: { title: string; ids: s
   );
 }
 
-/** Hero rules, with their pips written out. */
+/** Hero rules, with their pips written out and a reminder under each. */
 export function HeroSheet({ v, id, onClose }: { v: View; id: string; onClose: () => void }) {
   const h = heroData(id);
   return (
     <Sheet title={h.name} onClose={onClose}>
       <p className="dim">{h.archetype} · {h.elements.join(' and ')} · {h[v.format].mettle} Mettle · {h[v.format].grasp} cards in hand · wall of {h[v.format].wall}</p>
-      {h[v.format].rules.map((r) => <p key={r}><RulesText text={plain(r)} linked /></p>)}
+      {heroRules(id, v.format).map(({ rule, reminders }) => (
+        <div key={rule} className="hero-rule">
+          <p><RulesText text={plain(rule)} linked /></p>
+          {reminders.map((r) => <p key={r} className="reminder">{r}</p>)}
+        </div>
+      ))}
       <p><b>The plan.</b> {h.plan}</p>
     </Sheet>
   );

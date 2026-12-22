@@ -1,6 +1,6 @@
 import { cardData } from '../cards/library';
 import { cardDef } from '../cards/effects';
-import { blood, bombsOf, type Move, type PlayerId, type State } from '../engine';
+import { blood, bombsOf, minionsInGrave, minionsOf, type Move, type PlayerId, type State } from '../engine';
 
 /** One of Johnny's combos: what he's building, and how he knows it landed. */
 export interface Plan {
@@ -79,6 +79,14 @@ export const PLANS: Plan[] = [
     // The magnet only comes off as they take damage when a Grab did it.
     landed: (before, _m, after, p) => before.players[p].magnet && !after.players[p].magnet
       && after.players[p === 0 ? 1 : 0].mettle < before.players[p === 0 ? 1 : 0].mettle,
+  },
+  {
+    hero: 'brie-auche',
+    name: 'Full Oven',
+    piece: (id) => (cardData(id).kind === 'minion' ? 1 : id === 'preheat' || id === 'twice-baked' ? 1.2 : id === 'bakers-dozen' || id === 'bench-rest' ? 0.8 : 0),
+    ready: (s, p) => Math.min(1, 0.3 * minionsOf(s, p).length + 0.15 * Math.min(2, minionsInGrave(s, p).length) + 0.08 * Math.min(3, s.players[p].memory.length)),
+    // Three or more minion attacks in one turn.
+    landed: (before, _m, after, p) => after.turn === before.turn && before.players[p].turn.minions < 3 && after.players[p].turn.minions >= 3,
   },
 ];
 
