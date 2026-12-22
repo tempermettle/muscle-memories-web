@@ -1,3 +1,4 @@
+import { CARDS } from '../cards/effects';
 import { cardData, heroData, arenaData } from '../cards/library';
 import { abilityDef, type GameEvent, type PlayerId, type State, type Uid } from '../engine';
 
@@ -39,8 +40,8 @@ export class Teller {
         if (e.item.kind === 'attack') return say('Attack', `${this.does(p, 'attack')} with ${this.src(e.item.src)}${from}${pay}.`, e.item.src);
         return say('Action', `${this.does(p, e.item.uid ? 'play' : 'use')} ${this.src(e.item.src)}${from}${pay}.`, e.item.src);
       }
-      case 'respond': return say(e.item.as === 'memory' ? '◆' : 'Respond', `${this.does(p, 'answer')} with ${this.src(e.item.src)}.`, e.item.src);
-      case 'instant': return say(e.item.as === 'memory' ? '◆' : 'Instant', `${this.does(p, 'use')} ${this.src(e.item.src)}.`, e.item.src);
+      case 'respond': return say(e.item.as === 'memory' ? '◆' : 'Respond', `${this.does(p, 'answer')} with ${this.src(e.item.src)}${e.item.from === 'wall' ? ' from the wall' : ''}.`, e.item.src);
+      case 'instant': return say(e.item.as === 'memory' ? '◆' : 'Instant', `${this.does(p, 'use')} ${this.src(e.item.src)}${e.item.from === 'wall' ? ' from the wall' : ''}.`, e.item.src);
       case 'super': return say('Super', `${this.does(p, 'unleash')} ${this.src(e.id)}!`);
       case 'ability': return e.id === 'refuel' || e.id === 'magnetize' ? null : say('Ability', `${this.does(p, 'use')} ${this.src(e.id)}.`);
       case 'block': return say('Block', e.uids.length ? `${this.does(p, 'block')} with ${cards(e.uids)} (${e.def} DEF).` : `${this.does(p, "don't block").replace("don't blocks", "doesn't block")}.`);
@@ -64,7 +65,7 @@ export class Teller {
       case 'stand':
         if (e.reason === 'turn') return null;
         return say(e.reason === 'chainLink' ? 'Chain Link' : 'Stand', `${this.does(p, 'stand')} and ${p === this.me ? 'go' : 'goes'} again.`);
-      case 'choice': return say(e.key === 'either' ? 'Choose' : 'Adapt', `${this.src(e.src)}: ${e.label}.`);
+      case 'choice': return say(e.key === 'loop' ? 'Arena' : e.key === 'either' ? 'Choose' : 'Adapt', `${this.src(e.src)}: ${e.label}.`);
       case 'reshuffle': return say('Shuffle', `${this.does(p, 'shuffle')} ${p === this.me ? 'your' : 'their'} graveyard into a new deck.`);
       case 'trim': return say('Guard Crush', `${this.does(p, 'take')} back ${cards(e.uids)}.`);
       case 'counters':
@@ -113,6 +114,9 @@ export class Teller {
     if (step === 'deck>grave') return say('Graveyard', `${name} goes from ${this.whose(p)} deck to ${their} graveyard.`);
     if (step === 'grave>hand') return say('Take back', `${this.does(p, 'take')} ${name} back from ${their} graveyard.`);
     if (step === 'hand>wall' && e.reason === 'bench') return null;
+    if (e.reason === 'place') return say('Place', `${this.does(p, 'put')} ${name} face up in ${their} wall.`);
+    if (step === 'deck>wall') return say('Wall', `${name} goes face up from ${this.whose(p)} deck into ${their} wall.`);
+    if (e.reason === 'reload') return say('Reload', `${this.does(p, 'take')} ${name} back from ${their} wall.`);
     if (step === 'hand>wall') return say('Set', `${this.does(p, 'set')} ${p === this.me ? name : 'a card'} in ${their} wall.`);
     if (step === 'wall>deck' && e.reason !== 'vent') return say('Wall', `${p === this.me ? name : 'A card'} goes from ${this.whose(p)} wall to the bottom of ${their} deck.`);
     if (e.reason === 'tatami') return say('Tatami', `${name} stays in ${this.whose(p)} wall, ready to block.`);
@@ -145,7 +149,7 @@ export function momentOf(e: GameEvent, t: Teller, me: PlayerId): Moment | null {
       if (e.reason === 'anchor') return call('ANCHOR', 'green', again);
       if (e.reason === 'shadowstep') return call('SHADOWSTEP', 'green', again);
       return null;
-    case 'counter': return call('COUNTERED', 'blue', `${t.src(e.by)} stops ${t.src(e.target.src)}`);
+    case 'counter': return CARDS[e.by]?.memory?.parry ? call('PARRY', 'blue', `Countered: ${t.src(e.by)} stops ${t.src(e.target.src)}`) : call('COUNTERED', 'blue', `${t.src(e.by)} stops ${t.src(e.target.src)}`);
     case 'perfectGuard': return call('PERFECT GUARD', 'blue', `${t.src(e.src)} pays off`);
     case 'guardBreak': return call('GUARD BREAK', 'orange', `${t.whose(e.player)[0]!.toUpperCase()}${t.whose(e.player).slice(1)} hand is empty. On to ${t.src(e.arena)}`);
     case 'super': return NEW_MOTION ? call(t.src(e.id).toUpperCase(), 'orange', `${t.whose(e.player)[0]!.toUpperCase()}${t.whose(e.player).slice(1)} super`) : null;

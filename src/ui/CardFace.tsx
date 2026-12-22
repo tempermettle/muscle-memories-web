@@ -20,6 +20,9 @@ const TERM = new RegExp(`\\b(${terms.join('|')}|Guard Crush \\d)\\b|(◆)`, 'g')
 /** Opens the glossary at a word. Null where words can't be tapped, such as inside a card that is a button. */
 export const Glossary = createContext<((word: string) => void) | null>(null);
 
+/** The part of a card that only counts from the wall. */
+export const sprungText = (id: string): string | null => /Sprung:[^.]*\./.exec(cardData(id).text.join(' '))?.[0] ?? null;
+
 /** Card text with its keywords in bold. With `linked`, tapping one explains it. */
 export function RulesText({ text, linked = false }: { text: string; linked?: boolean }): ReactNode {
   const open = useContext(Glossary);

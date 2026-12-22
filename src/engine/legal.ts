@@ -7,6 +7,7 @@ import { blockPool } from './combat';
 import { combinations, memorySuggestion, paysFor, pitchOptions, price, total, type Price } from './cost';
 import { abilitiesOf, abilityDef, inBloodRage, tethered, type AbilityDef } from './heroes';
 import { minionAt, minionPrice, minionsOf } from './minions';
+import { statics } from './statics';
 import { RULINGS } from './rulings';
 import type { CardData, Element, Move, PlayerId, Reason, State, Uid } from './types';
 
@@ -15,9 +16,9 @@ const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /* ----------------------------------------------------------------- prices */
 
-export function playPrice(s: State, p: PlayerId, card: CardData): Price {
+export function playPrice(s: State, p: PlayerId, card: CardData, from: 'hand' | 'wall'): Price {
   const t = s.players[p].turn;
-  const less = (card.kind === 'attack' ? t.next.less : 0) + (card.recovery === 0 ? t.noRecoveryLess : 0);
+  const less = (card.kind === 'attack' ? t.next.less : 0) + (card.recovery === 0 ? t.noRecoveryLess : 0) + (from === 'wall' ? (cardDef(card.id).sprung?.less ?? 0) : 0);
   const identity = heroData(s.players[p].hero).elements;
   if (cardDef(card.id).grab) return price(card, identity, less + t.grab.less, 0, 1);
   const c = s.combat;
@@ -28,8 +29,17 @@ export function playPrice(s: State, p: PlayerId, card: CardData): Price {
 const flatPrice = (pitch: Element[]): Price =>
   ({ pips: pitch.map((el) => ({ el, fixed: false })), less: 0, pay: pitch.length });
 
+/** The Memory a ◆ costs besides its pips. Only Parry has any: some for each Startup pip printed on the attack. */
+export function memoryPrice(s: State, uid: Uid): number {
+  if (!cardDef(cardOf(s, uid).id).memory?.parry || !s.combat || s.combat.isSuper) return 0;
+  return RULINGS.parryMemoryPerStartup * cardData(s.combat.src).startup;
+}
+/** Memory cards that can pay for a ◆. The card itself is being used, so it can't. */
+export const memoryPool = (s: State, p: PlayerId, uid: Uid): Uid[] => s.players[p].memory.filter((u) => u !== uid);
+
 /** `into` is a Skim card the Chain Link leads into. */
 export function chainLinkPrice(s: State, p: PlayerId, into: Uid | null = null): number {
+  if (statics(s, p).some((x) => x.m.freeChainLink)) return 0;
   let n = DATA.formats[s.format].chainLink - s.players[p].turn.chainLess;
   if (activeArena(s) === 'blood-moon-shrine' && s.players[p].memory.length >= 4) n -= 1;
   const ties = Number(tethered(s, p)) + Number(tethered(s, other(p)));
@@ -105,16 +115,21 @@ export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' |
     const barred = m.timing === 'defence' && RULINGS.noDefenceStopsMemoryAbilities ? noDefence(s) : null;
     if (barred) return barred;
     const b = m.blocked?.({ s, p });
-    return b ? no('useless', b) : pitchReason(s, p, flatPrice(m.pitch), null);
+    if (b) return no('useless', b);
+    if (m.parry && !s.combat!.isSuper && cardDef(s.combat!.src).cantCounter) return no('target', "this attack can't be countered");
+    const missing = memoryPrice(s, uid) - memoryPool(s, p, uid).length;
+    if (missing > 0) return no('memory', `you need ${plural(missing, 'more card')} in Memory to Parry this`);
+    return pitchReason(s, p, flatPrice(m.pitch), null);
   }
   const t = timing(s, p, card.kind, def.counters);
   if (t) return t;
   const barred = card.kind === 'defenceReaction' ? noDefence(s) : card.kind === 'attack' || card.kind === 'action' || card.kind === 'bomb' || card.kind === 'minion' ? promised(s, p, uid) : null;
   if (barred) return barred;
+  if (def.yourTurn && s.active !== p) return no('timing', 'it only works on your own turn');
   if (card.kind === 'bomb' && !canStick(s, other(p))) return no('noWall', 'their wall has no card for it to stick to');
   if (card.kind === 'minion' && zone === 'hand' && !wallRoom(s, p)) return no('noRoom', 'your wall has no empty slot for it');
   if (card.recovery === 0 && inBloodRage(s, p)) return no('bloodRage', "in Blood Rage you can't play cards without Recovery");
-  const cost = playPrice(s, p, card);
+  const cost = playPrice(s, p, card, zone);
   const short = pitchReason(s, p, cost, zone === 'hand' ? uid : null);
   if (short) return short;
   const missing = card.recovery - P.memory.length - cost.pay;
@@ -224,7 +239,7 @@ export function check(s: State, m: Move): Reason | null {
       const card = cardOf(s, m.uid);
       if (m.at && card.kind !== 'attack') return no('target', 'only an attack can go for a minion');
       const hand = P.hand.filter((u) => u !== m.uid);
-      if (!within(m.pitch, hand) || !paysFor(s, m.pitch, playPrice(s, p, card))) return badPayment;
+      if (!within(m.pitch, hand) || !paysFor(s, m.pitch, playPrice(s, p, card, m.from))) return badPayment;
       return m.memory.length === card.recovery && within(m.memory, [...P.memory, ...m.pitch]) ? null : badPayment;
     }
     case 'minion':
@@ -233,7 +248,8 @@ export function check(s: State, m: Move): Reason | null {
       const r = explain(s, p, m.uid, 'memory');
       if (r) return r;
       const cost = flatPrice(cardDef(cardOf(s, m.uid).id).memory!.pitch);
-      return within(m.pitch, P.hand) && paysFor(s, m.pitch, cost) ? null : badPayment;
+      const memory = m.memory ?? [];
+      return within(m.pitch, P.hand) && paysFor(s, m.pitch, cost) && memory.length === memoryPrice(s, m.uid) && within(memory, memoryPool(s, p, m.uid)) ? null : badPayment;
     }
     case 'ability':
     case 'super': {
@@ -274,7 +290,7 @@ export const canCallIt = (s: State): boolean =>
 /** The payment the table fills in: the hand cards you'd miss least, then plain Memory cards. */
 export function suggestPlay(s: State, p: PlayerId, uid: Uid, from: 'hand' | 'wall'): Extract<Move, { t: 'play' }> {
   const card = cardOf(s, uid);
-  const sets = pitchOptions(s, p, playPrice(s, p, card), from === 'hand' ? uid : null);
+  const sets = pitchOptions(s, p, playPrice(s, p, card, from), from === 'hand' ? uid : null);
   const pitch = sets.reduce((a, b) => (total(s, b) < total(s, a) ? b : a), sets[0] ?? []);
   return { t: 'play', uid, from, pitch, memory: memorySuggestion(s, [...s.players[p].memory, ...pitch], card.recovery) };
 }
@@ -308,7 +324,8 @@ export function legalMoves(s: State, p: PlayerId): Move[] {
   for (const uid of P.memory) {
     if (!cardOf(s, uid).memoryAbility || explain(s, p, uid, 'memory')) continue;
     const sets = pitchOptions(s, p, flatPrice(cardDef(cardOf(s, uid).id).memory!.pitch), null);
-    out.push({ t: 'memory', uid, pitch: sets.reduce((a, b) => (total(s, b) < total(s, a) ? b : a), sets[0] ?? []) });
+    const n = memoryPrice(s, uid);
+    out.push({ t: 'memory', uid, pitch: sets.reduce((a, b) => (total(s, b) < total(s, a) ? b : a), sets[0] ?? []), ...(n && { memory: memorySuggestion(s, memoryPool(s, p, uid), n) }) });
   }
   for (const a of abilitiesOf(s, p)) {
     if (explainAbility(s, p, a.id)) continue;

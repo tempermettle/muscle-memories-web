@@ -71,6 +71,8 @@ async function act(page: Page, a: Act) {
     }
     // A free ability happens at the first tap.
     if (await page.locator('.ability.armed').count()) await confirm(page).click();
+  } else if ('choose' in a && /^\d$/.test(a.choose[0] ?? '')) { // How many, not which card.
+    await page.locator('.sheet-options button', { hasText: a.choose[0]! }).click();
   } else if ('choose' in a) {
     for (const id of a.choose) await page.locator(`.sheet-cards [data-card='${id}']`).first().click();
     await page.locator('.sheet .big-btn').click();

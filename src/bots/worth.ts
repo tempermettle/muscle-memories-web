@@ -1,6 +1,6 @@
 import { cardDef } from '../cards/effects';
 import { cardData } from '../cards/library';
-import { abilityDef, blood, bloodBonus, ledBy, lifeOf, minionAt, ownerOf, type Op, type PlayerId, type State, type Uid } from '../engine';
+import { abilityDef, blood, bloodBonus, ledBy, lifeOf, minionAt, ownerOf, statics, wallStatics, type Op, type PlayerId, type State, type Uid } from '../engine';
 
 /** Rough value of an effect, counted in Mettle. */
 const OPS: Record<Op['op'], (o: Op) => number> = {
@@ -55,29 +55,53 @@ const OPS: Record<Op['op'], (o: Op) => number> = {
   stale: () => 0,
   keepOneMemory: () => -1.5,
   memoryToDeck: () => 0,
+  place: (o) => 0.9 * (o as { n: number }).n,
+  reload: (o) => 0.4 * (o as { n: number }).n,
+  topToWall: (o) => 1.3 * (o as { max: number }).max,
+  rewrite: () => 3,
+  drawToGrasp: () => 2,
+  loop: () => 0,
 };
 export const opsWorth = (ops: readonly Op[] | undefined): number => (ops ?? []).reduce((n, o) => n + OPS[o.op](o), 0);
 
 export const idOf = (s: State, uid: Uid): string => s.cards[uid]!.id;
 
 /** What an attack card would swing for if you declared it now. */
-export function swing(s: State, p: PlayerId, id: string): number {
+export function swing(s: State, p: PlayerId, id: string, from: 'hand' | 'wall' = 'hand'): number {
   const c = cardData(id);
   const def = cardDef(id);
   const P = s.players[p];
   // Some bonuses count this attack, or your hand, so look as if it had been declared and paid for.
   const players = [...s.players] as State['players'];
-  players[p] = { ...P, hand: P.hand.slice(1 + c.startup), turn: { ...P.turn, attacks: P.turn.attacks + 1 } };
+  players[p] = { ...P, hand: P.hand.slice(from === 'wall' ? c.startup : 1 + c.startup), turn: { ...P.turn, attacks: P.turn.attacks + 1 } };
   const own = def.atk?.({ s: { ...s, players }, p }) ?? 0;
   const adapt = Math.max(0, ...(def.adapt ?? []).map((o) => o.atk ?? 0));
-  return (c.atk ?? 0) + own + adapt + P.turn.next.atk + (P.blade ? 1 : 0) + (c.recovery ? bloodBonus(blood(s, p)) : 0);
+  const wall = from === 'wall' ? (def.sprung?.atk ?? 0) + wallStatics(s, p).reduce((n, x) => n + (x.atk ?? 0), 0) : 0;
+  return (c.atk ?? 0) + own + wall + adapt + P.turn.next.atk + (P.blade ? 1 : 0) + (c.recovery ? bloodBonus(blood(s, p)) : 0);
 }
+
+/** What a card gets for coming from the wall, beyond its ATK. */
+export function fromWallWorth(s: State, p: PlayerId, id: string): number {
+  const d = cardDef(id);
+  const each = wallStatics(s, p).reduce((n, x) => n + opsWorth(x.ops) + (x.guardCrush && cardData(id).kind === 'attack' ? 1 : 0), 0);
+  return each + opsWorth(d.sprung?.ops) + (d.resolve ?? []).reduce((n, o) => n + (o.op === 'when' && o.cond === 'sprung' ? opsWorth(o.then) : 0), 0);
+}
+
+/** What a wall card gains by waiting there: it will cost less, and hit harder. */
+export const sprungWorth = (id: string): number => {
+  const x = cardDef(id).sprung;
+  return x ? (x.less ?? 0) + 0.7 * (x.atk ?? 0) + opsWorth(x.ops) : 0;
+};
+
+/** A ◆ Static helps from Memory, unless a copy of it is already on. */
+export const staticWorth = (s: State, p: PlayerId, id: string): number =>
+  (cardDef(id).memory?.timing === 'static' && !statics(s, p).some((x) => x.src === id) ? (s.players[p].hero === 'cass-cade' ? 2.6 : 0.8) : 0);
 
 /** Card value outside any one moment: what you'd rather keep. */
 export function keep(id: string): number {
   const c = cardData(id);
   const d = cardDef(id);
-  if (c.kind === 'attack' || c.kind === 'bomb') return (c.atk ?? 0) + 0.6 * opsWorth(d.onHit) + (d.undertow ? 0.3 : 0) + (d.goesTo === 'wall' ? 1.2 : 0) + 0.8 * opsWorth(d.onConnect) + opsWorth(d.onPlay) - 0.6 * c.startup - 0.3 * c.recovery;
+  if (c.kind === 'attack' || c.kind === 'bomb') return (c.atk ?? 0) + 0.5 * sprungWorth(id) + 0.6 * opsWorth(d.onHit) + (d.undertow ? 0.3 : 0) + (d.goesTo === 'wall' ? 1.2 : 0) + 0.8 * opsWorth(d.onConnect) + opsWorth(d.onPlay) - 0.6 * c.startup - 0.3 * c.recovery;
   if (c.kind === 'minion') return (c.atk ?? 0) + 0.4 * c.def + opsWorth(d.onHit) + opsWorth(d.onPlay) + (d.leads ? 1.2 : 0) + (d.freeRise ? 1 : 0) - 0.4 * c.recovery - 0.3 * c.startup;
   if (c.kind === 'defenceReaction') return c.def + (d.goesTo === 'wall' ? 1 : 0) + 0.7 * opsWorth(d.resolve) + 0.4 * opsWorth(d.perfectGuard);
   if (c.kind === 'instant') return 2.6 + opsWorth(d.resolve) - 0.8 * c.startup;

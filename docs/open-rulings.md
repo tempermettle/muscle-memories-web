@@ -116,3 +116,24 @@ Questions the printed rules don't settle, and what the app does for now. Values 
 | Can Mettle go above where it started? | Yes. No card sets a limit. |
 | Can an effect that takes a random wall card take a minion? | Yes. Its crumbs are gone. |
 | Do minions in the wall when Crowded Kitchen arrives have to leave? | No. They stay, but nothing else goes in until there is room. |
+
+## Cass Cade
+
+| Question | What the app does |
+| --- | --- |
+| Can you choose not to Place? | No. If you have an attack in hand and an empty slot, one goes down. You pick which. |
+| When is a ◆ Static checked? | After costs are paid, so a Static you just pitched already counts. |
+| Which happens first, a Static that triggers on a wall card or the card's own effects? | The Static. |
+| Do two copies of the same Static add up? | No. |
+| Do Statics that care about your wall count any wall card? | Yes, not only orbs. A super or a minion's attack isn't a card you play from the wall. |
+| How low can Sprung take a Startup cost? | 1. No discount makes an attack free. |
+| Does a Sprung bonus still happen if the attack is countered? | A Sprung effect that happens as you play the card does. Anything that waits for a hit or a connect does not. |
+| When is Barren checked? | Live, so it can switch on or off while the attack is waiting. |
+| What does it cost to Parry? | Memory for each Startup pip printed on the attack, whatever was really paid. A super prints none, so only the ◆ card is spent. |
+| Can the ◆ card you Parry with help pay for itself? | No. |
+| What happens to cards already blocking a Parried attack? | They go back where they came from. |
+| What if your deck is empty when you use Case Swap? | The card you put under your deck is the top card too, so it comes straight back, face up. |
+| How many cards does Test Case put down? | You say how many, at least 1, before you see them. |
+| Can you use Rewrite and put down nothing? | Yes. You draw nothing. |
+| Which wall cards can Reload take? | Any of them, face up or face down. |
+| Can Closed Loop put back only some of the cards you paid? | No. All or none, and you pick their order. |

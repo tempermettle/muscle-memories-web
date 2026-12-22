@@ -23,6 +23,10 @@ export const RULINGS = {
   bombHitsMoveBombs: false,
   /** Tidal Breaker is a Grab you play, so it uses up a Charge Field or a Static Cling discount. */
   superGrabsCount: true,
+  /** Place puts an attack down whenever you have one and a slot. If false, you may choose not to. */
+  placeIsForced: true,
+  /** Memory a Parry costs for each Startup pip printed on the attack. A super prints none. */
+  parryMemoryPerStartup: 2,
   /** Attacking with a minion costs the Recovery printed on it. If false, it always costs 1 Memory. */
   minionsPayPrintedRecovery: true,
 } as const;

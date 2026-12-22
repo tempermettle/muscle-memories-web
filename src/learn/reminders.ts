@@ -28,6 +28,9 @@ export const ABILITY_TEXT: Record<string, string> = {
   'short-fuse': 'Take a fuse counter off one of your live bombs.',
   firestorm: 'Throw up to {throwBombs.max} bombs for free. Then all your bombs in their wall go off.',
   'eye-of-the-storm': 'The attack on you gets {attackBonus.atk} ATK. You may move a bomb from your wall to theirs.',
+  'case-swap': 'Once a turn, trade a wall card for your deck’s top card. It arrives face up.',
+  rewrite: 'Put any hand cards face up into your wall. Draw that many. Works on either turn.',
+  'test-case': 'Put up to {topToWall.max} cards off the top of your deck face up into your wall.',
   rise: 'Once a turn, bring back a minion from your graveyard. It attacks at once.',
   'fresh-batch': 'Rise {moreRise.n} more times this turn. Rise is free.',
   'peace-offering': 'Give up a minion. The attack on you loses ATK equal to its printed DEF.',
@@ -88,6 +91,10 @@ export const RULE_TEXT: Record<string, [string, string[]][]> = {
     ['Super: Fresh', ['fresh-batch']], ['Super: Peace', ['peace-offering']],
     ['Playing a minion', ['Minions attack for you, turn after turn. Crumbs are damage. They go to the graveyard when crumbs reach their DEF.']],
   ],
+  'cass-cade': [
+    ['Case Swap', ['case-swap', 'Trade away a card you don’t want to play from there.']],
+    ['Super: Rewrite', ['rewrite']], ['Super: Test Case', ['test-case']],
+  ],
   'paul-ariety': [
     ['Magnetize', ['magnetize']],
     ['While they are', ['Magnetize first, then Grab.']],
@@ -138,6 +145,10 @@ const WORDS: Record<string, string> = {
   Teleport: 'Stand again for free.',
   Prep: 'You may put that many hand cards into your graveyard.',
   Rise: 'Bring back a minion from your graveyard. It attacks at once.',
+  Sprung: 'Works if you play this from your wall.',
+  Place: 'Put that many attacks from your hand face up into your wall, ready to play.',
+  Reload: 'Take back up to that many wall cards. Then set up to that many from your hand.',
+  Parry: DATA.keywords.Parry!.replace('counter the attack; also pay', 'Counter the attack. It costs you'),
   Stale: 'In your End step, each of your minions takes a crumb of damage.',
   Adapt: 'Pick one when you play it.',
   Vent: 'Put that many of your wall cards under your deck.',
@@ -152,7 +163,7 @@ const FIND = new RegExp(Object.keys(all).sort((a, b) => b.length - a.length)
 /** "at most that many cards" becomes "at most 2 cards". */
 const withNumber = (text: string, n: string) => {
   const t = text.replace(/that (much|many)/g, n).replace(/\bN\b/g, n);
-  return n === '1' ? t.replace('the top 1 cards', 'the top card').replace(/\b1 ((?:random |hand )?)(card|attack)s\b/g, '1 $1$2').replace('hand card for cards', 'hand card for a card') : t;
+  return n === '1' ? t.replace('the top 1 cards', 'the top card').replace(/\b1 ((?:random |hand |wall )?)(card|attack)s\b/g, '1 $1$2').replace('hand card for cards', 'hand card for a card') : t;
 };
 
 /** What each special word on a card means, in the order the card says them. */

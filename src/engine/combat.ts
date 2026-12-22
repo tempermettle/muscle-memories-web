@@ -3,6 +3,7 @@ import { cardDef } from '../cards/effects';
 import { activeArena, cardOf, other } from './core';
 import { BLADE, blood, bloodBonus, has } from './heroes';
 import { ledBy } from './minions';
+import { wallStatics } from './statics';
 import type { PlayerId, State, Uid } from './types';
 
 export interface Part { src: string; n: number }
@@ -17,6 +18,7 @@ export function atkParts(s: State): Part[] {
     const def = cardDef(c.src);
     const own = def.atk?.({ s, p }) ?? 0;
     if (own) parts.push({ src: cardData(c.src).name, n: own });
+    if (c.from === 'wall' && def.sprung?.atk) parts.push({ src: 'Sprung', n: def.sprung.atk });
     const chosen = c.adapt === null ? undefined : def.adapt?.[c.adapt];
     if (chosen?.atk) parts.push({ src: chosen.label, n: chosen.atk });
   }
@@ -28,6 +30,7 @@ export function atkParts(s: State): Part[] {
   if (b) parts.push({ src: 'Blood', n: b });
   if (has(s, p, 'arielle-salt') && s.players[p].blade) parts.push({ src: 'Blades', n: BLADE });
   if (activeArena(s) === 'open-field' && c.firstThisTurn) parts.push({ src: 'Open Field', n: 1 });
+  if (c.from === 'wall') for (const x of wallStatics(s, p)) if (x.atk) parts.push({ src: x.src, n: x.atk });
   return [...parts, ...c.atkMods];
 }
 
@@ -53,6 +56,7 @@ export function blockLimit(s: State): number {
   const limits = [...c.guardCrush];
   const live = c.isSuper ? null : cardDef(c.src).guardCrushIf?.({ s, p: c.attacker });
   if (live) limits.push(live);
+  if (c.from === 'wall') for (const x of wallStatics(s, c.attacker)) if (x.guardCrush) limits.push(x.guardCrush);
   if (activeArena(s) === 'hollow-pass' && currentAtk(s) >= 9) limits.push(2);
   if (activeArena(s) === 'squall-line' && currentAtk(s) <= 5) limits.push(1);
   return limits.length ? Math.min(...limits) : Infinity;

@@ -40,7 +40,7 @@ const HERO: [string, string, string][] = [
   ['Cyclone Cut', 'arielle-salt', 'Super: Cyclone'], ['Gale Force', 'arielle-salt', 'Super: Gale'],
   ['Rise', 'brie-auche', 'Rise -'], ['Leaven', 'brie-auche', 'Leaven:'], ['Stale', 'brie-auche', 'Leaven:'], ['Fresh Batch', 'brie-auche', 'Super: Fresh'], ['Peace Offering', 'brie-auche', 'Super: Peace'],
   ['Magnetize', 'paul-ariety', 'Magnetize -'], ['Tidal Breaker', 'paul-ariety', 'Super: Tidal'],
-  ['Case Swap', 'cass-cade', 'Case Swap'],
+  ['Case Swap', 'cass-cade', 'Case Swap'], ['Rewrite', 'cass-cade', 'Super: Rewrite'], ['Test Case', 'cass-cade', 'Super: Test Case'],
 ];
 
 export const plain = (s: string): string => s.replace(/(\{R\})+/g, (m) => `${m.length / 3} Memory`)

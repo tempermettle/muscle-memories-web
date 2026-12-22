@@ -71,7 +71,18 @@ export type Op =
   | { op: 'chainLess'; n: number }
   | { op: 'noRecoveryLess'; n: number }
   | { op: 'handToWall'; min: number; max: number }
-  | { op: 'handToMemory'; max: number }
+  | { op: 'handToMemory'; max: number; min?: number }
+  /** Put this many attacks from hand face up into your wall. */
+  | { op: 'place'; n: number }
+  /** Take up to this many wall cards, then set up to that many from hand. */
+  | { op: 'reload'; n: number }
+  /** Your top cards go face up into your wall. Above 1, you say how many. */
+  | { op: 'topToWall'; max: number }
+  /** Any number of hand cards go face up into your wall. Draw that many. */
+  | { op: 'rewrite' }
+  | { op: 'drawToGrasp' }
+  /** These cards were just paid as Recovery, and may go on top of the deck instead (arena). */
+  | { op: 'loop'; uids: Uid[] }
   | { op: 'lookTop' }
   | { op: 'graveToDeck'; max: number }
   | { op: 'attackBonus'; atk?: number; guardCrush?: number }
@@ -130,7 +141,7 @@ export type Step =
   | { op: 'askBlock' }
   | { op: 'askRespond' }
   | { op: 'askWindow'; at: 'start' | 'end' }
-  | { op: 'askEndSet' }
+  | { op: 'askEndSet'; again?: true }
   | { op: 'heroEnd' }
   | { op: 'drawUp' }
   | { op: 'adapt' }
@@ -153,6 +164,7 @@ export type ChoiceKey =
   | 'blockerBonus' | 'keepBlockers' | 'keepOneMemory' | 'memoryToDeck' | 'swapHand' | 'swapMemory' | 'either'
   | 'burn' | 'plant' | 'passBack' | 'tickOne' | 'throwBombs' | 'bombOrder' | 'lookHand'
   | 'magnetize' | 'recall' | 'arc'
+  | 'place' | 'reload' | 'rewrite' | 'howMany' | 'loop'
   | 'prep' | 'rise' | 'aim' | 'benchMinion' | 'sortGrave' | 'sortOrder' | 'salvage' | 'offer' | 'yeast';
 
 /* ------------------------------------------------------------------ state */
@@ -172,6 +184,8 @@ export interface TurnFlags {
   attacks: number;
   /** How many of them came from anywhere but your hand (arena). */
   away: number;
+  /** Cards you played from your wall this turn. */
+  walls: number;
   /** Attacks your minions made this turn. */
   minions: number;
   /** Times you used Rise, extra ones you may still use, and whether they're free. */
@@ -276,7 +290,8 @@ export type Decision =
   | { kind: 'block'; p: PlayerId; limit: number }
   | { kind: 'respond'; p: PlayerId; to: number }
   | { kind: 'window'; p: PlayerId; at: 'start' | 'end' }
-  | { kind: 'endSet'; p: PlayerId }
+  /** `again`: an arena lets you set a second card. */
+  | { kind: 'endSet'; p: PlayerId; again?: true }
   | { kind: 'choose'; p: PlayerId; key: ChoiceKey; src: string; options: string[]; min: number; max: number; held?: Uid[]; either?: Either[]; then?: Op[] };
 
 export interface Result { winner: PlayerId | null; reason: 'knockout' | 'deckOut' | 'calledIt' }
@@ -329,7 +344,8 @@ export type Move =
   /** `at` is the minion an attack goes for. Without it, it goes for the fighter. */
   | ({ t: 'play'; uid: Uid; from: 'hand' | 'wall'; at?: Uid } & Payment)
   | { t: 'minion'; uid: Uid; memory: Uid[]; at?: Uid }
-  | { t: 'memory'; uid: Uid; pitch: Uid[] }
+  /** Only Parry costs Memory too. */
+  | { t: 'memory'; uid: Uid; pitch: Uid[]; memory?: Uid[] }
   | { t: 'ability'; id: string; memory: Uid[]; wall: Uid[]; pitch?: Uid[] }
   | { t: 'super'; id: string; memory: Uid[]; wall: Uid[]; pitch?: Uid[]; at?: Uid }
   /** `into` names a Skim card, for a cheaper price. */
@@ -351,7 +367,7 @@ export type EventBody =
   | { e: 'turnStart'; turn: number }
   | { e: 'phase'; phase: State['phase'] }
   | { e: 'move'; uid: Uid | null; owner: PlayerId; from: Zone; to: Zone; faceUp: boolean; reason: string }
-  | { e: 'pay'; what: 'startup' | 'recovery' | 'chainLink' | 'super' | 'vent' | 'shadowstep'; n: number }
+  | { e: 'pay'; what: 'startup' | 'recovery' | 'chainLink' | 'super' | 'parry' | 'vent' | 'shadowstep'; n: number }
   | { e: 'declare'; item: StackItem; sprung: boolean }
   | { e: 'respond'; item: StackItem }
   | { e: 'instant'; item: StackItem }

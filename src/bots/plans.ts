@@ -1,6 +1,6 @@
 import { cardData } from '../cards/library';
 import { cardDef } from '../cards/effects';
-import { blood, bombsOf, minionsInGrave, minionsOf, type Move, type PlayerId, type State } from '../engine';
+import { blood, bombsOf, minionsInGrave, minionsOf, statics, type Move, type PlayerId, type State } from '../engine';
 
 /** One of Johnny's combos: what he's building, and how he knows it landed. */
 export interface Plan {
@@ -87,6 +87,19 @@ export const PLANS: Plan[] = [
     ready: (s, p) => Math.min(1, 0.3 * minionsOf(s, p).length + 0.15 * Math.min(2, minionsInGrave(s, p).length) + 0.08 * Math.min(3, s.players[p].memory.length)),
     // Three or more minion attacks in one turn.
     landed: (before, _m, after, p) => after.turn === before.turn && before.players[p].turn.minions < 3 && after.players[p].turn.minions >= 3,
+  },
+  {
+    hero: 'cass-cade',
+    name: 'The Cascade',
+    piece: (id) => (cardDef(id).sprung ? 1.2 : cardDef(id).memory?.timing === 'static' ? 1 : 0),
+    ready: (s, p) => {
+      const P = s.players[p];
+      const orbs = P.wall.filter((w) => cardData(s.cards[w.uid]!.id).kind === 'attack').length;
+      return Math.min(1, 0.22 * Math.min(3, orbs) + 0.2 * Math.min(2, statics(s, p).length));
+    },
+    // Three cards from the wall in one turn, with a Static on.
+    landed: (before, _m, after, p) => after.turn === before.turn && before.active === p && before.players[p].turn.walls < 3 && after.players[p].turn.walls >= 3
+      && statics(after, p).length > 0,
   },
 ];
 

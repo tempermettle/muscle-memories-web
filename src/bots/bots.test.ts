@@ -151,7 +151,7 @@ describe('duels end', () => {
 
 describe("Johnny's plans", () => {
   it('has one for every hero that can be played', () => {
-    for (const h of [A, D, 'anne-kerr', 'art-tillery', 'paul-ariety', 'brie-auche']) expect(planFor(h)?.name).toBeTruthy();
+    for (const h of [A, D, 'anne-kerr', 'art-tillery', 'paul-ariety', 'brie-auche', 'cass-cade']) expect(planFor(h)?.name).toBeTruthy();
     for (const p of PLANS) expect(DATA.heroes.some((h) => h.id === p.hero)).toBe(true);
   });
   it('knows On the Hook landed when Full Draw hits a tethered fighter after a cheap Chain Link', () => {
@@ -240,6 +240,37 @@ describe("Johnny's plans", () => {
       const t = new Table([D, 'brie-auche'], { hand: ['spark-strike', 'clotting-guard', 'flash-step'], deck: ['hunger'] }, { mettle: 4, wall: [{ id: 'mother-dough', minion: true }], deck: ['sift'] });
       for (let i = 0; i < 8 && !t.s.result && t.s.turn === 3; i++) t.do(t.who === 0 ? think(viewFor(t.s, 0), b, i).move : { t: 'pass' });
       expect(t.s.result?.winner, b).toBe(0);
+    }
+  });
+  it('knows The Cascade landed on the third wall card, but only with a Static on', () => {
+    const plan = planFor('cass-cade')!;
+    const run = (memory: string[], ...wall: string[]) => {
+      const t = new Table(['cass-cade', D], { wall, memory, hand: ['feedback', 'feedback', 'feedback', 'feedback'], deck: ['feedback', 'feedback', 'feedback'] }, { deck: ['hunger'], mettle: 40 });
+      let landed = false;
+      for (const id of wall) {
+        const before = t.s;
+        t.play(id, 'wall');
+        landed ||= plan.landed(before, { t: 'pass' }, t.s, 0);
+        t.resolve();
+      }
+      return landed;
+    };
+    const orbs = ['ion-probe', 'charged-orb', 'tesla-barrage'];
+    expect([run(['heavy-payload'], ...orbs), run(['feedback'], ...orbs), run(['heavy-payload'], 'ion-probe', 'charged-orb')]).toEqual([true, false, false]);
+  });
+  it('opens with an orb from the wall, not the same one from hand', () => {
+    for (const b of BOTS) {
+      const t = new Table(['cass-cade', D], { wall: ['charged-orb'], hand: ['charged-orb', 'feedback', 'feedback'], deck: ['feedback', 'null-bolt'] }, { deck: ['hunger'] });
+      for (let i = 0; i < 6 && !t.s.combat; i++) t.do(think(viewFor(t.s, 0), b, i).move);
+      expect(t.s.combat, b).toMatchObject({ src: 'charged-orb', from: 'wall' });
+    }
+  });
+  it('Parries a deadly attack it has no other answer to', () => {
+    for (const b of BOTS) {
+      const t = new Table([D, 'cass-cade'], { hand: ['fade-strike', 'hunger', 'hunger'], deck: ['hunger'] }, { mettle: 3, memory: ['afterimage', 'feedback', 'feedback', 'feedback', 'feedback'], deck: ['feedback'] }).play('fade-strike');
+      for (let i = 0; i < 6 && !t.s.result && t.s.stack.length; i++) t.do(t.who === 1 ? think(viewFor(t.s, 1), b, i).move : { t: 'pass' });
+      expect(t.s.result, b).toBeNull();
+      expect(t.ids(1, 'grave'), b).toContain('afterimage');
     }
   });
   it('knows Blood Rage landed when a sword hits at 4 Blood', () => {

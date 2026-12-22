@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 const TIMES: [string, string, string, string, string][] = [
   // parent classes, element classes, animation, duration, easing
   ['', 'xc-card enter', 'slam', '0.34s', 'cubic-bezier(0.2, 1.4, 0.4, 1)'],
+  ['', 'xc-card enter from-wall', 'unwall', '0.48s', 'cubic-bezier(0.2, 0.9, 0.3, 1)'],
   ['', 'callout green', 'callout', '1.5s', 'cubic-bezier(0.2, 1.2, 0.3, 1)'],
   ['', 'turn-banner me', 'banner', '1.5s', 'cubic-bezier(0.2, 0.7, 0.2, 1)'],
   ['', 'floater', 'float-up', '1.3s', 'ease-out'],

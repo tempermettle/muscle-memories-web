@@ -59,6 +59,14 @@ function askOrder(d: Draft, p: PlayerId, src: string, done: Uid[], left: Uid[]):
   P.deck = [...top, ...P.deck.filter((u) => !top.includes(u))];
 }
 
+function topToWall(d: Draft, p: PlayerId, n: number, src: string): void {
+  for (let i = 0; i < n && wallRoom(d.s, p); i++) {
+    const uid = topOfDeck(d, p);
+    if (uid === null) return;
+    moveCard(d, uid, 'deck', 'wall', { faceUp: true, reason: src });
+  }
+}
+
 /** Run one step of a card or hero effect. */
 export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
   const { s } = d;
@@ -115,7 +123,31 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
       return;
     }
     case 'handToMemory':
-      choose(d, p, src, 'handToMemory', P.hand, 0, t.max);
+      choose(d, p, src, 'handToMemory', P.hand, t.min ?? 0, t.max);
+      return;
+    case 'place': {
+      const max = Math.min(t.n, wallRoom(s, p));
+      choose(d, p, src, 'place', P.hand.filter((u) => cardData(s.cards[u]!.id).kind === 'attack'), RULINGS.placeIsForced ? max : 0, max);
+      return;
+    }
+    case 'reload':
+      queue(d, { op: 'handToWall', min: 0, max: t.n, p, src });
+      choose(d, p, src, 'reload', P.wall.map((w) => w.uid), 0, t.n);
+      return;
+    case 'rewrite':
+      choose(d, p, src, 'rewrite', P.hand, 0, wallRoom(s, p));
+      return;
+    case 'topToWall': {
+      const max = Math.min(t.max, wallRoom(s, p));
+      if (max > 1) s.decision = { kind: 'choose', p, key: 'howMany', src, options: Array.from({ length: max }, (_, i) => String(i + 1)), min: 1, max: 1 };
+      else if (max) topToWall(d, p, 1, src);
+      return;
+    }
+    case 'drawToGrasp':
+      draw(d, p, Math.max(0, P.grasp - P.hand.length), src);
+      return;
+    case 'loop':
+      s.decision = { kind: 'choose', p, key: 'loop', src: 'closed-loop', options: ['bottom', 'top'], min: 1, max: 1, held: t.uids };
       return;
     case 'lookTop': {
       const top = topOfDeck(d, p);
@@ -159,7 +191,7 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
       choose(d, p, src, 'swapHand', P.hand, 0, Math.min(t.n, P.memory.length));
       return;
     case 'when': {
-      const yes = t.cond === 'tethered' ? P.tether : t.cond === 'sprung' ? s.resolving?.from === 'wall' : t.cond === 'grip' ? Boolean(s.combat?.blockers.some((b) => b.from === 'hand')) : t.cond === 'bomb' ? Boolean(s.combat?.isBomb) : Boolean(s.combat?.undertow);
+      const yes = t.cond === 'tethered' ? P.tether : t.cond === 'sprung' ? (s.resolving ?? s.combat)?.from === 'wall' : t.cond === 'grip' ? Boolean(s.combat?.blockers.some((b) => b.from === 'hand')) : t.cond === 'bomb' ? Boolean(s.combat?.isBomb) : Boolean(s.combat?.undertow);
       if (yes) queue(d, ...t.then.map((o) => ({ ...o, p, src })));
       return;
     }
@@ -278,6 +310,27 @@ export function runChosen(d: Draft, t: Extract<Task, { op: 'chosen' }>): void {
     case 'handToMemory':
       for (const u of picks) moveCard(d, u, 'hand', 'memory', { reason: src });
       return;
+    case 'place':
+      for (const u of picks) moveCard(d, u, 'hand', 'wall', { faceUp: true, reason: 'place' });
+      return;
+    case 'reload':
+      for (const u of picks) moveCard(d, u, 'wall', 'hand', { reason: 'reload' });
+      return;
+    case 'rewrite':
+      for (const u of picks) moveCard(d, u, 'hand', 'wall', { faceUp: true, reason: 'place' });
+      draw(d, p, picks.length, src);
+      return;
+    case 'howMany':
+      topToWall(d, p, Number(picks[0]), src);
+      return;
+    case 'loop': {
+      if (picks[0] !== 'top') return;
+      const paid = t.held!;
+      emit(d, p, { e: 'choice', key: 'loop', src, label: 'those cards go on top of the deck' });
+      P.deck = [...paid, ...P.deck.filter((u) => !paid.includes(u))];
+      askOrder(d, p, src, [], [...paid]);
+      return;
+    }
     case 'lookTop':
       for (const u of picks) moveCard(d, u, 'deck', 'deck', { reason: src });
       return;

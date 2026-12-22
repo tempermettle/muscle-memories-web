@@ -683,6 +683,78 @@ export const LESSONS: Lesson[] = [
       },
     ],
   },
+  {
+    id: 'cass', section: 'heroes', hero: 'cass-cade', title: 'Cass Cade', why: 'What if every attack brought the next one with it?',
+    recap: 'Set an orb each End step and open with it next turn. Put ◆ Static cards into Memory, then spend the whole wall in one long string.',
+    needs: { 'charged-orb.atk': 6, 'charged-orb.startup': 2, 'ion-probe.atk': 6, 'ion-probe.startup': 2, 'null-bolt.atk': 6, 'null-bolt.recovery': 1, 'gravity-well.atk': 6, 'cold-storage.startup': 0, 'plunge.def': 4, 'gale-strike.def': 3, super: 3 }, windows: 'smart',
+    scenes: [
+      {
+        gear: true, heroes: ['cass-cade', 'arielle-salt'],
+        you: { hand: ['ion-probe', 'feedback', 'capacitor'], wall: ['charged-orb'], deck: ['bookmark', 'autoload', 'heavy-payload', 'static-field'] },
+        them: { mettle: 14, deck: ['swoop', 'flyby'] },
+        steps: [
+          { say: 'You are Cass. Your best attacks are orbs, and orbs want to be played from your wall. Charged Orb is waiting there now.', point: 'yourWall' },
+          { say: 'Read its text. Sprung means “if you play this from your wall”. From there an orb costs less, and this one hits harder too.', point: 'card:charged-orb' },
+          {
+            ask: 'Play Charged Orb from your wall. Pitch Feedback, so you keep Ion Probe.', until: { when: 'play', card: 'charged-orb', from: 'wall' }, point: 'card:charged-orb', only: true,
+          },
+          {
+            ask: 'It brings another orb with it, and it stands you again. Keep going, and finish this from your wall.', until: { when: 'win' }, point: 'bar',
+            fail: [{ on: { when: 'endTurn' }, text: 'You had one more orb. Pitch Feedback for Charged Orb, so Ion Probe stays in your hand and gets Placed.' }],
+          },
+        ],
+        solve: [{ play: 'charged-orb', from: 'wall', pitch: ['feedback'] }, { play: 'ion-probe', from: 'wall' }],
+      },
+      {
+        gear: true, heroes: ['cass-cade', 'arielle-salt'],
+        you: { hand: ['cold-storage', 'capacitor', 'feedback', 'hollow-guard', 'afterimage'], wall: ['ion-probe', 'null-bolt', 'gravity-well'], deck: ['bookmark', 'autoload', 'heavy-payload', 'static-field'] },
+        them: { deck: ['swoop', 'flyby'] },
+        steps: [
+          { say: 'This is the turn Cass builds up to: a wall full of orbs. They’re on full Mettle, and that won’t save them.', point: 'yourWall' },
+          { ask: 'First, a ◆ Static. Those work by themselves while they’re in your Memory. Play Cold Storage: it puts a hand card there for free.', until: { when: 'play', card: 'cold-storage' }, point: 'card:cold-storage', only: true },
+          { ask: 'Pick Capacitor. While it’s in your Memory, every card you play from your wall deals damage right away.', until: { when: 'choose' }, point: 'exchange' },
+          {
+            ask: 'Now play all three orbs from your wall.', until: { when: 'win' }, point: 'bar',
+            fail: [{ on: { when: 'endTurn' }, text: 'There was still an orb to play. Put Capacitor into Memory, then play all three from your wall.' }],
+          },
+          { say: 'That’s the whole plan: load the wall, turn on a Static or two, then let it all go in one turn.' },
+        ],
+        solve: [{ play: 'cold-storage' }, { choose: ['capacitor'] }, { play: 'ion-probe', from: 'wall' }, { play: 'null-bolt', from: 'wall' }, { play: 'gravity-well', from: 'wall' }],
+      },
+      {
+        gear: true, heroes: ['cass-cade', 'arielle-salt'],
+        you: { hand: ['feedback', 'hollow-guard'], wall: ['bookmark'], memory: ['short-circuit', 'queue-up', 'afterimage'], deck: ['gravity-well', 'charged-orb', 'null-bolt', 'ion-probe', 'static-field', 'autoload'] },
+        them: { mettle: 14, deck: ['swoop', 'flyby'] },
+        steps: [
+          { say: 'No orbs in sight. That’s fine, because Cass can load a wall straight from the deck.', point: 'yourWall' },
+          { ask: 'Once a turn, Case Swap trades a wall card for the top card of your deck. Trade Bookmark away.', until: { when: 'ability', id: 'case-swap' }, point: 'abilities', only: true },
+          { ask: 'An orb! Now Test Case. It costs {super} Memory, and puts cards off the top of your deck into every empty slot you have. Take as many as you can.', until: { when: 'super', id: 'test-case' }, point: 'abilities', only: true },
+          {
+            ask: 'Your wall is loaded. Win this turn. Charged Orb hits the hardest.', until: { when: 'win' }, point: 'yourWall',
+            fail: [{ on: { when: 'endTurn' }, text: 'It was enough to win. Take all the cards you can with Test Case, then play Charged Orb and another orb.' }],
+          },
+          { say: 'Rewrite, the other super, does the same with your hand, and you draw as many as you put down. You can even use it on their turn.' },
+        ],
+        solve: [{ ability: 'case-swap', wall: ['bookmark'] }, { super: 'test-case' }, { choose: ['3'] }, { play: 'charged-orb', from: 'wall' }, { play: 'null-bolt', from: 'wall' }],
+      },
+      {
+        gear: true, turn: 'them', heroes: ['arielle-salt', 'cass-cade'],
+        you: { mettle: 12, hand: ['plunge', 'gale-strike', 'swoop'], deck: ['flyby', 'hilt-bash', 'iron-strike'] },
+        them: { hand: ['null-bolt', 'feedback', 'hollow-guard'], wall: [{ id: 'ion-probe', faceUp: true }], deck: ['bookmark', 'autoload', 'static-field', 'capacitor', 'queue-up'] },
+        script: { main: [{ play: 'ion-probe', from: 'wall', pitch: ['feedback'] }, { play: 'null-bolt', from: 'wall' }] },
+        steps: [
+          { say: 'Now you’re facing Cass. An orb that was Placed is face up, so you can see what’s coming.', point: 'theirWall' },
+          {
+            ask: 'If an orb deals any damage, Cass stands and plays the next one. So block all of the first one.', until: { when: 'attackDone', by: 'them', full: true }, point: 'hand',
+            fail: [{ on: { when: 'attackDone', by: 'them', full: false }, text: 'Some of it got through, so Cass stood again. Block with Plunge and Gale Strike together.' }],
+          },
+          { say: 'It still Placed the next orb, but Cass didn’t stand. The string is over.', point: 'theirWall' },
+          { say: 'Two more things to know. Knock ◆ Static cards out of their Memory when you can. And a full block on the first orb is worth more than small blocks on three.' },
+        ],
+        solve: [{ block: ['plunge', 'gale-strike'] }],
+      },
+    ],
+  },
 ];
 
 export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id);

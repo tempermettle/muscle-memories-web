@@ -3,12 +3,13 @@ import { ANNE } from './effects/anne';
 import { ARIELLE } from './effects/arielle';
 import { ART } from './effects/art';
 import { BRIE } from './effects/brie';
+import { CASS } from './effects/cass';
 import { PAUL } from './effects/paul';
 import { DREW } from './effects/drew';
 import type { CardDef } from './define';
 
-/** Every card the engine can play, by id. Heroes still to come aren't here yet. */
-export const CARDS: Record<string, CardDef> = { ...ANNE, ...ARIELLE, ...ART, ...BRIE, ...PAUL, ...DREW };
+/** Every card the engine can play, by id. */
+export const CARDS: Record<string, CardDef> = { ...ANNE, ...ARIELLE, ...ART, ...BRIE, ...CASS, ...PAUL, ...DREW };
 
 export function cardDef(id: string): CardDef {
   const c = CARDS[id];

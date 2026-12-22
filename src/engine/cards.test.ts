@@ -30,7 +30,7 @@ describe('card data', () => {
     }
   });
   it('builds every card in both decks of every finished hero', () => {
-    for (const h of DATA.heroes.filter((x) => [A, D, N, 'art-tillery', 'paul-ariety', 'brie-auche'].includes(x.id))) {
+    for (const h of DATA.heroes.filter((x) => [A, D, N, 'art-tillery', 'paul-ariety', 'brie-auche', 'cass-cade'].includes(x.id))) {
       for (const [id] of [...h.memento.deck, ...h.nostalgia.deck]) expect(CARDS[id], id).toBeDefined();
     }
   });

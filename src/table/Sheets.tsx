@@ -51,6 +51,11 @@ const PROMPTS: Record<ChoiceKey, (n: string) => string> = {
   recall: (n) => `Recall: pick ${n} from your Memory to take back into your hand.`,
   arc: () => 'Pick what to counter.',
   magnetize: () => 'You may put a Memory card under your deck to magnetize them. It deals damage and makes your next Grab much bigger. They can counter it with a Reaction.',
+  place: (n) => `Place: pick ${n} from your hand. Attacks go face up into your wall, ready to play from there.`,
+  reload: (n) => `Reload: take ${n} from your wall into your hand. Then you may set the same number.`,
+  rewrite: (n) => `Pick ${n} to put face up into your wall. You draw that many.`,
+  howMany: () => 'How many cards from the top of your deck go face up into your wall?',
+  loop: () => 'Where do the cards you paid as Recovery go?',
   null: () => "Pick a card in their Memory to destroy.",
   handToWall: (n) => `Pick ${n} to put face down into your wall.`,
   handToMemory: (n) => `Pick ${n} to put into your Memory.`,
@@ -89,6 +94,15 @@ export function ChoiceSheet({ v, d, t, onDone, onHover }: {
         <div className="sheet-options">
           {d.options.map((o) => <button key={o} onClick={() => onDone([o])}>{t.src(v.stack.find((i) => String(i.id) === o)!.src)}</button>)}
         </div>
+      </Sheet>
+    );
+  }
+  if (d.key === 'howMany' || d.key === 'loop') {
+    const said = (o: string) => (d.key === 'howMany' ? `${o} card${o === '1' ? '' : 's'}` : o === 'top' ? 'On top of your deck' : 'Under your deck');
+    return (
+      <Sheet title={title} foot={table}>
+        <p>{PROMPTS[d.key]('')}{d.key === 'loop' && ` You paid ${(d.held ?? []).map((u) => t.card(u)).join(' and ')}.`}</p>
+        <div className="sheet-options">{d.options.map((o) => <button key={o} onClick={() => onDone([o])}>{said(o)}</button>)}</div>
       </Sheet>
     );
   }

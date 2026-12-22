@@ -14,7 +14,7 @@ export const freshNext = (): NextAttack => ({ atk: 0, less: 0, drawIfFull: 0, gu
 
 export function freshTurn(): TurnFlags {
   return {
-    attacks: 0, away: 0, minions: 0, rises: 0, moreRises: 0, freeRise: false, hit: false, next: freshNext(), grab: { less: 0, more: 0 }, chainLess: 0, noRecoveryLess: 0,
+    attacks: 0, away: 0, walls: 0, minions: 0, rises: 0, moreRises: 0, freeRise: false, hit: false, next: freshNext(), grab: { less: 0, more: 0 }, chainLess: 0, noRecoveryLess: 0,
     chainReady: false, shadowReady: false, galeForce: false, used: [], into: null, cheapLink: false, booms: 0, cantStand: false, guardBroke: false,
   };
 }

@@ -11,7 +11,7 @@ import { CardFace, Glossary, RulesText } from '../ui/CardFace';
 import { Reminders } from '../ui/Reminders';
 import { Teller } from './describe';
 import { DragLayer, DropZone, type Dragged, type DragRules, type Target } from './drag';
-import { aims, isFree, moveOf, needs, pitchable, startAbility, skims, startChain, startMemory, startMinion, startPlay, toggle, togglePitch, type Draft } from './draft';
+import { aims, isFree, moveOf, needs, pitchable, startAbility, skims, startChain, startMemory, startMinion, startPlay, swapsWall, toggle, togglePitch, type Draft } from './draft';
 import { useMoments } from './Moments';
 import { Abilities, BombTile, FoeHand, Hand, Piles, Portrait, Tile, Zone, type Mark } from './pieces';
 import { speedFactor, type Settings } from './settings';
@@ -131,6 +131,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   };
   const pin = (id: string) => setPinned((x) => (x === id ? null : id));
   const tapMemory = (uid: Uid) => {
+    if (draft?.k === 'memory' && draft.uid === uid) return setDraft(null);
     if (draft && need!.memory && 'memory' in draft) return setDraft({ ...draft, memory: toggle(draft.memory, uid, need!.memory) });
     const c = cardData(v.cards[uid]!.id);
     if (!c.memoryAbility) return pin(c.id);
@@ -163,7 +164,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   };
   const tapChain = (into: Uid | null) => {
     const r = explainChainLink(v, ME, into);
-    return r ? why(r) : setDraft(startChain(v, ME, into));
+    return r ? why(r) : plan(startChain(v, ME, into));
   };
 
   const rules: DragRules = {
@@ -224,7 +225,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   }, [v, P, draft, dec, canPitch, chained]);
 
   const draggable = (uid: Uid, from: Dragged['from']) => Boolean(dec) && (['stage', 'memory', 'wall', 'theirWall'] as const).some((z) => rules.label({ uid, from }, z));
-  const memoryMark = (u: Uid): Mark => (draft && need!.memory && 'memory' in draft && draft.memory.includes(u) ? { selected: true, tag: 'PAY' } : {});
+  const memoryMark = (u: Uid): Mark => (draft && need!.memory && 'memory' in draft && draft.memory.includes(u) ? { selected: true, tag: 'PAY' } : draft?.k === 'memory' && draft.uid === u ? { selected: true, tag: 'USING' } : {});
   const usable = (u: Uid) => !draft && Boolean(cardData(v.cards[u]!.id).memoryAbility) && !explain(v, ME, u, 'memory');
 
   /* ------------------------------------------------------------ the action bar */
@@ -248,18 +249,19 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
       : `Tap hand cards to block with${P.wall.some((w) => w.guard) ? ', or a Tatami card in your wall' : ''}. They go to your graveyard.`;
     primary = { label: through ? `Take ${through}` : 'Block all of it', act: () => commit(moveOf(draft)) };
   } else if (draft?.k === 'set') {
-    title = 'Set a card?';
-    text = 'Put 1 hand card face down into your wall to play later. Then you draw back up.';
+    const again = dec.kind === 'endSet' && dec.again;
+    title = again ? 'Set another card?' : 'Set a card?';
+    text = `Put 1 ${again ? 'more ' : ''}hand card face down into your wall to play later. Then you draw back up.`;
     if (draft.uid) primary = { label: `Set ${cardData(v.cards[draft.uid]!.id).name}`, act: () => commit(moveOf(draft)) };
     // Kept plain and out of End turn's way, so a double tap can't skip it.
-    others.push({ label: "Don't set a card", act: () => commit({ t: 'set', uid: null }) });
+    others.push({ label: again ? "Don't set another" : "Don't set a card", act: () => commit({ t: 'set', uid: null }) });
   } else if (draft) {
     const name = draft.k === 'chain' ? `Chain Link${draft.into ? ` into ${cardData(v.cards[draft.into]!.id).name}` : ''}` : draft.k === 'ability' ? abilityDef(draft.id).name : cardData(v.cards[(draft as { uid: Uid }).uid]!.id).name;
     title = name;
     const n = need!;
     text = [
       n.pitch ? `Pitch ${n.pitch}: tap hand cards to change them.` : '', n.memory ? (draft.k === 'play' ? `Recovery ${n.memory}: goes from Memory under your deck. Tap Memory cards to change it.` : `Pay ${n.memory} Memory: tap Memory cards to change them.`) : '',
-      n.wall.max ? (n.wall.min === n.wall.max ? `Vent ${n.wall.min}: tap a wall card.` : `Vent any number: tap wall cards for more ATK.`) : '',
+      swapsWall(draft) ? 'Tap the wall card to put under your deck. Your top card takes its place, face up.' : n.wall.max ? (n.wall.min === n.wall.max ? `Vent ${n.wall.min}: tap a wall card.` : `Vent any number: tap wall cards for more ATK.`) : '',
       draft.k === 'chain' && draft.into ? 'It has to be your next attack.' : '',
       targets.length ? ('at' in draft && draft.at ? `Attacking ${t.card(draft.at)}. Nobody can block. Tap it again to attack ${foe} instead.` : `Attacking ${foe}. To attack a minion instead, tap it.`) : '',
     ].filter(Boolean).join(' ') || 'Free to play.';
@@ -271,7 +273,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     text = P.stood ? 'Attack, play a card, or end your turn.' : 'You are rested. Stand to keep attacking, or end your turn.';
     if (P.turn.into) text = `You Chain Linked into ${cardData(v.cards[P.turn.into]!.id).name}, so play it next.`;
     if (!P.stood) {
-      others.push({ label: `Chain Link (${chainLinkPrice(v, ME)} Memory)`, act: () => tapChain(null), off: Boolean(explainChainLink(v, ME)) });
+      others.push({ label: `Chain Link (${chainLinkPrice(v, ME) ? `${chainLinkPrice(v, ME)} Memory` : 'free'})`, act: () => tapChain(null), off: Boolean(explainChainLink(v, ME)) });
       for (const u of skims(v, ME)) others.push({ label: `Into ${cardData(v.cards[u]!.id).name} (${chainLinkPrice(v, ME, u)} Memory)`, act: () => tapChain(u) });
     }
     if (canCallIt(v)) others.push({ label: 'Call it', act: () => commit({ t: 'callIt' }) });
@@ -373,7 +375,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
         onPick={() => (mine ? tapMemory(u) : pin(v.cards[u]!.id))} draggable={mine && draggable(u, 'memory')} />
     );
     const wall = (
-      <Zone title="Wall" count={`${Q.wall.length}/${wallLimit(v, p)}`} note={mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : P.hero === 'brie-auche' ? 'minions and face-down cards' : 'only you see these') : Q.wall.some((w) => w.crumbs !== undefined) ? 'minions face up' : 'face down'}>
+      <Zone title="Wall" count={`${Q.wall.length}/${wallLimit(v, p)}`} note={mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : P.hero === 'brie-auche' ? 'minions and face-down cards' : Q.wall.some((w) => w.faceUp) ? 'they see the face-up ones' : 'only you see these') : Q.wall.some((w) => w.crumbs !== undefined) ? 'minions face up' : Q.wall.some((w) => w.faceUp) ? 'face-up ones can be played too' : 'face down'}>
         {v.bombs.filter((b) => b.wall === p).map((b) => <BombTile key={b.uid} v={v} bomb={b} me={ME} onHover={setHover} onPick={() => pin(v.cards[b.uid]!.id)} />)}
         {Q.wall.map((w, i) => {
           const minion = w.crumbs === undefined ? undefined : (w as MinionSlot);
@@ -387,7 +389,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
           }
           const can = !explain(v, ME, w.uid, 'wall') || (minion && !explainMinion(v, ME, w.uid));
           return <Tile key={mine ? w.uid : i} minion={minion} v={v} uid={w.uid} from="wall" faceUp={w.faceUp} guard={w.guard} onHover={setHover} onPick={() => (mine ? tapWall(w.uid) : pin(v.cards[w.uid]!.id))}
-            mark={mine && draft?.k === 'ability' && draft.wall.includes(w.uid) ? { selected: true, tag: 'VENT' } : mine && blocking.includes(w.uid) ? { selected: true, tag: 'BLOCK' } : mine && canGuard(w.uid) ? { tag: 'CAN BLOCK' } : mine && draft?.k === 'minion' && draft.uid === w.uid ? { selected: true, tag: 'ATTACKING' } : {}}
+            mark={mine && draft?.k === 'ability' && draft.wall.includes(w.uid) ? { selected: true, tag: swapsWall(draft) ? 'SWAP' : 'VENT' } : mine && blocking.includes(w.uid) ? { selected: true, tag: 'BLOCK' } : mine && canGuard(w.uid) ? { tag: 'CAN BLOCK' } : mine && draft?.k === 'minion' && draft.uid === w.uid ? { selected: true, tag: 'ATTACKING' } : {}}
             can={mine && !draft && Boolean(dec) && can} draggable={mine && draggable(w.uid, 'wall')} />;
         })}
         {Array.from({ length: Math.max(0, wallLimit(v, p) - Q.wall.length) }, (_, i) => <div key={`e${i}`} className="tile empty" />)}

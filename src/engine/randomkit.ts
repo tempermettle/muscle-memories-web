@@ -66,4 +66,5 @@ export const matchups: [string, string][] = [
   ['art-tillery', 'arielle-salt'], ['drew-blood', 'art-tillery'], ['art-tillery', 'art-tillery'], ['anne-kerr', 'art-tillery'],
   ['brie-auche', 'brie-auche'], ['brie-auche', 'paul-ariety'], ['drew-blood', 'brie-auche'], ['arielle-salt', 'brie-auche'], ['brie-auche', 'art-tillery'],
   ['paul-ariety', 'paul-ariety'], ['paul-ariety', 'arielle-salt'], ['drew-blood', 'paul-ariety'], ['art-tillery', 'paul-ariety'],
+  ['cass-cade', 'cass-cade'], ['cass-cade', 'paul-ariety'], ['drew-blood', 'cass-cade'], ['cass-cade', 'brie-auche'], ['arielle-salt', 'cass-cade'], ['cass-cade', 'anne-kerr'], ['art-tillery', 'cass-cade'],
 ];

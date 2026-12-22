@@ -12,6 +12,7 @@ import { canSet, check } from './legal';
 import { crumble, enter, minionAt, minionsOf } from './minions';
 import { choose, runChosen, runOp } from './ops';
 import { RULINGS } from './rulings';
+import { statics, wallStatics } from './statics';
 import type {
   Combat, DuelConfig, GameEvent, Move, Op, PlayerId, PlayerState, StackItem, State, Step, Task, Uid,
 } from './types';
@@ -110,18 +111,26 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       P.turn.shadowReady = false;
       if (card.recovery === 0) P.turn.noRecoveryLess = 0;
       if (def.grab) P.turn.grab = { less: 0, more: 0 };
+      // What playing it set off comes before anything it does itself.
+      const after: Task[] = loop(s, p, m.memory);
+      if (m.from === 'wall') {
+        P.turn.walls += 1;
+        for (const x of wallStatics(s, p)) after.push(...ops(x.ops, p, x.src));
+      }
       if (kind === 'attack') {
         declare(d, item, { baseAtk: card.atk ?? 0, recovery: card.recovery, isSuper: false, guardCrush: def.guardCrush ? [def.guardCrush] : [], undertow: def.undertow ?? false, at: m.at ?? null });
-        queue(d, ...(def.adapt ? [stepOf({ op: 'adapt' }, p, card.id)] : []), ...ops(def.onPlay, p, card.id), afterDeclare(s, p));
+        queue(d, ...(def.adapt ? [stepOf({ op: 'adapt' }, p, card.id)] : []), ...(m.from === 'wall' ? ops(def.sprung?.ops, p, card.id) : []), ...ops(def.onPlay, p, card.id), afterDeclare(s, p));
+        queue(d, ...after);
         return;
       }
       place(d, item, p, dec, def.resolve);
+      queue(d, ...after);
       return;
     }
     case 'minion':
       for (const u of m.memory) moveCard(d, u, 'memory', 'deck', { reason: 'recovery' });
       if (m.memory.length) emit(d, p, { e: 'pay', what: 'recovery', n: m.memory.length });
-      queue(d, { op: 'minionAttack', uid: m.uid, ...(m.at && { at: m.at }), p, src: '' });
+      queue(d, ...loop(s, p, m.memory), { op: 'minionAttack', uid: m.uid, ...(m.at && { at: m.at }), p, src: '' });
       return;
     case 'memory': {
       const id = cardOf(s, m.uid).id;
@@ -131,6 +140,8 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
         from: 'memory', target: mem.counters ? (counterTargets(s, p, mem.counters).at(-1)?.id ?? null) : null,
       };
       pay(d, p, m.pitch, []);
+      for (const u of m.memory ?? []) moveCard(d, u, 'memory', 'deck', { reason: 'parry' });
+      if (m.memory?.length) emit(d, p, { e: 'pay', what: 'parry', n: m.memory.length });
       moveCard(d, m.uid, 'memory', 'stack', { reason: 'memoryAbility' });
       announce(d, item);
       place(d, item, p, dec, mem.ops);
@@ -177,7 +188,7 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       for (const u of m.memory) moveCard(d, u, 'memory', 'deck', { reason: 'chainLink' });
       P.turn.chainLess = 0;
       stand(d, p, 'chainLink');
-      queue(d, stepOf({ op: 'askMain' }, p));
+      queue(d, ...statics(s, p).flatMap((x) => ops(x.m.onChainLink, p, x.src)), stepOf({ op: 'askMain' }, p));
       return;
     case 'block': {
       s.combat!.blockers = m.uids.map((uid) => ({ uid, bonus: 0, from: P.hand.includes(uid) ? 'hand' : 'wall' }));
@@ -199,6 +210,7 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       return;
     case 'set':
       if (m.uid) moveCard(d, m.uid, 'hand', 'wall', { reason: 'set' });
+      if (m.uid && dec.kind === 'endSet' && !dec.again && activeArena(s) === 'the-archive') queue(d, stepOf({ op: 'askEndSet', again: true }, p));
       return;
     case 'choose':
       if (dec.kind === 'choose') queue(d, stepOf({ op: 'chosen', key: dec.key, picks: m.picks, ...(dec.held && { held: dec.held }), ...(dec.either && { either: dec.either }), ...(dec.then && { then: dec.then }), of: dec.options.length + (dec.key === 'sortOrder' ? dec.held!.length : 0) }, p, dec.src));
@@ -207,6 +219,10 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       decideByMettle(d, 'calledIt', p);
   }
 }
+
+/** Closed Loop asks where the cards just paid as Recovery go. */
+const loop = (s: State, p: PlayerId, paid: Uid[]): Task[] =>
+  (paid.length && activeArena(s) === 'closed-loop' ? [{ op: 'loop', uids: [...paid], p, src: 'closed-loop' }] : []);
 
 function announce(d: Draft, item: StackItem): void {
   if (item.kind === 'instant') emit(d, item.p, { e: 'instant', item });
@@ -400,7 +416,7 @@ function exec(d: Draft, t: Task): void {
       if (inBloodRage(s, p)) queue(d, { op: 'memoryToDeck', max: 2, p, src: 'blood-rage' });
       return;
     case 'askEndSet':
-      if (canSet(s, p)) s.decision = { kind: 'endSet', p };
+      if (canSet(s, p)) s.decision = { kind: 'endSet', p, ...(t.again && { again: true }) };
       return;
     case 'drawUp':
       endTurn(d, p);

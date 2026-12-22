@@ -1,5 +1,6 @@
 import { remindAbility } from '../learn/reminders';
 import type { CSSProperties, ReactNode } from 'react';
+import { cardDef } from '../cards/effects';
 import { cardData, heroData } from '../cards/library';
 import { abilitiesOf, ownerOf, blood, explainAbility, inBloodRage, isHidden, type Bomb, type PlayerId, type Uid, type View, ledBy, lifeOf, risesLeft, type MinionSlot } from '../engine';
 import { CardBack, CardFace, cardLabel, elementColour, ElementIcon } from '../ui/CardFace';
@@ -141,7 +142,7 @@ export function Abilities({ v, me, armed, onPick }: { v: View; me: PlayerId; arm
       {abilitiesOf(v, me).map((a) => {
         const why = explainAbility(v, me, a.id);
         const vent = a.vent(v, me);
-        const price = [a.pitch ? 'pitch 1' : '', a.memory(v, me) ? `${a.memory(v, me)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : a.how === 'attack' ? 'Attack' : a.how === 'reaction' ? 'Reaction' : a.how === 'end' ? 'End step' : ''].filter(Boolean).join(', ') || 'free';
+        const price = [a.pitch ? 'pitch 1' : '', a.memory(v, me) ? `${a.memory(v, me)} Memory` : '', vent.min ? (a.id === 'case-swap' ? `Swap ${vent.min}` : `Vent ${vent.min}`) : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : a.how === 'attack' ? 'Attack' : a.how === 'reaction' ? 'Reaction' : a.how === 'end' ? 'End step' : ''].filter(Boolean).join(', ') || 'free';
         return (
           <button key={a.id} className={`ability${a.isSuper ? ' super' : ''}${armed === a.id ? ' armed' : ''}`} aria-disabled={why !== null} title={why ? `Why not: ${why.text}` : undefined} onClick={() => onPick(a.id)}>
             <span className="ability-top"><b>{a.name}</b><span className="price">{price}</span></span>
@@ -169,7 +170,7 @@ export function Tile({ v, uid, from, faceUp, guard = false, mark = {}, onPick, o
       onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(c.id)} onPointerLeave={() => onHover?.(null)}
       onFocus={(e) => e.currentTarget.matches(':focus-visible') && onHover?.(c.id)} onBlur={() => onHover?.(null)}
     >
-      <span className="tile-top"><ElementIcon el={c.element} />{c.memoryAbility && from === 'memory' && <span className="live">◆</span>}{minion && <span className="mn-nums"><b className="mn-atk">{(c.atk ?? 0) + ledBy(v, ownerOf(v, uid), uid).reduce((n, x) => n + x.n, 0)}</b><b className="mn-life">{lifeOf(v, minion)}</b></span>}{from === 'wall' && faceUp && !minion && <span style={{ fontSize: 9 }}>{guard ? 'can block' : 'face up'}</span>}</span>
+      <span className="tile-top"><ElementIcon el={c.element} />{c.memoryAbility && from === 'memory' && <span className="live">◆{cardDef(c.id).memory?.timing === 'static' && <small>on</small>}</span>}{minion && <span className="mn-nums"><b className="mn-atk">{(c.atk ?? 0) + ledBy(v, ownerOf(v, uid), uid).reduce((n, x) => n + x.n, 0)}</b><b className="mn-life">{lifeOf(v, minion)}</b></span>}{from === 'wall' && faceUp && !minion && <span style={{ fontSize: 9 }}>{guard ? 'can block' : 'face up'}</span>}</span>
       <span className="tile-name">{c.name}</span>
       {minion && <span className="crumbs" aria-hidden="true">{Array.from({ length: minion.crumbs }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}{!minion.stood && <em>rested</em>}</span>}
       {(mark.tag || can) && <span className="tile-tag">{mark.tag ?? (minion ? 'ATTACK' : 'USE')}</span>}

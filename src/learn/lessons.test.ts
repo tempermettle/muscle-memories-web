@@ -95,6 +95,10 @@ describe('getting it wrong asks for a retry', () => {
     ['brie', 1, [{ block: ['dead-weight'] }, { end: true }]],
     ['brie', 2, [{ super: 'fresh-batch' }, { ability: 'rise' }, { choose: ['crown-loaf'] }, { end: true }]],
     ['brie', 3, [{ play: 'swoop' }]],
+    ['cass', 0, [{ play: 'charged-orb', from: 'wall', pitch: ['ion-probe'] }, { end: true }]],
+    ['cass', 1, [{ play: 'cold-storage' }, { choose: ['feedback'] }, { end: true }]],
+    ['cass', 2, [{ ability: 'case-swap', wall: ['bookmark'] }, { super: 'test-case' }, { choose: ['1'] }, { end: true }]],
+    ['cass', 3, [{ block: [] }]],
   ] as [string, number, Act[]][])('%s', (id, i, acts) => {
     const [l, sc] = scene(id, i);
     const r = play(l, sc, acts);

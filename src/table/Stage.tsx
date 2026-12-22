@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { cardData } from '../cards/library';
 import {
   abilityDef, atkParts, blockLimit, currentAtk, currentDef, defParts, grabParts, grabSize, isGrab, withBlockers, type GameEvent, type PlayerId, type StackItem, type Uid, type View, lifeOf, minionAt } from '../engine';
-import { CardFace } from '../ui/CardFace';
+import { CardFace, RulesText, sprungText } from '../ui/CardFace';
 import { DropZone } from './drag';
 import type { Teller } from './describe';
 
@@ -71,7 +71,7 @@ export function Exchange({ v, me, t, events, blocking, planned }: {
     return (
       <DropZone to="stage">
         <div className="exchange">
-          <div key={main.id} className={`xc-card enter${main.as === 'bomb' && main.kind === 'attack' ? ' boom' : ''}`}><Face item={main} /></div>
+          <div key={main.id} className={`xc-card enter${main.as === 'bomb' && main.kind === 'attack' ? ' boom' : main.from === 'wall' ? ` from-wall ${main.p === me ? 'mine' : 'theirs'}` : ''}`}><Face item={main} /></div>
           <div className="xc-math">
             <span className="eyebrow">{c?.isBomb ? `${t.whose(c.attacker)[0]!.toUpperCase()}${t.whose(c.attacker).slice(1)} bomb goes off` : c?.minion ? `${t.whose(c.attacker)[0]!.toUpperCase()}${t.whose(c.attacker).slice(1)} minion attacks` : c ? t.does(c.attacker, 'attack') : t.does(main.p, 'play')} {main.from === 'wall' && '· from the wall'}{c?.at && ` · at ${t.card(c.at)}`}</span>
             {c ? (
@@ -87,6 +87,7 @@ export function Exchange({ v, me, t, events, blocking, planned }: {
                 </div>
               </>
             ) : <><div className="ab-title">{t.src(main.src)}</div>{isGrab(main) && <GrabMath v={v} item={main} t={t} />}</>}
+            {main.from === 'wall' && main.uid && sprungText(main.src) && <div key={main.id} className="sprung-line"><RulesText text={sprungText(main.src)!} /></div>}
             {c && c.blockers.length > 0 && <div className="xc-blockers">Blocking: {c.blockers.map((b) => cardData(v.cards[b.uid]!.id).name).join(', ')}</div>}
             {stack.length > 1 && (
               <ol className="stack-list" aria-label="The stack, next to resolve first">

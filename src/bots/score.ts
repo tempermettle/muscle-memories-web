@@ -1,7 +1,7 @@
 import { DATA } from '../cards/library';
 import { cardData } from '../cards/library';
-import { bombsOf, minionsInGrave, minionsOf, type PlayerId, type State, wallRoom } from '../engine';
-import { idOf, keep, minionWorth } from './worth';
+import { bombsOf, minionsInGrave, minionsOf, statics, type PlayerId, type State, wallRoom } from '../engine';
+import { idOf, keep, minionWorth, sprungWorth } from './worth';
 
 const WIN = 1000;
 
@@ -38,6 +38,11 @@ function side(s: State, p: PlayerId, e: Eyes): number {
     for (const b of bombsOf(s, p)) v += (b.wall === p ? -1 : 1) * worth(idOf(s, b.uid));
     // An armed one is a free attack next time yours connects.
     if (!s.gearOff[p]) v += Math.min(2, P.wall.filter((w) => cardData(idOf(s, w.uid)).kind === 'bomb').length);
+  }
+  // An orb already waiting is next turn's first attack, and every Static makes it better.
+  if (P.hero === 'cass-cade') {
+    for (const w of P.wall) v += 0.35 * sprungWorth(idOf(s, w.uid));
+    v += 0.9 * Math.min(4, statics(s, p).length) * (P.wall.length ? 1 : 0.6);
   }
   for (const x of minionsOf(s, p)) v += minionWorth(s, x.uid);
   // Something to Rise next turn, and a slot to put it in.

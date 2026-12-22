@@ -90,7 +90,7 @@ test('a full duel with only a mouse', async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-for (const [name, hero, where] of [['Anne Kerr', 'anne-kerr', 'desktop'], ['Art Tillery', 'art-tillery', 'desktop'], ['Art Tillery', 'art-tillery', 'phone'], ['Paul Ariety', 'paul-ariety', 'desktop'], ['Paul Ariety', 'paul-ariety', 'phone'], ['Brie Auche', 'brie-auche', 'desktop'], ['Brie Auche', 'brie-auche', 'phone']] as const) test(`a full ${name} mirror on a ${where}`, async ({ page }, info) => {
+for (const [name, hero, where] of [['Anne Kerr', 'anne-kerr', 'desktop'], ['Art Tillery', 'art-tillery', 'desktop'], ['Art Tillery', 'art-tillery', 'phone'], ['Paul Ariety', 'paul-ariety', 'desktop'], ['Paul Ariety', 'paul-ariety', 'phone'], ['Brie Auche', 'brie-auche', 'desktop'], ['Brie Auche', 'brie-auche', 'phone'], ['Cass Cade', 'cass-cade', 'desktop'], ['Cass Cade', 'cass-cade', 'phone']] as const) test(`a full ${name} mirror on a ${where}`, async ({ page }, info) => {
   test.skip(info.project.name !== where);
   const errors = await open(page, 11, {}, [hero, hero], 'johnny');
   const press = (sel: string) => page.locator(sel).first().click({ timeout: 800, position: { x: 12, y: 20 } });

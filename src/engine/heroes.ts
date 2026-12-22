@@ -63,6 +63,23 @@ const cantStand = (s: State, p: PlayerId): string | null => {
 
 export const ABILITIES: AbilityDef[] = [
   {
+    id: 'case-swap', hero: 'cass-cade', name: 'Case Swap', how: 'free', isSuper: false, oncePerTurn: true,
+    memory: none, vent: () => ({ min: 1, max: 1 }), blocked: () => null,
+    ops: [{ op: 'topToWall', max: 1 }],
+  },
+  {
+    id: 'rewrite', hero: 'cass-cade', name: 'Rewrite', how: 'instant', isSuper: true, anyTurn: true,
+    memory: superPrice, vent: noVent,
+    blocked: (s, p) => (!s.players[p].hand.length ? 'you have no cards in hand' : wallRoom(s, p) ? null : 'your wall has no empty slot'),
+    ops: [{ op: 'rewrite' }],
+  },
+  {
+    id: 'test-case', hero: 'cass-cade', name: 'Test Case', how: 'instant', isSuper: true,
+    memory: superPrice, vent: noVent,
+    blocked: (s, p) => (!wallRoom(s, p) ? 'your wall has no empty slot' : canTakeTop(s, p) ? null : 'your deck and graveyard are empty'),
+    ops: [{ op: 'topToWall', max: 3 }],
+  },
+  {
     id: 'rise', hero: 'brie-auche', name: 'Rise', how: 'free', isSuper: false,
     memory: (s, p) => (riseIsFree(s, p) ? 0 : 1), vent: noVent,
     blocked: (s, p) => (risesLeft(s, p) <= 0 ? 'you already used it this turn'

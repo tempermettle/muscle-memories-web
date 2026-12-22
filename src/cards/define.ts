@@ -14,6 +14,14 @@ export interface MemoryDef {
   counters?: 'action' | 'arc';
   /** Something the ability needs before it can be used, or null when it is fine. */
   blocked?: (c: Ctx) => string | null;
+  /** It counters the attack, and also costs Memory for each Startup pip printed on that attack. */
+  parry?: true;
+  /** ◆ Static: what cards you play from your wall get. */
+  fromWall?: { ops?: Op[]; atk?: number; guardCrush?: number };
+  /** ◆ Static: your Chain Links cost no Memory. */
+  freeChainLink?: true;
+  /** ◆ Static: happens whenever you Chain Link. */
+  onChainLink?: Op[];
 }
 
 /**
@@ -27,6 +35,10 @@ export interface CardDef {
   guardCrush?: number;
   /** Guard Crush it only sometimes has, worked out live. */
   guardCrushIf?: (c: Ctx) => number | null;
+  /** What this attack gets if it was played from the wall. */
+  sprung?: { less?: number; atk?: number; ops?: Op[] };
+  /** An Instant that only works on your own turn. */
+  yourTurn?: true;
   /** You can Chain Link after it only if it hit. */
   poke?: true;
   /** A Chain Link into it costs 1 less. */
