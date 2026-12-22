@@ -19,14 +19,15 @@ export function short(id: string): string {
 
 const CARD = new Map(DATA.cards.map((c) => [short(c.id), c.id]));
 const HERO = new Map(DATA.heroes.map((h) => [short(h.id), h.id]));
-const FORMATS: Record<string, FormatId> = { M: 'memento', N: 'nostalgia' };
-const CODE = /MM1([MN])([\w-]{3})((?:\.[\w-]*)*)/;
+const FORMATS: Record<string, FormatId> = { M: 'memento', I: 'instinct', N: 'nostalgia' };
+const LETTER = Object.fromEntries(Object.entries(FORMATS).map(([l, f]) => [f, l])) as Record<FormatId, string>;
+const CODE = /MM1([MIN])([\w-]{3})((?:\.[\w-]*)*)/;
 
 /** `MM1`, the format, the hero, then the cards you have one of, two of, three of. */
 export function toCode(d: DeckList): string {
   const groups: string[][] = [];
   for (const [id, n] of Object.entries(d.cards).sort(([a], [b]) => (a < b ? -1 : 1))) if (n) (groups[n - 1] ??= []).push(short(id));
-  return `MM1${d.format === 'memento' ? 'M' : 'N'}${short(d.hero)}.${Array.from(groups, (g) => (g ?? []).join('')).join('.')}`;
+  return `MM1${LETTER[d.format]}${short(d.hero)}.${Array.from(groups, (g) => (g ?? []).join('')).join('.')}`;
 }
 
 export const cleanName = (s: string): string => s.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
@@ -73,7 +74,9 @@ export function readDeck(input: string): Found | null {
   }
   if (!Object.keys(cards).length && !hero) return null;
   const total = Object.values(cards).reduce((a, n) => a + n, 0);
-  format ??= total > LIMITS.memento.max || Object.values(cards).some((n) => n > LIMITS.memento.copies) ? 'nostalgia' : 'memento';
+  // The smallest format it fits in.
+  const fits = (f: FormatId) => total <= LIMITS[f].max && Object.values(cards).every((n) => n <= LIMITS[f].copies);
+  format ??= (['memento', 'instinct'] as const).find(fits) ?? 'nostalgia';
   // A card made for one hero gives the hero away.
   hero ??= Object.keys(cards).map((id) => cardData(id).needsHero).find(Boolean) ?? null;
   return { name, hero, format, cards, missed };

@@ -12,6 +12,9 @@ const A = 'arielle-salt';
 const D = 'drew-blood';
 
 describe('random duels, other decks', () => {
+  it('plays Instinct decks too', () => {
+    for (let i = 0; i < 60; i++) randomDuel({ seed: i + 1, format: 'instinct', heroes: matchups[i % matchups.length]! });
+  });
   it('plays Nostalgia decks too', () => {
     for (let i = 0; i < 60; i++) randomDuel({ seed: i + 1, format: 'nostalgia', heroes: matchups[i % matchups.length]! });
   });

@@ -7,6 +7,7 @@ import {
 import { isQuiet, letGo, readMarks, remember, tip, took, warning, type Rule, type Tip } from '../learn/coach';
 import { remindAbility, remindCard, remindWords } from '../learn/reminders';
 import { turningPoints } from '../learn/review';
+import { arenaArt } from '../ui/art';
 import { CardFace, Glossary, RulesText } from '../ui/CardFace';
 import { Reminders } from '../ui/Reminders';
 import { Teller } from './describe';
@@ -456,7 +457,7 @@ export function Duel({ match, foeName, nearName, settings, change, onLeave, onRe
             <Exchange v={v} me={ME} t={t} events={duel.history.flat()} blocking={blocking} planned={plannedId} idle={watching ? `${t.who(v.active)} is choosing.` : undefined} />
             <div className="stage-side">
               <Tracker v={v} me={ME} t={t} />
-              {arena && <button className="arena" onClick={() => say(arena.text)}><b>{arena.name}</b><span>{arena.text}</span></button>}
+              {arena && <button className="arena" onClick={() => say(arena.text)}><img src={arenaArt(arena.id)} alt="" /><b>{arena.name}</b><span>{arena.text}</span></button>}
               <div className="menu">
                 {!noUndo && !watching && <button onClick={duel.undo} disabled={!duel.canUndo} title="Take back your last decision (U)">Undo</button>}
                 <button onClick={() => setOpen({ is: 'log' })}>Log</button>

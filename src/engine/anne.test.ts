@@ -240,6 +240,7 @@ describe("Anne's abilities", () => {
     const t = anne({ memory }, {}, { format: 'nostalgia' }).super('hand-cannon');
     expect(t.P(1).mettle).toBe(heroData(D).nostalgia.mettle - 3);
     expect(anne({ memory }).whyAbility('hand-cannon')).toBe('notYours');
+    expect(anne({ memory }, {}, { format: 'instinct' }).whyAbility('hand-cannon')).toBe('notYours');
   });
 });
 

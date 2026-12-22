@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { cardDef } from '../cards/effects';
 import { cardData, heroData } from '../cards/library';
 import { abilitiesOf, ownerOf, blood, explainAbility, inBloodRage, isHidden, type Bomb, type PlayerId, type Uid, type View, ledBy, lifeOf, risesLeft, type MinionSlot } from '../engine';
+import { heroArt } from '../ui/art';
 import { CardBack, CardFace, cardLabel, elementColour, ElementIcon } from '../ui/CardFace';
 import { useDrag, type DragFrom } from './drag';
 
@@ -101,6 +102,7 @@ export function Portrait({ v, p, pilot, toAct, hits, hurt, onHero }: {
         <span className="turn-ring" /><span className="hurt-ring" />
         <span key={P.mettle} className="portrait-hp">{Math.max(0, P.mettle)}</span>
         <span className="portrait-hp-label">METTLE</span>
+        <img className="crest" src={heroArt(P.hero)} alt="" />
         {hooked && <span className="tether" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2v11a4 4 0 1 1-8 0l3 2" /><circle cx="12" cy="3" r="1.6" /></svg></span>}
         {pulled && <span className="tether magnet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 14.5V11a6 6 0 0 1 12 0v3.5M6 17.5V21M18 17.5V21" /></svg></span>}
         {hits.map((h, i) => <span key={h.id} className="floater" style={{ '--i': i } as CSSProperties}>−{h.n}</span>)}

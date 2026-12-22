@@ -148,6 +148,10 @@ describe('running out of cards', () => {
     const t = new Table([A, D], { hand: ['lift-off'], deck: [] }, { deck: deckD }).play('lift-off');
     expect([t.P(0).hand.length, t.s.result]).toEqual([0, null]);
   });
+  it('Instinct does the same as Memento', () => {
+    const t = new Table([A, D], { hand: ['lift-off'], deck: [], grave: ['swoop', 'flyby'] }, { deck: deckD }, { format: 'instinct' }).play('lift-off');
+    expect([t.count('reshuffle'), t.P(0).hand.length, t.s.result]).toEqual([1, 1, null]);
+  });
   it('Nostalgia ends the duel on Mettle, and a tie is a draw', () => {
     const run = (mine: number, theirs: number) =>
       new Table([A, D], { hand: ['lift-off'], deck: [], mettle: mine }, { deck: deckD, mettle: theirs }, { format: 'nostalgia' }).play('lift-off').s.result;

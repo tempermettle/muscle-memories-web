@@ -1,6 +1,7 @@
 import { createContext, memo, useContext, type CSSProperties, type ReactNode } from 'react';
 import { DATA, cardData, elementOf } from '../cards/library';
 import type { CardData, Element } from '../engine/types';
+import { cardArt } from './art';
 
 /** Pip fills a little deeper than the printed colour, so white letters pass AA contrast. */
 const PIP: Record<Element, string> = {
@@ -54,6 +55,7 @@ export function cardLabel(c: CardData): string {
 export const CardFace = memo(function CardFace({ id, linked = false }: { id: string; linked?: boolean }) {
   const c = cardData(id);
   const [first, ...rest] = c.typeLine.split(' ');
+  const art = c.art ?? cardArt(id);
   return (
     <div className="cw">
       <div className="card" style={{ '--el': elementColour(c.element) } as CSSProperties} aria-hidden={!linked}>
@@ -66,8 +68,8 @@ export const CardFace = memo(function CardFace({ id, linked = false }: { id: str
           {c.startupPips.map((p, i) => <span key={i} className="pip" data-part="cost" style={{ '--pip': PIP[elementOf(p)] } as CSSProperties}>{p}</span>)}
           {c.startup === 0 && <span className="pip zero">0</span>}
         </div>
-        <div className="art" style={c.art ? { backgroundImage: `url(${c.art})` } : undefined}>
-          {!c.art && <span className="wm">{c.icons.map((e, i) => <ElementIcon key={i} el={e} />)}</span>}
+        <div className="art" style={art ? { backgroundImage: `url("${art}")` } : undefined}>
+          {!art && <span className="wm">{c.icons.map((e, i) => <ElementIcon key={i} el={e} />)}</span>}
         </div>
         <div className="text" data-part="text">
           {c.text.map((t) => <p key={t}><RulesText text={t} linked={linked} /></p>)}

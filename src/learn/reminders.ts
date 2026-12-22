@@ -102,7 +102,7 @@ export const RULE_TEXT: Record<string, [string, string[]][]> = {
     ['Super: Tidal', ['tidal-breaker']],
   ],
 };
-const ANYONE: [string, string[]][] = [['Memento rule', ['Your deck never runs dry for good.']]];
+const ANYONE: [string, string[]][] = ['Memento rule', 'Instinct rule'].map((start) => [start, ['Your deck never runs dry for good.']]);
 
 /** The hero's printed rules, each with its reminder. */
 export function heroRules(hero: string, format: FormatId): { rule: string; reminders: string[] }[] {

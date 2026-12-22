@@ -7,7 +7,7 @@ Questions the printed rules don't settle, and what the app does for now. Values 
 | Question | What the app does |
 | --- | --- |
 | How low can a Chain Link's price go? | 1 Memory, unless a card says it costs none. |
-| When can a Memento duel be called? | After 8 turns in a row with neither fighter losing Mettle, the active player may call it. Higher Mettle wins, and equal is a draw. |
+| When can a Memento or Instinct duel be called? | After 8 turns in a row with neither fighter losing Mettle, the active player may call it. Higher Mettle wins, and equal is a draw. |
 | When exactly can you play an Instant on the other player's turn? | Whenever something is on the stack, and once at the start and once at the end of their turn. |
 | What if an attack gains Guard Crush after blocks? | The defender keeps that many blockers, their choice. The rest go back to hand. |
 | When is a Perfect Guard checked? | As the attack resolves, after all DEF is counted. |
@@ -138,10 +138,15 @@ Questions the printed rules don't settle, and what the app does for now. Values 
 | Which wall cards can Reload take? | Any of them, face up or face down. |
 | Can Closed Loop put back only some of the cards you paid? | No. All or none, and you pick their order. |
 
-## Decks and Nostalgia
+## Decks and formats
 
 | Question | What the app does |
 | --- | --- |
+| How big is a Nostalgia deck? | Exactly 60 cards, up to 3 of each. |
+| How big is an Instinct deck? | Exactly 40 cards, up to 2 of each. The ready-made ones are two of every card in the hero's Memento deck. |
+| What are a hero's Mettle, Grasp and Wall in Instinct? | Each hero has their own, set so no hero runs away with the format. Art and Arielle get a bigger Grasp, Cass a smaller one, and Brie one less wall slot. Not settled yet. |
+| Which powers does Instinct use? | The same as Memento. Hand Cannon, the stronger Sanzu Crossing and Art's three extra bombs stay in Nostalgia. |
+| What if the deck is empty in Instinct? | The same as Memento: shuffle your graveyard into a new deck. If both are empty, you don't draw. |
 | Which Reactions count for the "few Reactions" warning? | Plain Reactions only. Attack Reactions and Defence Reactions can't stop a Grab. |
 | Can a card with two elements go in a deck that has only one of them? | Yes. It costs 1 more Startup, for the missing element. |
 | Can discounts remove the Startup added for a missing element? | No. They can still take off the printed pips. |

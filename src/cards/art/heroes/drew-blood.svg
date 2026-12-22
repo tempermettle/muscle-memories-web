@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500"><rect width="400" height="500" fill="#c8402f"/><defs><clipPath id="u"><path d="M0 0H400V196L0 356Z"/></clipPath><clipPath id="l"><path d="M0 356L400 196V500H0Z"/></clipPath></defs>
+  <g transform="translate(20 -14)"><path clip-path="url(#u)" d="M200 62C200 62 82 214 82 320a118 118 0 0 0 236 0C318 214 200 62 200 62Z" fill="#1f1f1f"/></g><g transform="translate(-20 14)"><path clip-path="url(#l)" d="M200 62C200 62 82 214 82 320a118 118 0 0 0 236 0C318 214 200 62 200 62Z" fill="#1f1f1f"/></g>
+  <path d="M-10 366L352 217L410 178L362 240L-10 381Z" fill="#f4f1ea"/></svg>

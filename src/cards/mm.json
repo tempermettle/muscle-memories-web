@@ -7,6 +7,12 @@
    "super": 3,
    "deckOut": "reshuffle"
   },
+  "instinct": {
+   "name": "Instinct",
+   "chainLink": 3,
+   "super": 3,
+   "deckOut": "reshuffle"
+  },
   "nostalgia": {
    "name": "Nostalgia",
    "chainLink": 3,
@@ -187,6 +193,100 @@
      ]
     ],
     "balancedAgainst": "anne-kerr"
+   },
+   "instinct": {
+    "mettle": 25,
+    "grasp": 6,
+    "wall": 3,
+    "rules": [
+     "Blood is the number of cards in your Memory. Your attacks with Recovery get +1 ATK at 2, +2 at 3, +4 at 4 or more.",
+     "Blood Rage (4 or more): lose 2 Mettle at the start of your turn. You can't Shadowstep or play cards without Recovery. End of turn: put up to 2 Memory cards on the bottom of your deck.",
+     "Shadowstep - your turn, after a card without Recovery connects or resolves: put your deck's top card into your Memory to stand.",
+     "Super: Remnant Edge - (attack, Blood Rage only), {R}{R}{R}: 10 ATK, Guard Crush 2. After it resolves, put all but 1 Memory card on the bottom of your deck.",
+     "Instinct rule: when your deck runs out, shuffle your graveyard into a new deck. If both are empty, you don't draw."
+    ],
+    "deck": [
+     [
+      "spark-strike",
+      2
+     ],
+     [
+      "fade-strike",
+      2
+     ],
+     [
+      "rushing-fang",
+      2
+     ],
+     [
+      "phantom-clone",
+      2
+     ],
+     [
+      "vaulting-kick",
+      2
+     ],
+     [
+      "ashen-edge",
+      2
+     ],
+     [
+      "umbral-rend",
+      2
+     ],
+     [
+      "scorch-cut",
+      2
+     ],
+     [
+      "long-slash",
+      2
+     ],
+     [
+      "heavy-slash",
+      2
+     ],
+     [
+      "crimson-cleave",
+      2
+     ],
+     [
+      "low-slash",
+      2
+     ],
+     [
+      "flash-step",
+      2
+     ],
+     [
+      "frenzied-slash",
+      2
+     ],
+     [
+      "lingering-cut",
+      2
+     ],
+     [
+      "hunger",
+      2
+     ],
+     [
+      "fade-out",
+      2
+     ],
+     [
+      "nightfall-guard",
+      2
+     ],
+     [
+      "hollow-guard",
+      2
+     ],
+     [
+      "clotting-guard",
+      2
+     ]
+    ]
    },
    "nostalgia": {
     "mettle": 30,
@@ -399,6 +499,99 @@
      ]
     ],
     "balancedAgainst": "drew-blood"
+   },
+   "instinct": {
+    "mettle": 25,
+    "grasp": 6,
+    "wall": 3,
+    "rules": [
+     "Hook Throw - once per turn, your turn, stack empty, {A} or {W}: Tether.",
+     "Tether: put a counter on the opposing hero. They are tethered to you until the start of your next turn. While they are, Chain Links cost 1 less for both of you.",
+     "Super: Sanzu Crossing - (reaction), {R}{R}{R}: deal 1 damage to the opposing fighter 3 times.",
+     "Instinct rule: when your deck runs out, shuffle your graveyard into a new deck. If both are empty, you don't draw."
+    ],
+    "deck": [
+     [
+      "gust-strike",
+      2
+     ],
+     [
+      "ripple-strike",
+      2
+     ],
+     [
+      "current-palm",
+      2
+     ],
+     [
+      "sleeve-blade",
+      2
+     ],
+     [
+      "ankle-cutter",
+      2
+     ],
+     [
+      "long-sweep",
+      2
+     ],
+     [
+      "door-kick",
+      2
+     ],
+     [
+      "full-draw",
+      2
+     ],
+     [
+      "iron-fan",
+      2
+     ],
+     [
+      "tether-hook",
+      2
+     ],
+     [
+      "claw-hook",
+      2
+     ],
+     [
+      "tatami-flip",
+      2
+     ],
+     [
+      "thorn-catch",
+      2
+     ],
+     [
+      "tatami-screen",
+      2
+     ],
+     [
+      "sidestep",
+      2
+     ],
+     [
+      "hidden-blade",
+      2
+     ],
+     [
+      "point-blank",
+      2
+     ],
+     [
+      "pull-taut",
+      2
+     ],
+     [
+      "slip-wind",
+      2
+     ],
+     [
+      "wash-out",
+      2
+     ]
+    ]
    },
    "nostalgia": {
     "mettle": 30,
@@ -614,6 +807,100 @@
      ]
     ],
     "balancedAgainst": "arielle-salt"
+   },
+   "instinct": {
+    "mettle": 16,
+    "grasp": 7,
+    "wall": 4,
+    "rules": [
+     "Short Fuse - once per turn, your turn, {R}: remove a fuse counter from one of your bombs.",
+     "Bombs stick to cards in the opponent's wall and lose a counter at the start of your turn. At 0, they attack the player whose wall they are in. When the opponent's attack hits, they may move one bomb from their wall to yours.",
+     "Super: Firestorm - (your turn), {R}{R}{R}: throw up to 2 bombs from hand without paying costs. Then each of your bombs in the opponent's wall goes off.",
+     "Super: Eye of the Storm - (defence reaction), {R}{R}{R}: the attack gets -4 ATK. Then you may move one of your bombs from your wall to theirs.",
+     "Instinct rule: when your deck runs out, shuffle your graveyard into a new deck. If both are empty, you don't draw."
+    ],
+    "deck": [
+     [
+      "powder-keg",
+      2
+     ],
+     [
+      "firecracker",
+      2
+     ],
+     [
+      "cluster-bomb",
+      2
+     ],
+     [
+      "pinwheel",
+      2
+     ],
+     [
+      "smoke-bomb",
+      2
+     ],
+     [
+      "sticky-bomb",
+      2
+     ],
+     [
+      "flare-strike",
+      2
+     ],
+     [
+      "squall-strike",
+      2
+     ],
+     [
+      "cinder-toss",
+      2
+     ],
+     [
+      "downdraft",
+      2
+     ],
+     [
+      "blast-radius",
+      2
+     ],
+     [
+      "storm-front",
+      2
+     ],
+     [
+      "wind-up",
+      2
+     ],
+     [
+      "flash-step",
+      2
+     ],
+     [
+      "pilot-light",
+      2
+     ],
+     [
+      "resupply",
+      2
+     ],
+     [
+      "fan-the-flames",
+      2
+     ],
+     [
+      "slip-wind",
+      2
+     ],
+     [
+      "backdraft",
+      2
+     ],
+     [
+      "updraft",
+      2
+     ]
+    ]
    },
    "nostalgia": {
     "mettle": 30,
@@ -841,6 +1128,101 @@
     ],
     "balancedAgainst": "art-tillery"
    },
+   "instinct": {
+    "mettle": 19,
+    "grasp": 7,
+    "wall": 4,
+    "rules": [
+     "Gas is your wall. Vent N: put N wall cards on the bottom of your deck. Anchor - your turn, Vent 1: stand.",
+     "Blades: start with a blade counter here. With it, your attacks get +1 ATK. Remove it when your attack is fully blocked. Swap Blades - your turn, Vent 1: add it back.",
+     "Action - Refuel: set up to 2 hand cards into your wall and add the blade counter.",
+     "Super: Cyclone Cut - (attack), {R}{R}{R}: 6 ATK, Guard Crush 2. Vent any number: +2 ATK each.",
+     "Super: Gale Force - (instant, your turn), {R}{R}{R}: Anchor costs no gas this turn. Add the blade counter.",
+     "Instinct rule: when your deck runs out, shuffle your graveyard into a new deck. If both are empty, you don't draw."
+    ],
+    "deck": [
+     [
+      "gale-strike",
+      2
+     ],
+     [
+      "swoop",
+      2
+     ],
+     [
+      "flyby",
+      2
+     ],
+     [
+      "whirl-cut",
+      2
+     ],
+     [
+      "freefall",
+      2
+     ],
+     [
+      "spiral-rend",
+      2
+     ],
+     [
+      "thermal",
+      2
+     ],
+     [
+      "lift-off",
+      2
+     ],
+     [
+      "slip-wind",
+      2
+     ],
+     [
+      "tailspin",
+      2
+     ],
+     [
+      "iron-strike",
+      2
+     ],
+     [
+      "hilt-bash",
+      2
+     ],
+     [
+      "twin-edge",
+      2
+     ],
+     [
+      "plunge",
+      2
+     ],
+     [
+      "full-weight",
+      2
+     ],
+     [
+      "whetstone",
+      2
+     ],
+     [
+      "dead-weight",
+      2
+     ],
+     [
+      "scabbard-draw",
+      2
+     ],
+     [
+      "ground-brace",
+      2
+     ],
+     [
+      "anvil-guard",
+      2
+     ]
+    ]
+   },
    "nostalgia": {
     "mettle": 30,
     "grasp": 6,
@@ -1057,6 +1439,100 @@
     ],
     "balancedAgainst": "paul-ariety"
    },
+   "instinct": {
+    "mettle": 24,
+    "grasp": 5,
+    "wall": 3,
+    "rules": [
+     "Rise - once per turn, your turn, {R}: put a minion from your graveyard into an empty wall slot, standing. It attacks at once for free.",
+     "Leaven: whenever your minion attacks, Bank 1. Stale: in your End step, put a crumb on each of your minions.",
+     "Super: Fresh Batch - (your turn), {R}{R}{R}: Rise 2 more times this turn. Rise costs no Memory this turn.",
+     "Super: Peace Offering - (defence reaction), {R}{R}{R}: destroy one of your minions. The attack gets -X ATK, where X is its printed DEF.",
+     "Instinct rule: when your deck runs out, shuffle your graveyard into a new deck. If both are empty, you don't draw."
+    ],
+    "deck": [
+     [
+      "mother-dough",
+      2
+     ],
+     [
+      "crown-loaf",
+      2
+     ],
+     [
+      "hot-cross-bun",
+      2
+     ],
+     [
+      "twist-roll",
+      2
+     ],
+     [
+      "rye-roll",
+      2
+     ],
+     [
+      "hearth-strike",
+      2
+     ],
+     [
+      "grain-strike",
+      2
+     ],
+     [
+      "knead",
+      2
+     ],
+     [
+      "rolling-pin",
+      2
+     ],
+     [
+      "twice-baked",
+      2
+     ],
+     [
+      "bakers-dozen",
+      2
+     ],
+     [
+      "bench-rest",
+      2
+     ],
+     [
+      "preheat",
+      2
+     ],
+     [
+      "batch-prep",
+      2
+     ],
+     [
+      "yeast",
+      2
+     ],
+     [
+      "sift",
+      2
+     ],
+     [
+      "flash-step",
+      2
+     ],
+     [
+      "dead-weight",
+      2
+     ],
+     [
+      "oven-mitt",
+      2
+     ],
+     [
+      "hard-crust",
+      2
+     ]
+    ]
+   },
    "nostalgia": {
     "mettle": 30,
     "grasp": 5,
@@ -1270,6 +1746,100 @@
     ],
     "balancedAgainst": "brie-auche"
    },
+   "instinct": {
+    "mettle": 21,
+    "grasp": 6,
+    "wall": 3,
+    "rules": [
+     "Magnetize - in your End step, {R}: deal 1 damage to the opposing fighter and put a magnet counter on their hero. Only if they have none. A Reaction can counter this like an Action.",
+     "While they are magnetized, your Grabs deal 6 more damage.",
+     "Remove the counter when your Grab deals damage or is countered, or when their attack hits you.",
+     "Super: Tidal Breaker - (Action), {R}{R}{R}: Grab 6.",
+     "Instinct rule: when your deck runs out, shuffle your graveyard into a new deck. If both are empty, you don't draw."
+    ],
+    "deck": [
+     [
+      "shock-strike",
+      2
+     ],
+     [
+      "static-cling",
+      2
+     ],
+     [
+      "polar-palm",
+      2
+     ],
+     [
+      "breaker-lariat",
+      2
+     ],
+     [
+      "coil-slam",
+      2
+     ],
+     [
+      "magnetar-drop",
+      2
+     ],
+     [
+      "surge-breaker",
+      2
+     ],
+     [
+      "faraday-guard",
+      2
+     ],
+     [
+      "charge-field",
+      2
+     ],
+     [
+      "charge-cycle",
+      2
+     ],
+     [
+      "ripple-strike",
+      2
+     ],
+     [
+      "rip-current",
+      2
+     ],
+     [
+      "riptide-hold",
+      2
+     ],
+     [
+      "breakwater",
+      2
+     ],
+     [
+      "whirlpool-throw",
+      2
+     ],
+     [
+      "deluge-drop",
+      2
+     ],
+     [
+      "low-tide",
+      2
+     ],
+     [
+      "tidewall",
+      2
+     ],
+     [
+      "drag-under",
+      2
+     ],
+     [
+      "slack-water",
+      2
+     ]
+    ]
+   },
    "nostalgia": {
     "mettle": 30,
     "grasp": 6,
@@ -1481,6 +2051,99 @@
      ]
     ],
     "balancedAgainst": "paul-ariety"
+   },
+   "instinct": {
+    "mettle": 29,
+    "grasp": 5,
+    "wall": 4,
+    "rules": [
+     "Case Swap - once per turn, your turn: put a card from your wall on the bottom of your deck. If you do, put the top card of your deck face up into your wall.",
+     "Super: Rewrite - (instant), {R}{R}{R}: put any number of cards from your hand face up into empty slots in your wall, then draw that many.",
+     "Super: Test Case - (instant, your turn), {R}{R}{R}: put up to the top 3 cards of your deck face up into empty slots in your wall.",
+     "Instinct rule: when your deck runs out, shuffle your graveyard into a new deck. If both are empty, you don't draw."
+    ],
+    "deck": [
+     [
+      "null-bolt",
+      2
+     ],
+     [
+      "ion-probe",
+      2
+     ],
+     [
+      "gravity-well",
+      2
+     ],
+     [
+      "charged-orb",
+      2
+     ],
+     [
+      "tesla-barrage",
+      2
+     ],
+     [
+      "singularity",
+      2
+     ],
+     [
+      "shock-strike",
+      2
+     ],
+     [
+      "fade-strike",
+      2
+     ],
+     [
+      "dark-current",
+      2
+     ],
+     [
+      "autoload",
+      2
+     ],
+     [
+      "cold-storage",
+      2
+     ],
+     [
+      "heavy-payload",
+      2
+     ],
+     [
+      "queue-up",
+      2
+     ],
+     [
+      "capacitor",
+      2
+     ],
+     [
+      "static-field",
+      2
+     ],
+     [
+      "bookmark",
+      2
+     ],
+     [
+      "hollow-guard",
+      2
+     ],
+     [
+      "afterimage",
+      2
+     ],
+     [
+      "feedback",
+      2
+     ],
+     [
+      "short-circuit",
+      2
+     ]
+    ]
    },
    "nostalgia": {
     "mettle": 30,

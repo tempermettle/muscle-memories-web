@@ -14,6 +14,7 @@ import { Duel } from './table/Duel';
 import { useSettings, type Settings } from './table/settings';
 import { botPartner, forgetDuel, savedDuel, type Match } from './table/useDuel';
 import { Glossary } from './ui/CardFace';
+import { heroArt } from './ui/art';
 
 /** Inside another page (`?embed=1`), the site header gives way to one small link. */
 const EMBED = new URLSearchParams(location.search).get('embed') === '1';
@@ -115,6 +116,8 @@ interface Setup { cfg: Omit<DuelConfig, 'seed'>; bot: BotId; near?: BotId }
 const paired = (a: string, b: string) => heroData(a).memento.balancedAgainst === b || heroData(b).memento.balancedAgainst === a;
 /** Ready-made decks that haven't had enough play yet. */
 const UNTESTED = ['paul-ariety/nostalgia'];
+/** Formats whose Mettle hasn't been settled at a real table yet. */
+const NEW: FormatId[] = ['instinct'];
 
 function PlaySetup({ chosen, saved, resume, forget, deal, go }: { chosen?: string; saved: boolean; resume: () => void; forget: () => void; deal: (s: Setup) => void; go: (to: string) => void }) {
   const decks = useMemo(savedDecks, []);
@@ -137,7 +140,7 @@ function PlaySetup({ chosen, saved, resume, forget, deal, go }: { chosen?: strin
       <legend>{title}</legend>
       {list.map((h) => (
         <button key={h.id} className={`hero${heroes[p] === h.id ? ' on' : ''}`} aria-pressed={heroes[p] === h.id} disabled={!isReady(h.id)} onClick={() => setHeroes(both(p, h.id))}>
-          <b>{h.name}</b>{h.elements.join(' and ')} · {h.archetype}
+          <img className="crest" src={heroArt(h.id)} alt="" /><b>{h.name}</b>{h.elements.join(' and ')} · {h.archetype}
           {!p && !watching && h.id === FIRST && <span className="pill">Start here</span>}{!isReady(h.id) && <span className="pill">Coming soon</span>}
           {p === 1 && format === 'memento' && !deckOf(0) && paired(heroes[0], h.id) && <span className="pill">Even match</span>}
           {UNTESTED.includes(`${h.id}/${format}`) && <span className="pill warn">Untested deck</span>}
@@ -171,7 +174,7 @@ function PlaySetup({ chosen, saved, resume, forget, deal, go }: { chosen?: strin
       </fieldset>
       <fieldset>
         <legend>Format</legend>
-        {([['memento', 'A quick duel with small decks, one of each card.'], ['nostalgia', 'The full-length duel, with more Mettle and bigger decks.']] as const).map(([f, line]) => <button key={f} className={`hero${format === f ? ' on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}><b>{DATA.formats[f].name}</b>{line}</button>)}
+        {([['memento', 'A quick duel with small decks, one of each card.'], ['instinct', 'The middle length: 40 cards, two of each.'], ['nostalgia', 'The full-length duel, with the most Mettle and the biggest decks.']] as const).map(([f, line]) => <button key={f} className={`hero${format === f ? ' on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}><b>{DATA.formats[f].name}</b>{line}{NEW.includes(f) && <span className="pill warn">New, numbers may change</span>}</button>)}
       </fieldset>
       {watching && pilot('First bot', near, setNear)}
       {pick(0, watching ? "First bot's hero" : 'Your hero')}

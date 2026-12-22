@@ -6,7 +6,7 @@ This is the web version: learn the game, build a deck and play a full duel again
 
 ![The duel table](docs/screenshot.png)
 
-**In progress.** Hands-on lessons take you from your first hit to beating a bot, and you can play full duels as Arielle Salt, Drew Blood, Anne Kerr, Art Tillery, Paul Ariety, Brie Auche or Cass Cade against three bots: Timmy, Johnny and Spike. Duels come in two formats, quick (Memento) and full length (Nostalgia), with ready-made decks or your own from the deckbuilder. You can also sit back and watch two bots play each other, with both hands face up.
+**In progress.** Hands-on lessons take you from your first hit to beating a bot, and you can play full duels as Arielle Salt, Drew Blood, Anne Kerr, Art Tillery, Paul Ariety, Brie Auche or Cass Cade against three bots: Timmy, Johnny and Spike. Duels come in three formats, quick (Memento), middle (Instinct) and full length (Nostalgia), with ready-made decks or your own from the deckbuilder. You can also sit back and watch two bots play each other, with both hands face up.
 
 ## Run it
 

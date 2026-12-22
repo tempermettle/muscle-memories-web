@@ -5,7 +5,7 @@
 export const RULINGS = {
   /** Discounts never take a Chain Link below this, unless a card says it costs no Memory. */
   chainLinkMinimum: 1,
-  /** A Memento duel offers "Call it" after this many turns with neither fighter losing Mettle. */
+  /** A Memento or Instinct duel offers "Call it" after this many turns with neither fighter losing Mettle. */
   calmTurnsToCallIt: 8,
   /** Remnant Edge's price counts as Recovery, so it gets the Blood bonus. */
   superAttacksCountAsRecovery: true,

@@ -141,7 +141,7 @@ export const ABILITIES: AbilityDef[] = [
   {
     id: 'sanzu-crossing', hero: 'anne-kerr', name: 'Sanzu Crossing', how: 'reaction', isSuper: true,
     memory: superPrice, vent: noVent, blocked: () => null,
-    ops: (s) => Array.from({ length: 3 }, () => ({ op: 'damage', to: 'opp', n: s.format === 'memento' ? 1 : 2 })),
+    ops: (s) => Array.from({ length: 3 }, () => ({ op: 'damage', to: 'opp', n: s.format === 'nostalgia' ? 2 : 1 })),
   },
   {
     id: 'hand-cannon', hero: 'anne-kerr', name: 'Hand Cannon', how: 'instant', isSuper: true, anyTurn: true, only: 'nostalgia',

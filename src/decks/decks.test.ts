@@ -8,7 +8,7 @@ import { NAME_MAX, readDeck, short, toCode, toRoute, toText } from './code';
 import { addedPips, chance, check, flat, LIMITS, readyDeck, shape, size, startupFor, whyNever, whyNotAdd, type DeckList } from './rules';
 import { addDeck, deleteDeck, findDeck, saveDeck, savedDecks } from './store';
 
-const FORMATS: FormatId[] = ['memento', 'nostalgia'];
+const FORMATS: FormatId[] = ['memento', 'instinct', 'nostalgia'];
 const ready = DATA.heroes.flatMap((h) => FORMATS.map((f) => readyDeck(h.id, f)));
 const usable = (hero: string) => DATA.cards.filter((c) => !whyNever(heroData(hero), c)).map((c) => c.id);
 
@@ -27,6 +27,14 @@ describe('what a deck may hold', () => {
   it('every ready-made deck is legal, with nothing to warn about', () => {
     for (const d of ready) expect([d.hero, d.format, check(d), shape(d).warnings]).toEqual([d.hero, d.format, [], []]);
   });
+  it('a ready-made Instinct deck is two of every Memento card', () => {
+    for (const h of DATA.heroes) {
+      const d = readyDeck(h.id, 'instinct');
+      expect(d.cards).toEqual(Object.fromEntries(Object.keys(readyDeck(h.id, 'memento').cards).map((id) => [id, 2])));
+      expect(size(d)).toBe(40);
+      expect(h.instinct.mettle).toBeLessThan(h.nostalgia.mettle);
+    }
+  });
   it('says how many cards are missing or extra', () => {
     const d = readyDeck('drew-blood', 'memento');
     delete d.cards['hunger'];
@@ -34,7 +42,7 @@ describe('what a deck may hold', () => {
     expect(check({ ...d, cards: {} })[0]!.text).toBe('Add 20 more cards.');
     d.cards['hunger'] = 2;
     expect(check(d)).toEqual([{ text: 'Take out 1 Hunger. 1 is the most you can have.', card: 'hunger' }, { text: 'Take out 1 card. 20 is the most you can have.' }]);
-    expect(check({ hero: 'drew-blood', format: 'nostalgia', cards: {} })[0]!.text).toBe('Add 50 more cards to reach 50.');
+    expect(check({ hero: 'drew-blood', format: 'nostalgia', cards: {} })[0]!.text).toBe('Add 60 more cards.');
   });
   it('keeps to your class, and keeps hero cards with their hero', () => {
     const d: DeckList = { hero: 'arielle-salt', format: 'nostalgia', cards: {} };
@@ -47,6 +55,8 @@ describe('what a deck may hold', () => {
     expect(whyNotAdd({ hero: 'drew-blood', format: 'nostalgia', cards: { hunger: 2 } }, 'hunger')).toBeNull();
     expect(whyNotAdd({ hero: 'drew-blood', format: 'nostalgia', cards: { hunger: 3 } }, 'hunger')).toBe('A Nostalgia deck holds 3 copies of a card at most.');
     expect(whyNotAdd({ hero: 'drew-blood', format: 'memento', cards: { hunger: 1 } }, 'hunger')).toBe('A Memento deck holds 1 copy of a card at most.');
+    expect(whyNotAdd({ hero: 'drew-blood', format: 'instinct', cards: { hunger: 1 } }, 'hunger')).toBeNull();
+    expect(whyNotAdd({ hero: 'drew-blood', format: 'instinct', cards: { hunger: 2 } }, 'hunger')).toBe('An Instinct deck holds 2 copies of a card at most.');
     expect(whyNotAdd(readyDeck('drew-blood', 'memento'), 'ripple-strike')).toBe('Your deck is full at 20 cards. Take one out first.');
   });
   it('any element is allowed, for a pip more', () => {
@@ -90,7 +100,7 @@ describe('sharing', () => {
     expect(toCode({ hero: 'drew-blood', format: 'nostalgia', cards: { hunger: 3, 'fade-strike': 1 } })).toMatchInlineSnapshot(`"MM1Nwwk.dF5..FIa"`);
   });
   it('a code, a link and a list all come back as the same deck', () => {
-    for (const d of [...ready, ...DATA.heroes.map((h, i) => anyDeck(h.id, 'nostalgia', i + 1)), { hero: 'cass-cade', format: 'nostalgia' as const, cards: { hunger: 2 } }]) {
+    for (const d of [...ready, ...DATA.heroes.map((h, i) => anyDeck(h.id, 'nostalgia', i + 1)), ...DATA.heroes.map((h, i) => anyDeck(h.id, 'instinct', i + 1)), { hero: 'cass-cade', format: 'nostalgia' as const, cards: { hunger: 2 } }]) {
       const name = 'Ed’s 100% / "big" deck';
       expect(readDeck(toCode(d))).toEqual({ ...d, name: '', missed: [] });
       expect(readDeck(`Look: https://example.test/mm/#/${toRoute(d, name)} nice`)).toEqual({ ...d, name, missed: [] });
@@ -101,6 +111,8 @@ describe('sharing', () => {
   it('reads lists people type, and says what it missed', () => {
     const f = readDeck('hero: DREW BLOOD\n3x hunger\nFade-Strike x2\n\nspark strike\n2 Moon Cannon\n0 Hunger')!;
     expect(f).toMatchObject({ hero: 'drew-blood', format: 'nostalgia', cards: { hunger: 3, 'fade-strike': 2, 'spark-strike': 1 }, missed: ['2 Moon Cannon', '0 Hunger'] });
+    expect(readDeck('Hero: Drew Blood\n2 Hunger\n2 Fade Strike')!.format).toBe('instinct');
+    expect(readDeck('Hunger')!.format).toBe('memento');
     expect(readDeck('Tether Hook')!.hero).toBe('anne-kerr');
     expect(readDeck('Hunger')!.hero).toBeNull();
     expect(readDeck('999 Hunger')!.cards.hunger).toBeLessThan(10);

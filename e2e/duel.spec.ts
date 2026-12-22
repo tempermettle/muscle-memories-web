@@ -102,6 +102,15 @@ for (const [name, hero, where] of [['Anne Kerr', 'anne-kerr', 'desktop'], ['Art 
   expect(errors).toEqual([]);
 });
 
+test('a full Instinct duel', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const errors = await open(page, 15, {}, ['anne-kerr', 'brie-auche'], 'johnny', 'instinct');
+  const press = (sel: string) => page.locator(sel).first().click({ timeout: 800, position: { x: 12, y: 20 } });
+  await playOut(page, press, () => press('.action-bar .big-btn'));
+  await expect(over(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a full Nostalgia duel', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop');
   const errors = await open(page, 14, {}, ['cass-cade', 'art-tillery'], 'spike', 'nostalgia');
@@ -297,8 +306,8 @@ test('on a small phone, the prompt, its button and your hand are always on scree
   for (let n = 0; n < 60 && !(await over(page).count()); n++) {
     const s = await page.evaluate(() => {
       const box = (q: string) => document.querySelector(q)?.getBoundingClientRect();
-      const [dock, card, title, button, attack] = ['.dock', '.side-me .fan-slot', '.ab-title', '.dock .big-btn', '.xc-card'].map(box);
-      return { sheet: Boolean(document.querySelector('.sheet')), dock: dock!.top, end: dock!.bottom, title: title!.top, wide: box('.action-bar')!.width, card: card?.top, button: button && [button.top, button.bottom], attack: attack?.top, blocking: /^Block/.test(document.querySelector('.ab-title')!.textContent!) };
+      const [dock, card, title, button, attack] = ['.dock', '.side-me .fan-slot', '.dock .ab-title', '.dock .big-btn', '.xc-card'].map(box);
+      return { sheet: Boolean(document.querySelector('.sheet')), dock: dock!.top, end: dock!.bottom, title: title!.top, wide: box('.action-bar')!.width, card: card?.top, button: button && [button.top, button.bottom], attack: attack?.top, blocking: /^Block/.test(document.querySelector('.dock .ab-title')!.textContent!) };
     });
     if (!s.sheet) {
       looks++;

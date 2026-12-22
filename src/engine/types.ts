@@ -3,7 +3,7 @@ export type Pip = 'F' | 'E' | 'A' | 'W' | 'V' | 'P';
 /** A pip to pay: one element, or any (off-identity and penalty pips). */
 export type Cost = { el: Element | 'any'; fixed: boolean };
 export type Kind = 'attack' | 'action' | 'reaction' | 'attackReaction' | 'defenceReaction' | 'instant' | 'minion' | 'bomb';
-export type FormatId = 'memento' | 'nostalgia';
+export type FormatId = 'memento' | 'instinct' | 'nostalgia';
 export type PlayerId = 0 | 1;
 export type Uid = string;
 
@@ -26,7 +26,7 @@ export interface CardData {
   heroes: string[];
   needsHero?: string;
   fuse?: number;
-  /** Optional picture, so art can be added without a code change. */
+  /** A picture to use instead of the one in cards/art. */
   art?: string;
 }
 
@@ -50,6 +50,7 @@ export interface HeroData {
   plan: string;
   special: string[];
   memento: Loadout;
+  instinct: Loadout;
   nostalgia: Loadout;
   arenas: ArenaData[];
 }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { cardData, DATA, heroData } from '../cards/library';
 import type { FormatId } from '../engine/types';
 import { Sheet } from '../table/Sheets';
+import { heroArt } from '../ui/art';
 import { CardFace } from '../ui/CardFace';
 import { readDeck, recognised } from './code';
 import { Editor } from './Editor';
@@ -54,7 +55,7 @@ function Shelf({ go }: { go: Go }) {
         })}
       </ul>
       <h2>Ready-made decks</h2>
-      <p className="dim">Two for every hero. Memento is quick, with one of each card. Nostalgia is the full-length duel.</p>
+      <p className="dim">Three for every hero. Memento is quick, with one of each card. Instinct has two of each. Nostalgia is the full-length duel.</p>
       <ul className="shelf">
         {DATA.heroes.map((h) => (
           <li key={h.id}>
@@ -81,7 +82,7 @@ function PickHero({ hero, set }: { hero: string; set: (id: string) => void }) {
   return (
     <fieldset>
       <legend>Hero</legend>
-      {DATA.heroes.map((h) => <button key={h.id} className={`hero${hero === h.id ? ' on' : ''}`} aria-pressed={hero === h.id} onClick={() => set(h.id)}><b>{h.name}</b>{h.elements.join(' and ')} · {h.archetype}</button>)}
+      {DATA.heroes.map((h) => <button key={h.id} className={`hero${hero === h.id ? ' on' : ''}`} aria-pressed={hero === h.id} onClick={() => set(h.id)}><img className="crest" src={heroArt(h.id)} alt="" /><b>{h.name}</b>{h.elements.join(' and ')} · {h.archetype}</button>)}
     </fieldset>
   );
 }

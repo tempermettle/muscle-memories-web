@@ -17,11 +17,13 @@ export type DeckList = Pick<Deck, 'hero' | 'format' | 'cards'>;
 
 export const LIMITS: Record<FormatId, { min: number; max: number; copies: number }> = {
   memento: { min: 20, max: 20, copies: 1 },
-  nostalgia: { min: 50, max: 60, copies: 3 },
+  instinct: { min: 40, max: 40, copies: 2 },
+  nostalgia: { min: 60, max: 60, copies: 3 },
 };
 
 export const CLASSLESS = 'Generic';
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+const article = (name: string) => `${/^[AEIOU]/.test(name) ? 'An' : 'A'} ${name}`;
 const count = (d: DeckList, id: string): number => d.cards[id] ?? 0;
 export const size = (d: DeckList): number => Object.values(d.cards).reduce((a, n) => a + n, 0);
 /** Card ids, one for each copy: what a duel is dealt from. */
@@ -41,7 +43,7 @@ export function whyNotAdd(d: DeckList, id: string): string | null {
   const { max, copies } = LIMITS[d.format];
   const never = whyNever(heroData(d.hero), card);
   if (never) return never;
-  if (count(d, id) >= copies) return `A ${DATA.formats[d.format].name} deck holds ${plural(copies, 'copy').replace('copys', 'copies')} of a card at most.`;
+  if (count(d, id) >= copies) return `${article(DATA.formats[d.format].name)} deck holds ${plural(copies, 'copy').replace('copys', 'copies')} of a card at most.`;
   if (size(d) >= max) return `Your deck is full at ${max} cards. Take one out first.`;
   return null;
 }
@@ -61,7 +63,7 @@ export function check(d: DeckList): Problem[] {
     else if (n > copies) out.push({ text: `Take out ${n - copies} ${card.name}. ${copies} is the most you can have.`, card: id });
   }
   const n = size(d);
-  if (n < min) out.push({ text: `Add ${plural(min - n, 'more card')}${min === max ? '' : ` to reach ${min}`}.` });
+  if (n < min) out.push({ text: `Add ${plural(min - n, 'more card')}.` });
   if (n > max) out.push({ text: `Take out ${plural(n - max, 'card')}. ${max} is the most you can have.` });
   return out;
 }

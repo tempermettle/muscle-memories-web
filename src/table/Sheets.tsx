@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cardDef } from '../cards/effects';
 import { cardData, heroData } from '../cards/library';
 import { lifeOf, minionAt, type ChoiceKey, type Decision, type Uid, type View } from '../engine';
+import { heroArt } from '../ui/art';
 import { cardLabel, CardFace, RulesText } from '../ui/CardFace';
 
 import { plain } from '../learn/glossary';
@@ -165,6 +166,7 @@ export function HeroSheet({ v, id, onClose }: { v: View; id: string; onClose: ()
   const h = heroData(id);
   return (
     <Sheet title={h.name} onClose={onClose}>
+      <img className="crest" src={heroArt(id)} alt="" />
       <p className="dim">{h.archetype} · {h.elements.join(' and ')} · {h[v.format].mettle} Mettle · {h[v.format].grasp} cards in hand · wall of {h[v.format].wall}</p>
       {heroRules(id, v.format).map(({ rule, reminders }) => (
         <div key={rule} className="hero-rule">

@@ -181,6 +181,10 @@
 .combat-steps li.done { text-decoration: line-through; }
 .combat-steps li.now { background: var(--accent); color: var(--paper); font-weight: 600; animation: phase-in var(--t-phase) ease-out; }
 .arena { font-size: 11px; text-align: right; border: 0; border-right: 3px solid var(--rule); border-radius: 0; background: none; padding: 0 8px 0 0; }
+.arena { position: relative; }
+/* Beside the words, where there's room, so the table is no taller for it. */
+.arena img { position: absolute; right: calc(100% + 14px); top: 0; width: 116px; border-radius: 4px; }
+@media (max-width: 1240px) { .arena img { display: none; } }
 .arena b { font: 400 16px/1.2 var(--serif); display: block; }
 .menu { display: flex; gap: 6px; position: relative; }
 .menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 80; width: 240px; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; box-shadow: var(--shadow); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
@@ -262,6 +266,12 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
 .start legend { font: 400 24px/1.6 var(--serif); }
 .hero { text-align: left; padding: 12px 14px; display: block; width: 100%; }
 .hero b { font: 400 24px/1.1 var(--serif); display: block; }
+/* The hero's emblem */
+.crest { width: 22px; aspect-ratio: 4 / 5; border-radius: 3px; flex: none; }
+/* On the table it hangs off the portrait, so it takes no room. */
+.portrait-face .crest { position: absolute; left: -12px; bottom: -8px; width: 22px; border: 2px solid var(--card); box-sizing: content-box; }
+.hero .crest { float: left; width: 40px; margin-right: 14px; }
+.sheet .crest { float: right; width: 56px; margin-left: 14px; }
 .start .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 8px; }
 
 /* lessons and coaching */
@@ -327,7 +337,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .zone { padding: 2px 8px 6px; } .tile, .bomb { height: 40px; } .tile-name { -webkit-line-clamp: 1; }
   .board { grid-template-rows: auto auto minmax(118px, 1fr) auto auto; gap: 4px; }
   .exchange { min-height: 110px; } .exchange .cw { --card-w: 88px; } .xc-atk, .xc-def { font-size: 44px; } .xc-math { gap: 2px; }
-  .side-me .fan { --card-w: 104px; padding-bottom: 14px; } .stage-side { gap: 4px; } .arena span { display: none; }
+  .side-me .fan { --card-w: 104px; padding-bottom: 14px; } .stage-side { gap: 4px; } .arena span, .arena img { display: none; }
   .me-left { gap: 5px; } .action-bar { padding: 7px 12px; gap: 3px; }
   .abilities { gap: 4px; } .ability { padding: 2px 7px; min-height: 0; font-size: 10.5px; } .ability .reminder { font-size: 10px; line-height: 1.2; }
 }
@@ -367,7 +377,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .tile-top svg { width: 11px; height: 11px; } .tile-name { padding: 1px 4px; }
   .stage-side { gap: 5px 8px; }
   .stage-side .turn-chip { font-size: 17px; order: 1; } .menu { order: 2; } .menu > button { padding: 4px 9px; min-height: 40px; }
-  .combat-steps { order: 3; justify-content: flex-start; } .arena { order: 4; } .arena b { font-size: 14px; } .arena span { display: none; }
+  .combat-steps { order: 3; justify-content: flex-start; } .arena { order: 4; } .arena img { display: none; } .arena b { font-size: 14px; } .arena span { display: none; }
   .stage-side:has(.combat-steps) .phases { display: none; } .phases { order: 3; }
   .abilities { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; } .ability { flex: 0 0 216px; }
   .exchange { min-height: 0; gap: 12px; padding: 2px; } .exchange .cw { --card-w: 78px; }

@@ -4,7 +4,7 @@ import { fill } from './facts';
 export interface Term { name: string; text: string; kind: 'Basics' | 'Keyword' | 'Hero' }
 
 const cardText = DATA.cards.map((c) => [...c.text, c.memoryAbility ?? ''].join(' ')).join(' ');
-const rulesText = DATA.heroes.map((h) => [...h.memento.rules, ...h.nostalgia.rules, ...h.special].join(' ')).join(' ');
+const rulesText = DATA.heroes.map((h) => [...h.memento.rules, ...h.instinct.rules, ...h.nostalgia.rules, ...h.special].join(' ')).join(' ');
 const used = (w: string) => new RegExp(`\\b${w}\\b`).test(cardText) || new RegExp(`\\b${w}\\b`).test(rulesText);
 
 /** The words the rules themselves use. Numbers come from the data. */
