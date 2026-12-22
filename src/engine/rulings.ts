@@ -1,0 +1,16 @@
+/**
+ * Rulings the printed rules leave open. Each one is listed in
+ * docs/open-rulings.md. Change a value here, never in the engine.
+ */
+export const RULINGS = {
+  /** Discounts never take a Chain Link below this, unless a card says it costs no Memory. */
+  chainLinkMinimum: 1,
+  /** A Memento duel offers "Call it" after this many turns with no change in either Mettle. */
+  calmTurnsToCallIt: 8,
+  /** Remnant Edge's price counts as Recovery, so it gets the Blood bonus. */
+  superAttacksCountAsRecovery: true,
+  /** Guard Crush added after blocks: the defender keeps that many blockers and takes the rest back. */
+  lateGuardCrushReturnsExtras: true,
+  /** In Nostalgia only a draw from an empty deck ends the duel. */
+  onlyDrawsEndNostalgia: true,
+} as const;

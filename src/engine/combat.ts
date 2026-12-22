@@ -1,0 +1,51 @@
+import { cardData } from '../cards/library';
+import { cardDef } from '../cards/effects';
+import { activeArena, cardOf, other } from './core';
+import { blood, bloodBonus, has } from './heroes';
+import type { State } from './types';
+
+export interface Part { src: string; n: number }
+
+/** ATK right now, with each part named. Nothing about it is stored, so it can't go stale. */
+export function atkParts(s: State): Part[] {
+  const c = s.combat;
+  if (!c) return [];
+  const p = c.attacker;
+  const parts: Part[] = [{ src: c.src, n: c.baseAtk }];
+  if (!c.isSuper) {
+    const def = cardDef(c.src);
+    const own = def.atk?.({ s, p }) ?? 0;
+    if (own) parts.push({ src: cardData(c.src).name, n: own });
+    const chosen = c.adapt === null ? undefined : def.adapt?.[c.adapt];
+    if (chosen?.atk) parts.push({ src: chosen.label, n: chosen.atk });
+  }
+  const b = c.recovery > 0 ? bloodBonus(blood(s, p)) : 0;
+  if (b) parts.push({ src: 'Blood', n: b });
+  if (has(s, p, 'arielle-salt') && s.players[p].blade) parts.push({ src: 'Blades', n: 1 });
+  if (activeArena(s) === 'open-field' && c.firstThisTurn) parts.push({ src: 'Open Field', n: 1 });
+  return [...parts, ...c.atkMods];
+}
+
+const sum = (xs: Part[]) => xs.reduce((n, x) => n + x.n, 0);
+export const currentAtk = (s: State): number => Math.max(0, sum(atkParts(s)));
+
+export function defParts(s: State): Part[] {
+  const c = s.combat;
+  if (!c) return [];
+  return [
+    ...c.blockers.map((b) => ({ src: cardOf(s, b.uid).name, n: cardOf(s, b.uid).def + b.bonus })),
+    ...c.guards.map((g) => ({ src: cardData(g.src).name, n: g.n })),
+  ];
+}
+export const currentDef = (s: State): number => sum(defParts(s));
+
+/** The most hand cards that can block this attack. */
+export function blockLimit(s: State): number {
+  const c = s.combat;
+  if (!c) return 0;
+  const limits = [...c.guardCrush];
+  if (activeArena(s) === 'hollow-pass' && currentAtk(s) >= 9) limits.push(2);
+  return limits.length ? Math.min(...limits) : Infinity;
+}
+
+export const defender = (s: State) => other(s.combat!.attacker);
