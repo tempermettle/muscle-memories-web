@@ -1,0 +1,61 @@
+/* The printed card, in container units. White in both themes, so element colours keep their contrast. */
+.cw { container-type: inline-size; width: var(--card-w); flex: none; }
+.card { aspect-ratio: 59 / 84.4; background: #fff; color: #1d1d1d; border: max(1.5px, .76cqw) solid var(--el); border-radius: 4.4cqw; padding: 3.6cqw 3.9cqw 2.7cqw; display: flex; flex-direction: column; font: 400 4.3cqw/1.28 Inter, sans-serif; text-align: left; box-shadow: 0 1px 0 #0001, 0 10px 24px -10px #0005; position: relative; }
+.card .head { display: flex; align-items: center; gap: 2.4cqw; padding-bottom: 1.9cqw; border-bottom: max(1px, .42cqw) solid #ddd; }
+.card .icons { display: flex; gap: 1cqw; flex: none; }
+.card .icons svg { width: 6.7cqw; height: 6.7cqw; display: block; }
+.card .name { font-weight: 700; font-size: 5.1cqw; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .cost { height: 7.8cqw; display: flex; justify-content: flex-end; align-items: center; margin: 1.4cqw 0 1cqw; gap: .6cqw; }
+.pip { display: inline-flex; align-items: center; justify-content: center; width: 6.1cqw; height: 6.1cqw; border-radius: 50%; color: #fff; background: var(--pip); font: 700 3.35cqw/1 Inter, sans-serif; }
+.pip.zero { background: #fff; color: #6b6b6b; border: 1px solid #999; }
+.pip.rec { background: #6f6f6f; border-radius: 1.4cqw; }
+.card .art { position: relative; height: 40.7cqw; background: #f2f0ec center / cover; border-radius: 1.4cqw; display: flex; align-items: center; justify-content: center; flex: none; }
+.card .wm { display: flex; gap: 3.4cqw; opacity: .22; }
+.card .wm svg { width: 20.6cqw; height: 20.6cqw; }
+.card .text { flex: 1; padding-top: 2.7cqw; overflow: hidden; }
+.card .text p { margin: 0 0 1.9cqw; }
+.card .mem { border-top: max(1px, .42cqw) dashed #ccc; padding-top: 1.7cqw; }
+.card .foot { display: flex; align-items: flex-end; justify-content: space-between; border-top: max(1px, .42cqw) solid #ddd; padding-top: 1.7cqw; }
+.card .atk, .card .def { font-weight: 800; font-size: 7.2cqw; width: 10cqw; line-height: 1; }
+.card .atk { color: #b8391f; }
+.card .def { color: #2f5f9e; text-align: right; }
+.card .type { font-size: 2.9cqw; color: #555; font-weight: 600; text-align: center; padding-bottom: 1.7cqw; }
+
+/* Below 190px the text can't be read, so the card shows what you play by: name, cost, ATK and DEF. */
+@container (max-width: 190px) {
+  .card { padding: 5cqw 5cqw 4cqw; border-width: max(1.5px, 1.4cqw); border-radius: 6cqw; }
+  .card .head { gap: 3cqw; padding-bottom: 3cqw; min-height: 21cqw; }
+  .card .icons { flex-direction: column; }
+  .card .icons svg { width: 13cqw; height: 13cqw; }
+  .card .icons svg + svg { width: 9cqw; height: 9cqw; }
+  .card .name { font-size: 9.6cqw; white-space: normal; }
+  /* In the fan the next card covers the right side, so what you play by sits on the left. */
+  .card .cost { height: 13cqw; margin: 2cqw 0; gap: 1.4cqw; justify-content: flex-start; }
+  .card .cost .pip { width: 12.5cqw; height: 12.5cqw; font-size: 7.4cqw; }
+  .card .cost .pip.rec { border-radius: 3cqw; }
+  .card .art { height: auto; flex: 1; min-height: 0; overflow: hidden; }
+  .card .wm svg { width: 34cqw; height: 34cqw; }
+  .card .wm { gap: 0; }
+  .card .text { display: none; }
+  .card .foot { padding-top: 2.6cqw; align-items: center; justify-content: flex-start; gap: 3cqw; }
+  .card .atk, .card .def { font-size: 17cqw; width: auto; min-width: 14cqw; text-align: left; }
+  .card .atk:empty { display: none; }
+  .card .def { order: 1; }
+  .card .type { order: 2; font-size: 6.2cqw; line-height: 1.1; padding: 0; margin-left: auto; text-align: right; }
+  .card .type .cls { display: none; }
+  .card .live { position: absolute; left: 8cqw; bottom: 25cqw; font-size: 13cqw; line-height: 1; color: #8a6a1a; }
+}
+@container (min-width: 191px) { .card .live { display: none; } }
+
+.back { aspect-ratio: 59 / 84.4; border-radius: 6cqw; background: var(--back); border: 1px solid var(--rule); box-shadow: var(--shadow); display: grid; place-items: center; font: italic 34cqw/1 var(--serif); color: color-mix(in srgb, var(--rule) 70%, transparent); }
+
+.card-btn { appearance: none; background: none; border: 0; padding: 0; display: block; border-radius: 8px; position: relative; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.card-btn:active:not(:disabled) { transform: none; }
+.card-btn .ring { position: absolute; inset: 0; border-radius: calc(var(--card-w) * .06); pointer-events: none; opacity: 0; }
+.card-btn.selected .ring { opacity: 1; box-shadow: 0 0 0 2px var(--sel); }
+.card-btn.pitch .ring { opacity: 1; box-shadow: 0 0 0 3px var(--pitch), 0 0 14px color-mix(in srgb, var(--pitch) 45%, transparent); }
+.card-btn.glow .ring { opacity: 1; box-shadow: 0 0 0 2px var(--go), 0 0 18px color-mix(in srgb, var(--go) 60%, transparent); }
+.card-btn.off .card { filter: saturate(.3) brightness(.82) contrast(.9); }
+.card-btn .tag { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); background: var(--pitch); color: #1d1b16; font: 600 10px/1.5 var(--mono); letter-spacing: .08em; padding: 0 7px; border-radius: 3px; white-space: nowrap; }
+.card-btn .tag.blue { background: var(--sel); color: var(--paper); }
+.card-btn .order { position: absolute; left: -6px; top: -10px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--pitch); color: #1d1b16; font: 600 12px/1 var(--mono); }

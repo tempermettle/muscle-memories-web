@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { cardDef } from '../cards/effects';
+import { cardData, heroData } from '../cards/library';
+import type { ChoiceKey, Decision, Uid, View } from '../engine';
+import { cardLabel, CardFace, RulesText } from '../ui/CardFace';
+
+import type { Hover } from './pieces';
+import type { Teller } from './describe';
+
+export function Sheet({ title, onClose, children, foot }: { title: string; onClose?: () => void; children: ReactNode; foot?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    return () => before?.focus?.();
+  }, []);
+  return (
+    <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose?.()}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
+        <h2>{title}</h2>
+        {children}
+        <div className="sheet-foot">{foot}{onClose && <button onClick={onClose}>Close</button>}</div>
+      </div>
+    </div>
+  );
+}
+
+const PROMPTS: Record<ChoiceKey, (n: string) => string> = {
+  adapt: () => 'Pick one.',
+  null: () => "Pick a card in their Memory to destroy.",
+  handToWall: (n) => `Pick ${n} to put face down into your wall.`,
+  handToMemory: (n) => `Pick ${n} to put into your Memory.`,
+  lookTop: () => 'This is the top card of your deck.',
+  graveToDeck: (n) => `Pick ${n} from your graveyard. They go under your deck.`,
+  blockerBonus: () => 'Pick the blocking card that gets the bonus.',
+  keepBlockers: (n) => `Guard Crush: pick ${n} to keep blocking. The rest come back to your hand.`,
+  keepOneMemory: () => 'Pick the one Memory card to keep. The rest go under your deck.',
+  memoryToDeck: (n) => `Blood Rage: pick ${n} to put under your deck and calm down.`,
+};
+
+export function ChoiceSheet({ v, d, t, onDone, onHover }: {
+  v: View; d: Extract<Decision, { kind: 'choose' }>; t: Teller; onDone: (picks: string[]) => void; onHover: Hover;
+}) {
+  const [picks, setPicks] = useState<string[]>([]);
+  const [peek, setPeek] = useState(false);
+  const count = d.min === d.max ? `${d.min} card${d.min === 1 ? '' : 's'}` : `up to ${d.max} card${d.max === 1 ? '' : 's'}`;
+  const title = t.src(d.src);
+  if (peek) return <button className="big-btn" style={{ position: 'fixed', right: 18, bottom: 18, zIndex: 66 }} onClick={() => setPeek(false)}>Back to {title}</button>;
+  const table = <button onClick={() => { onHover(null); setPeek(true); }}>Look at the table</button>;
+  if (d.key === 'adapt') {
+    return (
+      <Sheet title={title} foot={table}>
+        <p>{PROMPTS.adapt('')}</p>
+        <div className="sheet-options">
+          {cardDef(d.src).adapt!.map((o, i) => <button key={i} onClick={() => onDone([String(i)])}>{o.label}</button>)}
+        </div>
+      </Sheet>
+    );
+  }
+  const tap = (u: Uid) => setPicks((p) => (p.includes(u) ? p.filter((x) => x !== u) : [...p, u].slice(-d.max)));
+  const look = d.key === 'lookTop';
+  return (
+    <Sheet title={title} foot={<>
+      {table}
+      {look ? <><button onClick={() => onDone([...d.options])}>Put it on the bottom</button><button className="big-btn" onClick={() => onDone([])}>Keep it on top</button></> : <>
+        <span className="dim">{picks.length} of {d.max} picked</span>
+        <button className="big-btn" disabled={picks.length < d.min} onClick={() => onDone(picks)}>{picks.length ? 'Done' : d.min ? 'Pick a card' : 'Pick none'}</button>
+      </>}
+    </>}>
+      <p>{PROMPTS[d.key](count)}</p>
+      <div className="sheet-cards">
+        {d.options.map((u) => {
+          const c = cardData(v.cards[u]!.id);
+          const n = picks.indexOf(u) + 1;
+          return (
+            <button key={u} type="button" className={`card-btn${n ? ' pitch' : ''}`} aria-pressed={n > 0} aria-label={cardLabel(c)} disabled={look} onClick={() => tap(u)}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && onHover(c.id)} onPointerLeave={() => onHover(null)}>
+              <CardFace id={c.id} /><span className="ring" />{n > 0 && d.max > 1 && <span className="order">{n}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
+}
+
+export function Browse({ title, ids, onClose, onHover }: { title: string; ids: string[]; onClose: () => void; onHover: Hover }) {
+  return (
+    <Sheet title={title} onClose={() => { onHover(null); onClose(); }}>
+      <p className="dim">{ids.length ? `${ids.length} cards. Everyone can see these.` : 'Empty.'}</p>
+      <div className="sheet-cards" style={{ '--card-w': 'min(210px, 42vw)' } as React.CSSProperties}>{ids.map((id, i) => <CardFace key={i} id={id} />)}</div>
+    </Sheet>
+  );
+}
+
+/** Hero rules, with {R} and element pips written out. */
+export function HeroSheet({ v, id, onClose }: { v: View; id: string; onClose: () => void }) {
+  const h = heroData(id);
+  const words = (s: string) => s.replace(/(\{R\})+/g, (m) => `${m.length / 3} Memory`).replace(/ - /, ': ');
+  return (
+    <Sheet title={h.name} onClose={onClose}>
+      <p className="dim">{h.archetype} · {h.elements.join(' and ')} · {h[v.format].mettle} Mettle · {h[v.format].grasp} cards in hand · wall of {h[v.format].wall}</p>
+      {h[v.format].rules.map((r) => <p key={r}><RulesText text={words(r)} /></p>)}
+      <p><b>The plan.</b> {h.plan}</p>
+    </Sheet>
+  );
+}

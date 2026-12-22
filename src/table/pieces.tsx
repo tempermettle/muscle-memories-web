@@ -1,0 +1,171 @@
+import type { CSSProperties, ReactNode } from 'react';
+import { cardData, heroData } from '../cards/library';
+import { abilitiesOf, blood, explainAbility, inBloodRage, isHidden, type PlayerId, type Uid, type View } from '../engine';
+import { CardBack, CardFace, cardLabel, elementColour, ElementIcon } from '../ui/CardFace';
+import { useDrag, type DragFrom } from './drag';
+
+export interface Mark { selected?: boolean; pitch?: number; returns?: boolean; tag?: string; off?: boolean; glow?: boolean }
+export interface Hover { (id: string | null): void }
+
+/* ---------------------------------------------------------------- a card */
+
+export function CardButton({ uid, id, from, mark = {}, onPick, onHover, draggable = false, label }: {
+  uid: Uid; id: string; from: DragFrom; mark?: Mark; onPick: () => void; onHover?: Hover; draggable?: boolean; label?: string;
+}) {
+  const { lifted, props } = useDrag(draggable ? { uid, from } : null);
+  const cls = ['card-btn', mark.pitch ? 'pitch' : mark.selected ? 'selected' : mark.glow ? 'glow' : '', mark.off ? 'off' : '', lifted ? 'dragging-src' : ''];
+  const state = mark.pitch ? `, pitching, number ${mark.pitch}${mark.returns ? ', then back to the deck as Recovery' : ''}` : mark.selected ? ', selected' : mark.glow ? ', can be used now' : mark.off ? ", can't be used now" : '';
+  return (
+    <button
+      type="button" className={cls.filter(Boolean).join(' ')} data-nav={from} data-uid={uid} aria-label={`${label ?? cardLabel(cardData(id))}${state}`}
+      aria-pressed={Boolean(mark.pitch || mark.selected)} onClick={onPick} {...props}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(id)} onPointerLeave={() => onHover?.(null)}
+      onFocus={(e) => e.currentTarget.matches(':focus-visible') && onHover?.(id)} onBlur={() => onHover?.(null)}
+    >
+      <CardFace id={id} />
+      <span className="ring" />
+      {mark.pitch ? <><span className="tag">{mark.returns ? 'PITCH · R' : 'PITCH'}</span><span className="order">{mark.pitch}</span></> : mark.tag && <span className="tag blue">{mark.tag}</span>}
+    </button>
+  );
+}
+
+/* --------------------------------------------------------------- the fans */
+
+const slot = (i: number, n: number): CSSProperties => {
+  const off = i - (n - 1) / 2;
+  return { '--off': off, '--abs': Math.abs(off), '--n': n, '--z': i + 1 } as CSSProperties;
+};
+
+export function Hand({ v, me, marks, onPick, onHover, draggable }: {
+  v: View; me: PlayerId; marks: Map<Uid, Mark>; onPick: (u: Uid) => void; onHover: Hover; draggable: (u: Uid) => boolean;
+}) {
+  const hand = v.players[me].hand;
+  return (
+    <ul className="fan dz-fan" aria-label={`Your hand, ${hand.length} cards`}>
+      {hand.map((u, i) => {
+        const m = marks.get(u) ?? {};
+        return (
+          <li key={u} className={`fan-slot${m.pitch || m.selected ? ' raised' : m.glow ? ' lift' : ''}`} style={slot(i, hand.length)}>
+            <CardButton uid={u} id={v.cards[u]!.id} from="hand" mark={m} onPick={() => onPick(u)} onHover={onHover} draggable={draggable(u)} />
+          </li>
+        );
+      })}
+      {!hand.length && <li className="fan-empty">Your hand is empty. You draw back up at the end of your turn.</li>}
+    </ul>
+  );
+}
+
+export function FoeHand({ n, name }: { n: number; name: string }) {
+  return (
+    <ul className="fan fan-top" aria-label={`${name}'s hand, ${n} cards`}>
+      {Array.from({ length: n }, (_, i) => <li key={i} className="fan-slot" style={slot(i, n)}><CardBack /></li>)}
+      {!n && <li className="fan-empty">No cards in hand</li>}
+    </ul>
+  );
+}
+
+/* ------------------------------------------------------------- portraits */
+
+export interface Hit { id: number; to: PlayerId; n: number }
+
+export function Portrait({ v, p, toAct, hits, hurt, onHero }: {
+  v: View; p: PlayerId; toAct: boolean; hits: Hit[]; hurt: number; onHero: () => void;
+}) {
+  const P = v.players[p];
+  const hero = heroData(P.hero);
+  const max = hero[v.format].mettle;
+  const active = v.active === p && !v.result;
+  const b = blood(v, p);
+  const waiting = P.turn.next;
+  return (
+    <div className={`portrait${active ? ' is-active' : ''}${toAct ? ' to-act' : ''}`}>
+      <div key={hurt} className={`portrait-face${hurt ? ' hurt' : ''}`} style={{ '--hp': Math.max(0, Math.min(1, P.mettle / max)) } as CSSProperties} role="img" aria-label={`${hero.name}: ${Math.max(0, P.mettle)} of ${max} Mettle`}>
+        <span className="turn-ring" /><span className="hurt-ring" />
+        <span key={P.mettle} className="portrait-hp">{Math.max(0, P.mettle)}</span>
+        <span className="portrait-hp-label">METTLE</span>
+        {hits.map((h, i) => <span key={h.id} className="floater" style={{ '--i': i } as CSSProperties}>−{h.n}</span>)}
+      </div>
+      <div className="portrait-meta">
+        <span className="portrait-name">
+          <button className="link" onClick={onHero} style={{ color: 'inherit', fontWeight: 600 }}>{hero.name}</button>
+          {hero.elements.map((e) => <span key={e} title={e} className="hero-el"><ElementIcon el={e} /></span>)}
+        </span>
+        <span className={`stand${P.stood ? ' up' : ''}`}><i aria-hidden="true" />{P.stood ? 'Stood' : 'Rested'}</span>
+        <span className="counters">
+          {P.hero === 'drew-blood' && !v.gearOff[p] && (
+            <span className="pill blood" title="Blood: cards in Memory. Attacks with Recovery get +1 at 2, +2 at 3, +4 at 4 or more.">
+              Blood {b}{[1, 2, 3, 4].map((k) => <i key={k} className={b >= k ? 'on' : ''} />)}
+            </span>
+          )}
+          {inBloodRage(v, p) && <span className="pill rage">Blood Rage</span>}
+          {P.hero === 'arielle-salt' && !v.gearOff[p] && <span key={String(P.blade)} className="pill">{P.blade ? '⚔ Blades: +1 ATK' : 'No blades'}</span>}
+          {P.turn.galeForce && <span className="pill">Free Anchor</span>}
+          {waiting.atk > 0 && <span className="pill">Next attack +{waiting.atk}</span>}
+          {waiting.less > 0 && <span className="pill">Next attack costs {waiting.less} less</span>}
+          {P.nextTurnAtk > 0 && <span className="pill">Next turn: +{P.nextTurnAtk}</span>}
+          {P.turn.chainLess > 0 && <span className="pill">Chain Link costs {P.turn.chainLess} less</span>}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function Piles({ v, p, name, onGrave }: { v: View; p: PlayerId; name: string; onGrave: () => void }) {
+  const P = v.players[p];
+  return (
+    <div className="piles">
+      <div className="pile deck" role="img" aria-label={`${name} deck, ${P.deck.length} cards`}><span className="pile-n">{P.deck.length}</span><span className="pile-label">Deck</span></div>
+      <button className="pile" onClick={onGrave} aria-label={`${name} graveyard, ${P.grave.length} cards. Open it`}><span className="pile-n">{P.grave.length}</span><span className="pile-label">Grave</span></button>
+    </div>
+  );
+}
+
+export function Abilities({ v, me, armed, onPick }: { v: View; me: PlayerId; armed: string | null; onPick: (id: string) => void }) {
+  return (
+    <div className="abilities" role="group" aria-label="Hero abilities">
+      {abilitiesOf(v, me).map((a) => {
+        const why = explainAbility(v, me, a.id);
+        const vent = a.vent(v, me);
+        const price = [a.memory(v) ? `${a.memory(v)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : ''].filter(Boolean).join(', ') || 'free';
+        return (
+          <button key={a.id} className={`ability${a.isSuper ? ' super' : ''}${armed === a.id ? ' armed' : ''}`} aria-disabled={why !== null} title={why ? `Why not: ${why.text}` : undefined} onClick={() => onPick(a.id)}>
+            {a.name}<span className="price">{price}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------- wall and Memory */
+
+export function Tile({ v, uid, from, faceUp, mark = {}, onPick, onHover, can, draggable = false }: {
+  v: View; uid: Uid; from: 'wall' | 'memory'; faceUp: boolean; mark?: Mark; onPick?: () => void; onHover?: Hover; can?: boolean; draggable?: boolean;
+}) {
+  const { lifted, props } = useDrag(draggable ? { uid, from } : null);
+  if (isHidden(uid)) return <div className="tile down" role="img" aria-label="A face-down card" />;
+  const c = cardData(v.cards[uid]!.id);
+  return (
+    <button
+      type="button" className={`tile${mark.selected ? ' paying' : can ? ' can' : ''}${lifted ? ' dragging-src' : ''}`} data-nav={from} data-uid={uid}
+      style={{ '--el': elementColour(c.element) } as CSSProperties} aria-label={`${cardLabel(c)}${can ? ', can be used now' : ''}`} aria-pressed={Boolean(mark.selected)}
+      onClick={onPick} {...props}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(c.id)} onPointerLeave={() => onHover?.(null)}
+      onFocus={(e) => e.currentTarget.matches(':focus-visible') && onHover?.(c.id)} onBlur={() => onHover?.(null)}
+    >
+      <span className="tile-top"><ElementIcon el={c.element} />{c.memoryAbility && from === 'memory' && <span className="live">◆</span>}{from === 'wall' && faceUp && <span style={{ fontSize: 9 }}>face up</span>}</span>
+      <span className="tile-name">{c.name}</span>
+      {(mark.tag || can) && <span className="tile-tag">{mark.tag ?? 'USE'}</span>}
+    </button>
+  );
+}
+
+export function Zone({ title, count, note, onOpen, children }: { title: string; count: ReactNode; note: string; onOpen?: () => void; children: ReactNode }) {
+  const head = <><b>{count}</b>{title}<em>{note}</em></>;
+  return (
+    <div className="zone">
+      {onOpen ? <button className="zone-head" onClick={onOpen} aria-label={`Open ${title}`}>{head}</button> : <div className="zone-head">{head}</div>}
+      <div className="tiles">{children}</div>
+    </div>
+  );
+}

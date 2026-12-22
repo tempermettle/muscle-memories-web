@@ -1,0 +1,414 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { arenaData, cardData, heroData } from '../cards/library';
+import {
+  abilitiesOf, abilityDef, canCallIt, chainLinkPrice, check, currentAtk, currentDef, explain, explainAbility, explainChainLink,
+  type DuelConfig, type Move, type PlayerId, type Reason, type Uid, type View,
+} from '../engine';
+import { CardFace } from '../ui/CardFace';
+import { Teller } from './describe';
+import { DragLayer, DropZone, type Dragged, type DragRules, type Target } from './drag';
+import { isFree, moveOf, needs, pitchable, startAbility, startChain, startMemory, startPlay, toggle, togglePitch, type Draft } from './draft';
+import { useMoments } from './Moments';
+import { Abilities, FoeHand, Hand, Piles, Portrait, Tile, Zone, type Mark } from './pieces';
+import { speedFactor, type Settings } from './settings';
+import { Browse, ChoiceSheet, HeroSheet, Sheet } from './Sheets';
+import { Exchange, Tracker } from './Stage';
+import { Stream, tell } from './Stream';
+import { ME, useDuel } from './useDuel';
+
+type Open = { is: 'log' } | { is: 'hero'; p: PlayerId } | { is: 'grave' | 'memory'; p: PlayerId };
+const FOE: PlayerId = 1;
+
+/** The hand as it would be after standing again, to light up what you could chain into. */
+function afterStanding(v: View): View | null {
+  if (v.decision?.kind !== 'main' || v.decision.p !== ME || v.players[ME].stood) return null;
+  const chain = !explainChainLink(v, ME);
+  const free = abilitiesOf(v, ME).some((a) => a.ops.some((o) => o.op === 'stand') && !explainAbility(v, ME, a.id));
+  if (!chain && !free) return null;
+  const P = v.players[ME];
+  const memory = free ? P.memory : P.memory.slice(chainLinkPrice(v, ME));
+  return { ...v, players: [{ ...P, stood: true, memory }, v.players[FOE]] };
+}
+
+export function Duel({ cfg, resume, settings, change, onLeave, onRematch }: {
+  cfg: DuelConfig; resume: boolean; settings: Settings; change: (s: Partial<Settings>) => void; onLeave: () => void; onRematch: () => void;
+}) {
+  const duel = useDuel(cfg, settings, resume);
+  const { view: v } = duel;
+  const dec = v.decision?.p === ME ? v.decision : null;
+  const t = useMemo(() => new Teller(v, ME), [v]);
+  const fx = useMoments(duel.history, t, ME, speedFactor(settings));
+  const { say } = fx;
+
+  const [picked, setDraft] = useState<Draft | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [review, setReview] = useState(false);
+  const first = useRef(duel.history.length);
+  const bar = useRef<HTMLDivElement>(null);
+
+  // A new decision starts with a clean slate.
+  const step = duel.history.length;
+  useEffect(() => {
+    setDraft(null);
+    setHover(null);
+  }, [step]);
+
+  const draft: Draft | null = dec?.kind === 'block' ? (picked?.k === 'block' ? picked : { k: 'block', uids: [] })
+    : dec?.kind === 'endSet' ? (picked?.k === 'set' ? picked : { k: 'set', uid: null })
+      : dec ? picked : null;
+
+  const why = useCallback((r: Reason) => say(`Why not: ${r.text}.`, true), [say]);
+  const commit = useCallback((m: Move) => {
+    const r = check(v, m);
+    if (r) return why(r);
+    setHover(null);
+    setPinned(null);
+    duel.play(m);
+  }, [v, why, duel]);
+  const plan = (d: Draft) => (isFree(v, ME, d) && d.k !== 'play' ? commit(moveOf(d)) : setDraft(d));
+
+  /* ------------------------------------------------------ taps and drops */
+
+  const P = v.players[ME];
+  const F = v.players[FOE];
+  const need = draft ? needs(v, ME, draft) : null;
+  const canPitch = useMemo(() => (draft?.k === 'play' || draft?.k === 'memory' ? pitchable(v, ME, draft) : new Set<Uid>()), [v, draft]);
+
+  const tapHand = (uid: Uid) => {
+    if (!dec) return say(v.result ? 'The duel is over.' : "It isn't your move yet.", true);
+    if (draft?.k === 'block') return setDraft({ k: 'block', uids: toggle(draft.uids, uid, dec.kind === 'block' ? dec.limit : 0) });
+    if (draft?.k === 'set') return setDraft({ k: 'set', uid: draft.uid === uid ? null : uid });
+    if ((draft?.k === 'play' || draft?.k === 'memory') && need!.pitch) {
+      if (draft.uid === uid) return setDraft(null);
+      if (canPitch.has(uid)) return setDraft(togglePitch(v, ME, draft, uid));
+      return say(`Why not: ${cardData(v.cards[uid]!.id).name} can't pay for this. Cancel first to play it instead.`, true);
+    }
+    if (draft?.k === 'play' && draft.uid === uid) return setDraft(null);
+    const r = explain(v, ME, uid, 'hand');
+    return r ? why(r) : setDraft(startPlay(v, ME, uid, 'hand'));
+  };
+  const pin = (id: string) => setPinned((x) => (x === id ? null : id));
+  const tapMemory = (uid: Uid) => {
+    if (draft && need!.memory && 'memory' in draft) return setDraft({ ...draft, memory: toggle(draft.memory, uid, need!.memory) });
+    const c = cardData(v.cards[uid]!.id);
+    if (!c.memoryAbility) return pin(c.id);
+    const r = explain(v, ME, uid, 'memory');
+    return r ? (pin(c.id), why(r)) : plan(startMemory(v, ME, uid));
+  };
+  const tapWall = (uid: Uid) => {
+    if (draft?.k === 'ability' && need!.wall.max) return setDraft({ ...draft, wall: toggle(draft.wall, uid, need!.wall.max) });
+    if (draft?.k === 'play' && draft.uid === uid) return setDraft(null);
+    const r = explain(v, ME, uid, 'wall');
+    return r ? (pin(v.cards[uid]!.id), why(r)) : setDraft(startPlay(v, ME, uid, 'wall'));
+  };
+  const tapAbility = (id: string) => {
+    if (draft?.k === 'ability' && draft.id === id) return setDraft(null);
+    const r = explainAbility(v, ME, id);
+    return r ? why(r) : plan(startAbility(v, ME, id));
+  };
+  const tapChain = () => {
+    const r = explainChainLink(v, ME);
+    return r ? why(r) : setDraft(startChain(v, ME));
+  };
+
+  const rules: DragRules = {
+    label(c: Dragged, to: Target) {
+      if (!dec) return null;
+      if (draft?.k === 'block') return c.from === 'hand' && to === 'stage' && !draft.uids.includes(c.uid) ? 'Block' : null;
+      if (draft?.k === 'set') return c.from === 'hand' && to === 'wall' ? 'Set' : null;
+      if (c.from === 'hand' && to === 'memory' && canPitch.has(c.uid) && draft && 'pitch' in draft && !draft.pitch.includes(c.uid)) return 'Pitch';
+      if (to !== 'stage' || explain(v, ME, c.uid, c.from)) return null;
+      return c.from === 'memory' ? 'Use ◆' : 'Play';
+    },
+    drop(c, to) {
+      if (to === 'wall') return commit({ t: 'set', uid: c.uid });
+      if (to === 'memory' || draft?.k === 'block') return tapHand(c.uid);
+      const d = c.from === 'memory' ? startMemory(v, ME, c.uid) : startPlay(v, ME, c.uid, c.from);
+      return isFree(v, ME, d) ? commit(moveOf(d)) : setDraft(d);
+    },
+  };
+
+  /* ------------------------------------------------------------- how cards look */
+
+  const chained = useMemo(() => afterStanding(v), [v]);
+  const marks = useMemo(() => {
+    const out = new Map<Uid, Mark>();
+    for (const u of P.hand) {
+      const m: Mark = {};
+      if (draft?.k === 'block') m.selected = draft.uids.includes(u);
+      else if (draft?.k === 'set') m.selected = draft.uid === u;
+      else if (draft) {
+        const paying = 'pitch' in draft ? draft.pitch.indexOf(u) : -1;
+        if (paying >= 0) {
+          m.pitch = paying + 1;
+          m.returns = draft.k === 'play' && draft.memory.includes(u);
+        } else if ('uid' in draft && draft.uid === u) {
+          m.selected = true;
+          m.tag = 'PLAYING';
+        } else m.off = !canPitch.has(u);
+      } else if (dec && dec.kind !== 'choose') {
+        const can = !explain(v, ME, u, 'hand');
+        if (chained) m.glow = can || !explain(chained, ME, u, 'hand');
+        else if (dec.kind !== 'main') m.glow = can;
+        m.off = !can && !m.glow;
+      }
+      if (m.selected && draft?.k === 'block') m.tag = 'BLOCK';
+      if (m.selected && draft?.k === 'set') m.tag = 'SET';
+      out.set(u, m);
+    }
+    return out;
+  }, [v, P, draft, dec, canPitch, chained]);
+
+  const draggable = (uid: Uid, from: Dragged['from']) => Boolean(dec) && (['stage', 'memory', 'wall'] as const).some((z) => rules.label({ uid, from }, z));
+  const memoryMark = (u: Uid): Mark => (draft && need!.memory && 'memory' in draft && draft.memory.includes(u) ? { selected: true, tag: 'PAY' } : {});
+  const usable = (u: Uid) => !draft && Boolean(cardData(v.cards[u]!.id).memoryAbility) && !explain(v, ME, u, 'memory');
+
+  /* ------------------------------------------------------------ the action bar */
+
+  const blocking = draft?.k === 'block' ? draft.uids : [];
+  const problem = draft && draft.k !== 'set' ? check(v, moveOf(draft)) : null;
+  let title = '';
+  let text = '';
+  let primary: { label: string; act: () => void; end?: boolean } | null = null;
+  const others: { label: string; act: () => void; off?: boolean }[] = [];
+  const foe = t.who(FOE);
+
+  if (v.result) {
+    title = v.result.winner === null ? 'A draw' : v.result.winner === ME ? 'You win' : `${foe} wins`;
+  } else if (!dec) {
+    title = `${foe}'s ${v.active === FOE ? 'turn' : 'move'}`;
+  } else if (draft?.k === 'block') {
+    const through = Math.max(0, currentAtk(v) - currentDef(v) - blocking.reduce((n, u) => n + cardData(v.cards[u]!.id).def, 0));
+    title = `Block ${t.src(v.combat!.src)}?`;
+    text = dec.kind === 'block' && dec.limit < P.hand.length ? `Guard Crush: at most ${dec.limit} of your cards can block.` : 'Tap hand cards to block with. They go to your graveyard.';
+    primary = { label: through ? `Take ${through}` : 'Block all of it', act: () => commit(moveOf(draft)) };
+  } else if (draft?.k === 'set') {
+    title = 'Set a card?';
+    text = 'Put 1 hand card face down into your wall to play later. Then you draw back up.';
+    if (draft.uid) primary = { label: `Set ${cardData(v.cards[draft.uid]!.id).name}`, act: () => commit(moveOf(draft)) };
+    // Kept plain and out of End turn's way, so a double tap can't skip it.
+    others.push({ label: "Don't set a card", act: () => commit({ t: 'set', uid: null }) });
+  } else if (draft) {
+    const name = draft.k === 'chain' ? 'Chain Link' : draft.k === 'ability' ? abilityDef(draft.id).name : cardData(v.cards[(draft as { uid: Uid }).uid]!.id).name;
+    title = name;
+    const n = need!;
+    text = [
+      n.pitch ? `Pitch ${n.pitch}: tap hand cards to change them.` : '', n.memory ? (draft.k === 'play' ? `Recovery ${n.memory}: goes from Memory under your deck. Tap Memory cards to change it.` : `Pay ${n.memory} Memory: tap Memory cards to change them.`) : '',
+      n.wall.max ? (n.wall.min === n.wall.max ? `Vent ${n.wall.min}: tap a wall card.` : `Vent any number: tap wall cards for more ATK.`) : '',
+    ].filter(Boolean).join(' ') || 'Free to play.';
+    const kind = draft.k === 'play' ? cardData(v.cards[draft.uid]!.id).kind : '';
+    primary = { label: kind === 'attack' ? 'Attack' : draft.k === 'chain' ? 'Go again' : draft.k === 'play' ? 'Play it' : 'Use it', act: () => commit(moveOf(draft)) };
+    others.push({ label: 'Cancel', act: () => setDraft(null) });
+  } else if (dec.kind === 'main') {
+    title = P.stood ? 'Your turn' : 'Go again?';
+    text = P.stood ? 'Attack, play a card, or end your turn.' : 'You are rested. Stand to keep attacking, or end your turn.';
+    if (!P.stood) others.push({ label: `Chain Link (${chainLinkPrice(v, ME)} Memory)`, act: tapChain, off: Boolean(explainChainLink(v, ME)) });
+    if (canCallIt(v)) others.push({ label: 'Call it', act: () => commit({ t: 'callIt' }) });
+    primary = { label: 'End turn', act: () => commit({ t: 'endTurn' }), end: true };
+  } else if (dec.kind === 'respond') {
+    const top = v.stack.at(-1)!;
+    title = top.p === ME ? `Add to ${t.src(top.src)}?` : `Answer ${t.src(top.src)}?`;
+    text = v.combat ? 'Cards you can use are lit. When you both pass, it all resolves.' : 'Only a Reaction can stop it. When you both pass, it resolves.';
+    primary = { label: 'Pass', act: () => commit({ t: 'pass' }) };
+  } else if (dec.kind === 'window') {
+    title = dec.at === 'end' ? `${foe}'s turn is ending` : `${foe}'s turn is starting`;
+    text = 'You can play an Instant now.';
+    primary = { label: 'Pass', act: () => commit({ t: 'pass' }) };
+  }
+  const plannedId = draft?.k === 'play' || draft?.k === 'memory' ? v.cards[draft.uid]!.id : null;
+  const words = plannedId ? (draft!.k === 'memory' ? [cardData(plannedId).memoryAbility!] : cardData(plannedId).text) : [];
+
+  useEffect(() => {
+    if (!dec || !bar.current) return;
+    const r = bar.current.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) bar.current.scrollIntoView({ block: 'nearest', behavior: settings.speed === 'normal' ? 'smooth' : 'auto' });
+  }, [dec, settings.speed]);
+
+  /* --------------------------------------------------------------- keyboard */
+
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    const el = e.target as HTMLElement;
+    if (el.matches('select, input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape') {
+      if (open) setOpen(null);
+      else if (menu) setMenu(false);
+      else if (pinned) setPinned(null);
+      else if (picked) setDraft(null);
+      return;
+    }
+    const sheet = open !== null || dec?.kind === 'choose' || (v.result && !review);
+    if (sheet) return; // Sheets keep the browser's own keys.
+    const done = () => e.preventDefault();
+    if (e.key === ' ') { done(); if (primary && !e.repeat) primary.act(); return; }
+    const k = e.key.toLowerCase();
+    if (k === 'p' && (dec?.kind === 'respond' || dec?.kind === 'window')) return commit({ t: 'pass' });
+    if (k === 'u' && duel.canUndo) return duel.undo();
+    if (k === 'l') return setOpen({ is: 'log' });
+    if (k === 'h') return duel.hold();
+    if (!e.key.startsWith('Arrow')) return;
+    done();
+    const rows = (['memory', 'wall', 'hand'] as const).map((z) => [...document.querySelectorAll<HTMLElement>(`.side-me [data-nav='${z}'], .mine [data-nav='${z}']`)]).filter((r) => r.length);
+    const y = rows.findIndex((r) => r.includes(document.activeElement as HTMLElement));
+    if (y < 0) return rows.at(-1)?.[0]?.focus();
+    const x = rows[y]!.indexOf(document.activeElement as HTMLElement);
+    const row = rows[Math.max(0, Math.min(rows.length - 1, y + (e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0)))]!;
+    const nx = row === rows[y] ? x + (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0) : x;
+    row[Math.max(0, Math.min(row.length - 1, nx))]!.focus();
+  };
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => keys.current(e);
+    // Space confirms, so it must not also press the focused card.
+    const up = (e: KeyboardEvent) => { if (e.key === ' ' && !(e.target as HTMLElement).closest('.sheet')) e.preventDefault(); };
+    addEventListener('keydown', down);
+    addEventListener('keyup', up);
+    return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); };
+  }, []);
+
+  /* ------------------------------------------------------------------ words */
+
+  const told = useMemo(() => tell(duel.history, t), [duel.history, t]);
+  const latest = told.flatMap((g) => g.lines).at(-1);
+  const firstPlayer = duel.history[0]!.find((e) => e.e === 'duelStart')!.player;
+  const whoseTurn = useCallback((n: number) => t.who(((n - 1 + firstPlayer) % 2) as PlayerId), [t, firstPlayer]);
+  const copyLog = async () => {
+    const lines = told.flatMap((g) => [g.turn ? `\nTurn ${g.turn}: ${whoseTurn(g.turn)}` : 'Muscle Memories', ...g.lines.map((l) => `  ${l.text}`)]);
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      say('Match log copied.');
+    } catch {
+      say("Your browser didn't allow copying.", true);
+    }
+  };
+
+  /* ------------------------------------------------------------------ zones */
+
+  const zones = (p: PlayerId) => {
+    const Q = v.players[p];
+    const mine = p === ME;
+    const live = Q.memory.filter((u) => cardData(v.cards[u]!.id).memoryAbility);
+    const plain = Q.memory.filter((u) => !cardData(v.cards[u]!.id).memoryAbility);
+    const tile = (u: Uid) => (
+      <Tile key={u} v={v} uid={u} from="memory" faceUp onHover={setHover} mark={mine ? memoryMark(u) : {}} can={mine && usable(u)}
+        onPick={() => (mine ? tapMemory(u) : pin(v.cards[u]!.id))} draggable={mine && draggable(u, 'memory')} />
+    );
+    const wall = (
+      <Zone title="Wall" count={`${Q.wall.length}/${Q.wallSize}`} note={mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : 'only you see these') : 'face down'}>
+        {Q.wall.map((w, i) => (
+          <Tile key={mine ? w.uid : i} v={v} uid={w.uid} from="wall" faceUp={w.faceUp} onHover={setHover} onPick={() => (mine ? tapWall(w.uid) : pin(v.cards[w.uid]!.id))}
+            mark={mine && draft?.k === 'ability' && draft.wall.includes(w.uid) ? { selected: true, tag: 'VENT' } : {}}
+            can={mine && !draft && Boolean(dec) && !explain(v, ME, w.uid, 'wall')} draggable={mine && draggable(w.uid, 'wall')} />
+        ))}
+        {Array.from({ length: Q.wallSize - Q.wall.length }, (_, i) => <div key={`e${i}`} className="tile empty" />)}
+      </Zone>
+    );
+    const memory = (
+      <Zone title="Memory" count={Q.memory.length} note={live.length ? '◆ cards do something' : ''} onOpen={() => setOpen({ is: 'memory', p })}>
+        {live.map(tile)}{live.length > 0 && plain.length > 0 && <span className="gap" />}{plain.map(tile)}
+        {!Q.memory.length && <div className="tile empty" />}
+      </Zone>
+    );
+    return (
+      <div className={`zones ${mine ? 'mine' : 'theirs'}`}>
+        {mine ? <><DropZone to="wall">{wall}</DropZone><DropZone to="memory">{memory}</DropZone></> : <>{wall}{memory}</>}
+      </div>
+    );
+  };
+
+  const shown = hover ?? pinned;
+  const offTurn = Boolean(dec) && v.active !== ME;
+  const arena = v.arenaOn ? arenaData(v.arena[0]!) : null;
+
+  return (
+    <DragLayer rules={rules}>
+      <div className="shell">
+        <Stream told={told} names={whoseTurn} fresh={first.current} />
+        <main className={`board turn-${v.active === ME ? 'me' : 'opp'}${v.result ? ' over' : ''}`}>
+          <section className="side-opp" aria-label={`${foe}'s side`}>
+            <span className="side-glow" />
+            <Portrait v={v} p={FOE} toAct={false} hits={fx.hits.filter((h) => h.to === FOE)} hurt={fx.hurt[FOE]} onHero={() => setOpen({ is: 'hero', p: FOE })} />
+            <FoeHand n={F.hand.length} name={foe} />
+            <Piles v={v} p={FOE} name={`${foe}'s`} onGrave={() => setOpen({ is: 'grave', p: FOE })} />
+          </section>
+          {zones(FOE)}
+          <button className={`ticker ${latest?.side ?? ''}`} onClick={() => setOpen({ is: 'log' })}><b>{latest?.verb}</b> {latest?.text}</button>
+          <section className="stage" aria-label="The exchange">
+            <Exchange v={v} me={ME} t={t} events={duel.history.flat()} blocking={blocking} planned={plannedId} />
+            <div className="stage-side">
+              <Tracker v={v} me={ME} t={t} />
+              {arena && <button className="arena" onClick={() => say(arena.text)}><b>{arena.name}</b><span>{arena.text}</span></button>}
+              <div className="menu">
+                <button onClick={duel.undo} disabled={!duel.canUndo} title="Take back your last decision (U)">Undo</button>
+                <button onClick={() => setOpen({ is: 'log' })}>Log</button>
+                <button onClick={() => setMenu(!menu)} aria-expanded={menu}>Menu</button>
+                {menu && (
+                  <div className="menu-pop">
+                    <label>Ask me to respond<select value={settings.windows} onChange={(e) => change({ windows: e.target.value as Settings['windows'] })}><option value="smart">Smart</option><option value="every">Every time</option><option value="never">Never</option></select></label>
+                    <button className={duel.held ? 'on' : ''} aria-pressed={duel.held} onClick={duel.hold}>Stop at the next window (H)</button>
+                    <label>Motion<select value={settings.speed} onChange={(e) => change({ speed: e.target.value as Settings['speed'] })}><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select></label>
+                    <label>Theme<select value={settings.theme} onChange={(e) => change({ theme: e.target.value as Settings['theme'] })}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+                    <button onClick={copyLog}>Copy the match log</button>
+                    <button onClick={onLeave}>Leave</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+          {zones(ME)}
+          <section className="side-me" aria-label="Your side">
+            <span className="side-glow" />
+            <div className="me-left">
+              <div className="me-row">
+                <Portrait v={v} p={ME} toAct={Boolean(dec)} hits={fx.hits.filter((h) => h.to === ME)} hurt={fx.hurt[ME]} onHero={() => setOpen({ is: 'hero', p: ME })} />
+                <Piles v={v} p={ME} name="Your" onGrave={() => setOpen({ is: 'grave', p: ME })} />
+              </div>
+              <Abilities v={v} me={ME} armed={draft?.k === 'ability' ? draft.id : null} onPick={tapAbility} />
+            </div>
+            <Hand v={v} me={ME} marks={marks} onPick={tapHand} onHover={setHover} draggable={(u) => draggable(u, 'hand')} />
+            <div className={`me-right${offTurn ? ' off-turn' : ''}`} ref={bar}>
+              {offTurn && <div className="respond-tag">Respond · {foe}'s turn</div>}
+              <div className="action-bar" aria-live="polite">
+                <div className="ab-title">{title}</div>
+                {words.length > 0 && <div className="ab-text ab-card">{words.join(' ')}</div>}
+                {!dec && !v.result ? <div className="ab-text thinking">{foe} is thinking.</div> : text && <div className="ab-text">{text}</div>}
+                {problem && draft?.k !== 'block' && <div className="ab-error">{problem.text}</div>}
+                <div className={`ab-buttons${draft?.k === 'set' ? ' set' : ''}`}>
+                  {others.map((o) => <button key={o.label} onClick={o.act} aria-disabled={o.off} style={o.off ? { opacity: 0.6 } : undefined}>{o.label}</button>)}
+                  {primary && <button className={`big-btn${primary.end ? ' end' : ''}`} onClick={primary.act} disabled={Boolean(problem)}>{primary.label}</button>}
+                  {v.result && review && <button className="big-btn" onClick={() => setReview(false)}>Result</button>}
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      {shown && !document.documentElement.classList.contains('dragging') && (
+        <div className={`preview${hover ? '' : ' pinned'}`} onClick={() => setPinned(null)}><CardFace id={shown} /></div>
+      )}
+      {fx.callout && <div key={fx.callout.id} className={`callout ${fx.callout.tone}`} aria-hidden="true">{fx.callout.text}<span className="callout-sub">{fx.callout.sub}</span></div>}
+      {fx.banner && <div key={fx.banner.id} className={`turn-banner${fx.banner.mine ? ' me' : ''}`} aria-hidden="true"><span>{fx.banner.text}</span></div>}
+      <div className="sr" role="status">{fx.callout ? `${fx.callout.text}. ${fx.callout.sub}` : (fx.banner?.text ?? '')}</div>
+      <div role="status">{fx.toast && <div key={fx.toast.id} className="toast" style={{ '--toast-ms': fx.toast.bad ? '4000ms' : '2600ms' } as React.CSSProperties}><div className={fx.toast.bad ? 'shake' : ''}>{fx.toast.text}</div></div>}</div>
+
+      {dec?.kind === 'choose' && <ChoiceSheet key={step} v={v} d={dec} t={t} onDone={(picks) => commit({ t: 'choose', picks })} onHover={setHover} />}
+      {open?.is === 'hero' && <HeroSheet v={v} id={v.players[open.p].hero} onClose={() => setOpen(null)} />}
+      {(open?.is === 'grave' || open?.is === 'memory') && (
+        <Browse title={`${open.p === ME ? 'Your' : `${foe}'s`} ${open.is === 'grave' ? 'graveyard' : 'Memory'}`} ids={v.players[open.p][open.is].map((u) => v.cards[u]!.id)} onClose={() => setOpen(null)} onHover={setHover} />
+      )}
+      {open?.is === 'log' && (
+        <Sheet title="Log" onClose={() => setOpen(null)} foot={<button onClick={copyLog}>Copy</button>}>
+          <ol className="log-list">{told.flatMap((g) => [<li key={g.key} className="turn">{g.turn ? `Turn ${g.turn}: ${whoseTurn(g.turn)}` : 'Setup'}</li>, ...g.lines.map((l) => <li key={l.key}>{l.text}</li>)])}</ol>
+        </Sheet>
+      )}
+      {v.result && !review && (
+        <Sheet title={title} foot={<><button onClick={() => setReview(true)}>Look at the table</button><button onClick={copyLog}>Copy the log</button><button onClick={onLeave}>Change heroes</button><button className="big-btn" onClick={onRematch}>Rematch</button></>}>
+          <p>{v.result.reason === 'knockout' ? 'Knockout' : 'Decided on Mettle'} on turn {v.turn}. You finished on {Math.max(0, P.mettle)}, {heroData(F.hero).name} on {Math.max(0, F.mettle)}.</p>
+        </Sheet>
+      )}
+    </DragLayer>
+  );
+}

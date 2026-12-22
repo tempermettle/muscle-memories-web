@@ -1,0 +1,170 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** Start from a fixed seed at top speed, and fail on any error the page reports. */
+async function open(page: Page, seed: number, settings: Record<string, unknown> = {}, heroes = ['arielle-salt', 'drew-blood']) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.addInitScript(([s, h, set]) => {
+    if (sessionStorage.getItem('ready')) return;
+    sessionStorage.setItem('ready', '1');
+    localStorage.setItem('mm.settings', JSON.stringify({ speed: 'instant', botDelay: 0, ...(set as object) }));
+    localStorage.setItem('mm.duel', JSON.stringify({ cfg: { seed: s, format: 'memento', heroes: h, arena: true }, moves: [] }));
+  }, [seed, heroes, settings] as const);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue your duel' }).click();
+  return errors;
+}
+
+const over = (page: Page) => page.getByRole('button', { name: 'Rematch' });
+const main = (page: Page) => page.locator('.action-bar .big-btn');
+
+/** One step of play, using only what `press` can do: a click, a tap or the keyboard. */
+async function step(page: Page, n: number, press: (sel: string) => Promise<void>, confirm: () => Promise<void>) {
+  const sheet = page.locator('.sheet');
+  if (await sheet.count()) {
+    const option = sheet.locator('.sheet-options button, .sheet-cards button:not([disabled])');
+    if (await option.count()) {
+      await press('.sheet-options button, .sheet-cards button:not([disabled])');
+      if (!(await sheet.count())) return;
+    }
+    if (await sheet.locator('.big-btn:not([disabled])').count()) await press('.sheet .big-btn');
+    return;
+  }
+  const title = await page.locator('.ab-title').textContent({ timeout: 2000 }).catch(() => '');
+  if (/Your turn|Go again/.test(title ?? '')) {
+    for (const sel of [".side-me [data-nav='hand']:not(.off)", ".mine .tile.can", ".ability:not([aria-disabled='true'])"]) {
+      if ((n + sel.length) % 5 !== 0 && (await page.locator(sel).count())) {
+        await press(sel);
+        if (await page.locator('.action-bar .big-btn:not([disabled])').count()) await confirm();
+        return;
+      }
+    }
+  }
+  if (/^Block/.test(title ?? '') && n % 2) await press(".side-me [data-nav='hand']");
+  if (/^Set/.test(title ?? '')) {
+    if (n % 2) await press(".side-me [data-nav='hand']");
+    else return press('.action-bar button');
+  }
+  if (await main(page).count()) await confirm();
+}
+
+async function playOut(page: Page, press: (sel: string) => Promise<void>, confirm: () => Promise<void>) {
+  for (let n = 0; n < 900; n++) {
+    if (await over(page).count()) return;
+    await step(page, n, press, confirm).catch((e: Error) => {
+      // The table moved on while we were reaching for something. Try the next step.
+      if (!/Timeout|detached|not visible|not stable/i.test(e.message)) throw e;
+    });
+  }
+  throw new Error('The duel never ended');
+}
+
+test('a full duel with only a mouse', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const errors = await open(page, 11);
+  const press = (sel: string) => page.locator(sel).first().click({ timeout: 800, position: { x: 12, y: 20 } });
+  await playOut(page, press, () => press('.action-bar .big-btn'));
+  await expect(over(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a full duel with only touch, never scrolling sideways', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  const errors = await open(page, 12);
+  const press = (sel: string) => page.locator(sel).first().tap({ timeout: 800, position: { x: 10, y: 14 } });
+  await playOut(page, press, () => press('.action-bar .big-btn'));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+test('a full duel with only the keyboard', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const errors = await open(page, 13, {}, ['drew-blood', 'arielle-salt']);
+  const focus = async (sel: string) => page.locator(sel).first().focus({ timeout: 800 });
+  await playOut(page, async (sel) => { await focus(sel); await page.keyboard.press('Enter'); }, () => page.keyboard.press('Space'));
+  expect(errors).toEqual([]);
+});
+
+test('arrow keys walk the hand, Escape cancels, U takes it back', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await open(page, 1, { windows: 'never' });
+  while (!/Your turn/.test((await page.locator('.ab-title').textContent()) ?? '')) await page.keyboard.press('Space');
+  const uid = () => page.evaluate(() => (document.activeElement as HTMLElement).dataset.uid);
+  await page.keyboard.press('ArrowDown');
+  const first = await uid();
+  await page.keyboard.press('ArrowRight');
+  expect(await uid()).not.toBe(first);
+  await page.keyboard.press('ArrowLeft');
+  expect(await uid()).toBe(first);
+  const playable = page.locator(".side-me [data-nav='hand']:not(.off)").first();
+  await playable.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  const before = await page.locator(".side-me [data-nav='hand']").count();
+  await playable.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  await expect(page.locator('.st-entry')).not.toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('u');
+  await expect(page.locator(".side-me [data-nav='hand']")).toHaveCount(before);
+});
+
+test('drag a card to the stage, with labels on the targets, and Escape cancels', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await open(page, 1, { windows: 'never' });
+  while (!/Your turn/.test((await page.locator('.ab-title').textContent()) ?? '')) await page.keyboard.press('Space');
+  const card = page.locator(".side-me [data-nav='hand']:not(.off)").first();
+  const from = (await card.boundingBox())!;
+  const to = (await page.locator('.exchange').boundingBox())!;
+  await page.mouse.move(from.x + from.width * 0.35, from.y + from.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width * 0.5, from.y - 20, { steps: 4 });
+  await expect(page.locator('.drag-ghost')).toHaveCount(1);
+  await expect(page.locator('.dz.ok')).toHaveAttribute('data-drop', 'stage');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.drag-ghost')).toHaveCount(0);
+  await page.mouse.up();
+  await page.mouse.move(from.x + from.width * 0.35, from.y + from.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await expect(page.locator('.dz.over')).toHaveCount(1);
+  await page.mouse.up();
+  await expect(page.locator('.drag-ghost')).toHaveCount(0);
+  // Dropping picks the card and fills in how to pay, or plays it at once if it's free.
+  await expect(page.locator('.ab-title')).not.toHaveText('Your turn');
+});
+
+test('a card you can\'t use says why', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await open(page, 1, { windows: 'never' });
+  while (!/Your turn/.test((await page.locator('.ab-title').textContent()) ?? '')) await page.keyboard.press('Space');
+  await page.locator(".side-me [data-nav='hand'].off").first().click({ position: { x: 12, y: 20 } });
+  await expect(page.locator('.toast')).toContainText('Why not:');
+});
+
+test('a refresh brings the duel back', async ({ page }) => {
+  await open(page, 3, { windows: 'never' });
+  await expect(main(page)).toBeVisible();
+  while (!/Your turn/.test((await page.locator('.ab-title').textContent()) ?? '')) await main(page).click();
+  await main(page).click();
+  await page.waitForTimeout(400);
+  const look = () => page.evaluate(() => [...document.querySelectorAll('.portrait-hp, .pile-n, .zone-head b')].map((e) => e.textContent).join(','));
+  const before = await look();
+  await page.reload();
+  await page.getByRole('button', { name: 'Continue your duel' }).click();
+  await expect.poll(look).toBe(before);
+});
+
+test('reduced motion keeps every message and drops the travel', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 1, { speed: 'normal' });
+  await page.waitForTimeout(100);
+  const banner = page.locator('.turn-banner');
+  if (await banner.count()) expect(await banner.evaluate((e) => getComputedStyle(e).animationName)).toBe('appear');
+  expect(await page.locator('.fan-slot > *').first().evaluate((e) => parseFloat(getComputedStyle(e).animationDuration))).toBeLessThan(0.001);
+});

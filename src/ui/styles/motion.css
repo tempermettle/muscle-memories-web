@@ -1,0 +1,86 @@
+/*
+ * Every duration and easing in the app. `--speed` is 1 (Normal), .5 (Fast) or
+ * 0 (Instant). Only transform, opacity and filter ever animate: glows and rings
+ * are drawn on their own layer, which fades or scales.
+ */
+:root {
+  --speed: 1;
+  --t-fan: calc(var(--speed) * 160ms);
+  --t-draw: calc(var(--speed) * 300ms);
+  --t-tile: calc(var(--speed) * 280ms);
+  --t-slam: calc(var(--speed) * 340ms);
+  --t-badge: calc(var(--speed) * 300ms);
+  --t-float: calc(var(--speed) * 1300ms);
+  --t-float-gap: calc(var(--speed) * 120ms);
+  --t-hurt: calc(var(--speed) * 400ms);
+  --t-hp: calc(var(--speed) * 350ms);
+  --t-callout: calc(var(--speed) * 1500ms);
+  --t-banner: calc(var(--speed) * 1500ms);
+  --t-side: calc(var(--speed) * 350ms);
+  --t-breathe: 2200ms;
+  --t-chip: calc(var(--speed) * 400ms);
+  --t-phase: calc(var(--speed) * 300ms);
+  --t-stream: calc(var(--speed) * 450ms);
+  --t-shake: calc(var(--speed) * 350ms);
+  --t-think: 1200ms;
+  --t-press: calc(var(--speed) * 80ms);
+  --t-outline: calc(var(--speed) * 120ms);
+  --t-pulse: 1200ms;
+  --ease-slam: cubic-bezier(.2, 1.4, .4, 1);
+  --ease-callout: cubic-bezier(.2, 1.2, .3, 1);
+  --ease-banner: cubic-bezier(.2, .7, .2, 1);
+  --ease-slide: cubic-bezier(.2, .9, .3, 1);
+}
+:root[data-speed='fast'] { --speed: .5; }
+:root[data-speed='instant'] { --speed: 0; }
+
+@keyframes draw-in { 0% { opacity: 0; transform: translateY(40px) scale(.9); } }
+@keyframes draw-in-top { 0% { opacity: 0; transform: translateY(-30px) scale(.9); } }
+@keyframes tile-in { 0% { opacity: 0; transform: translateY(14px) scale(.85); } }
+@keyframes slam { 0% { opacity: 0; transform: translateY(60px) scale(.8) rotate(-4deg); } }
+@keyframes float-up {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(.6); }
+  15% { opacity: 1; transform: translate(-50%, -6px) scale(1.15); }
+  to { opacity: 0; transform: translate(-50%, -46px) scale(1); }
+}
+@keyframes hurt { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+@keyframes hurt-ring { 0% { opacity: 0; } 20% { opacity: 1; } 40%, to { opacity: 0; } }
+@keyframes hp-pop { 0% { transform: scale(1.35); } }
+@keyframes callout {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2) skew(-8deg); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1) skew(-8deg); }
+  75% { opacity: 1; transform: translate(-50%, -50%) scale(1.04) skew(-8deg); }
+  to { opacity: 0; transform: translate(-50%, -60%) scale(1.08) skew(-8deg); }
+}
+@keyframes banner {
+  0% { opacity: 0; transform: translateY(calc(-50% + var(--from))) scaleX(.6); }
+  18%, 72% { opacity: 1; transform: translateY(-50%) scaleX(1); }
+  to { opacity: 0; transform: translateY(-50%) scaleX(1.04); }
+}
+@keyframes breathe { 50% { transform: scale(1.06); } }
+@keyframes chip-in { 0% { opacity: 0; transform: translateY(-6px) scale(.96); } }
+@keyframes phase-in { 0% { transform: scale(1.15); } }
+@keyframes slide-in { 0% { opacity: 0; transform: translateX(-110%); } }
+@keyframes flash-out { 0%, 70% { opacity: 1; } to { opacity: 0; } }
+@keyframes toast { 0% { opacity: 0; transform: translate(-50%, 16px); } 10%, 82% { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes shake { 25% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
+@keyframes think { 50% { opacity: .45; } }
+@keyframes hl-pulse { 50% { opacity: 0; } }
+@keyframes appear { 0% { opacity: 0; } 8%, 92% { opacity: 1; } to { opacity: 0; } }
+
+button:active:not(:disabled) { transform: scale(.96); }
+.big-btn { transition: transform var(--t-press) ease, filter 120ms ease; }
+.big-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.thinking { animation: think var(--t-think) ease-in-out infinite; }
+.shake { animation: shake var(--t-shake) ease-in-out; }
+.toast { animation: toast var(--toast-ms, 2600ms) ease forwards; }
+
+/* Reduced motion: things appear in place, stay as long, then go. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition: none !important; }
+  .callout, .turn-banner, .toast, .floater { animation-name: appear !important; animation-duration: 1500ms !important; }
+  .toast { animation-duration: var(--toast-ms, 2600ms) !important; }
+  .callout { transform: translate(-50%, -50%); }
+  .turn-banner { transform: translateY(-50%); }
+  .floater { transform: translate(-50%, -20px); }
+}
