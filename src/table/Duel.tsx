@@ -13,7 +13,7 @@ import { Teller } from './describe';
 import { DragLayer, DropZone, type Dragged, type DragRules, type Target } from './drag';
 import { aims, isFree, moveOf, needs, pitchable, startAbility, skims, startChain, startMemory, startMinion, startPlay, swapsWall, toggle, togglePitch, type Draft } from './draft';
 import { useMoments } from './Moments';
-import { Abilities, BombTile, FoeHand, Hand, Piles, Portrait, Tile, Zone, type Mark } from './pieces';
+import { Abilities, BombTile, FoeHand, Hand, OpenHand, Piles, Portrait, Tile, Zone, type Mark } from './pieces';
 import { speedFactor, type Settings } from './settings';
 import { Browse, ChoiceSheet, HeroSheet, Sheet } from './Sheets';
 import { Exchange, Tracker } from './Stage';
@@ -46,17 +46,20 @@ function afterStanding(v: View): View | null {
   return { ...v, players: [{ ...P, stood: true, memory, turn: { ...P.turn, into: free ? null : into } }, v.players[FOE]] };
 }
 
-export function Duel({ match, foeName, settings, change, onLeave, onRematch, lesson, coach = settings.coach, noUndo = false, result }: {
-  match: Match; foeName: string; settings: Settings; change: (s: Partial<Settings>) => void; onLeave: () => void; onRematch: () => void;
+export function Duel({ match, foeName, nearName, settings, change, onLeave, onRematch, lesson, coach = settings.coach, noUndo = false, result }: {
+  match: Match; foeName: string;
+  /** The bot on the near side, when you're watching two of them. */
+  nearName?: string; settings: Settings; change: (s: Partial<Settings>) => void; onLeave: () => void; onRematch: () => void;
   lesson?: LessonHooks; coach?: boolean; noUndo?: boolean;
   /** Replaces the result sheet: lessons and graduations end their own way. */
   result?: ((won: boolean) => ReactNode) | null;
 }) {
   const duel = useDuel(match, settings, lesson?.paused ?? false);
-  const { view: v } = duel;
-  const dec = v.decision?.p === ME && !duel.passing ? v.decision : null;
-  const t = useMemo(() => new Teller(v, ME, foeName), [v, foeName]);
-  const fx = useMoments(duel.history, t, ME, speedFactor(settings));
+  const { view: v, playback } = duel;
+  const watching = playback !== null;
+  const dec = !watching && v.decision?.p === ME && !duel.passing ? v.decision : null;
+  const t = useMemo(() => new Teller(v, watching ? null : ME, foeName, nearName), [v, watching, foeName, nearName]);
+  const fx = useMoments(duel.history, t, watching ? null : ME, speedFactor(settings), playback?.skipping);
   const { say } = fx;
 
   const [picked, setDraft] = useState<Draft | null>(null);
@@ -84,7 +87,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     reported.current = duel.steps.length;
   }, [duel.steps, lesson]);
 
-  const advice = useMemo(() => (coach && !lesson ? tip(v, ME) : null), [coach, lesson, v]);
+  const advice = useMemo(() => (coach && !lesson && !watching ? tip(v, ME) : null), [coach, lesson, watching, v]);
   const shownTip = advice && !isQuiet(readMarks(), advice.rule) ? advice : null;
 
   const draft: Draft | null = dec?.kind === 'block' ? (picked?.k === 'block' ? picked : { k: 'block', uids: [] })
@@ -117,6 +120,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   const canPitch = useMemo(() => (draft?.k === 'play' || draft?.k === 'memory' || draft?.k === 'ability' ? pitchable(v, ME, draft) : new Set<Uid>()), [v, draft]);
 
   const tapHand = (uid: Uid) => {
+    if (watching) return pin(v.cards[uid]!.id);
     if (!dec) return say(v.result ? 'The duel is over.' : "It isn't your move yet.", true);
     if (draft?.k === 'block') return setDraft({ k: 'block', uids: toggle(draft.uids, uid, dec.kind === 'block' ? dec.limit : 0) });
     if (draft?.k === 'set') return setDraft({ k: 'set', uid: draft.uid === uid ? null : uid });
@@ -131,6 +135,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   };
   const pin = (id: string) => setPinned((x) => (x === id ? null : id));
   const tapMemory = (uid: Uid) => {
+    if (watching) return pin(v.cards[uid]!.id);
     if (draft?.k === 'memory' && draft.uid === uid) return setDraft(null);
     if (draft && need!.memory && 'memory' in draft) return setDraft({ ...draft, memory: toggle(draft.memory, uid, need!.memory) });
     const c = cardData(v.cards[uid]!.id);
@@ -146,6 +151,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     setDraft({ ...draft, at: 'at' in draft && draft.at === uid ? undefined : uid } as Draft);
   };
   const tapWall = (uid: Uid) => {
+    if (watching) return pin(v.cards[uid]!.id);
     if (canGuard(uid)) return tapHand(uid);
     if (minionAt(v, uid) && !(draft?.k === 'ability' && need!.wall.max)) {
       if (draft?.k === 'minion' && draft.uid === uid) return setDraft(null);
@@ -158,6 +164,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     return r ? (pin(v.cards[uid]!.id), why(r)) : setDraft(startPlay(v, ME, uid, 'wall'));
   };
   const tapAbility = (id: string) => {
+    if (watching) return setOpen({ is: 'hero', p: ME });
     if (draft?.k === 'ability' && draft.id === id) return setDraft(null);
     const r = explainAbility(v, ME, id);
     return r ? why(r) : plan(startAbility(v, ME, id));
@@ -226,7 +233,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
 
   const draggable = (uid: Uid, from: Dragged['from']) => Boolean(dec) && (['stage', 'memory', 'wall', 'theirWall'] as const).some((z) => rules.label({ uid, from }, z));
   const memoryMark = (u: Uid): Mark => (draft && need!.memory && 'memory' in draft && draft.memory.includes(u) ? { selected: true, tag: 'PAY' } : draft?.k === 'memory' && draft.uid === u ? { selected: true, tag: 'USING' } : {});
-  const usable = (u: Uid) => !draft && Boolean(cardData(v.cards[u]!.id).memoryAbility) && !explain(v, ME, u, 'memory');
+  const usable = (u: Uid) => !watching && !draft && Boolean(cardData(v.cards[u]!.id).memoryAbility) && !explain(v, ME, u, 'memory');
 
   /* ------------------------------------------------------------ the action bar */
 
@@ -239,7 +246,12 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   const foe = t.who(FOE);
 
   if (v.result) {
-    title = v.result.winner === null ? 'A draw' : v.result.winner === ME ? 'You win' : `${foe} wins`;
+    title = v.result.winner === null ? 'A draw' : t.does(v.result.winner, 'win');
+  } else if (playback) {
+    title = `${t.who(v.active)}'s turn`;
+    text = playback.skipping ? 'Playing to the end.' : playback.paused ? 'Paused.' : '';
+    primary = { label: playback.paused ? 'Play' : 'Pause', act: playback.toggle };
+    others.push({ label: 'Back', act: playback.back, off: !playback.canBack }, { label: 'Step', act: playback.step }, { label: 'Skip to end', act: playback.skip });
   } else if (!dec) {
     title = duel.passing && v.stack.length ? t.src(v.stack.at(-1)!.src) : `${foe}'s ${v.active === FOE ? 'turn' : 'move'}`;
   } else if (draft?.k === 'block') {
@@ -288,13 +300,16 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     text = 'You can play an Instant now.';
     primary = { label: 'Pass', act: () => commit({ t: 'pass' }) };
   }
+  // The last thing a bot did for a reason, in its own words.
+  const told1 = watching ? duel.steps.findLast((s) => s.move.t !== 'pass' && s.why) : undefined;
+  const reason = told1 && { by: told1.by === ME ? nearName : foeName, why: told1.why };
   if (kindOfDraft(v, draft) === 'minion') text += ' It takes an empty slot in your wall, and can attack from your next turn.';
   if (kindOfDraft(v, draft) === 'bomb') text += ' It sticks to their wall. This is your move for the turn, and it never opens a Chain Link.';
   const plannedId = draft?.k === 'play' || draft?.k === 'memory' || draft?.k === 'minion' ? v.cards[draft.uid]!.id : null;
   const words = plannedId ? (draft!.k === 'memory' ? [cardData(plannedId).memoryAbility!] : cardData(plannedId).text) : draft?.k === 'ability' ? [remindAbility(draft.id, v.format)] : [];
 
   useEffect(() => {
-    if (!dec || !bar.current) return;
+    if ((!dec && !watching) || !bar.current) return;
     const r = bar.current.getBoundingClientRect();
     // On a phone the prompt and hand are pinned, so bring what you're answering into the space above them.
     const dock = bar.current.parentElement!;
@@ -302,14 +317,14 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
       const x = document.querySelector('.exchange')!.getBoundingClientRect();
       const floor = dock.getBoundingClientRect().top - 24;
       // With nothing to answer, it's your own side you need. Lessons point at things themselves.
-      const own = !v.combat && !v.stack.length && v.active === ME && !lesson;
+      const own = !watching && !v.combat && !v.stack.length && v.active === ME && !lesson;
       const low = own ? document.querySelector('.me-left')!.getBoundingClientRect().bottom : x.bottom;
       const by = low > floor ? Math.max(Math.min(low - floor, x.top - 8), 0) : x.top < 0 ? x.top - 8 : 0;
       if (by) scrollBy({ top: by, behavior: settings.speed === 'normal' ? 'smooth' : 'auto' });
       return;
     }
     if (r.top < 0 || r.bottom > innerHeight) bar.current.scrollIntoView({ block: 'nearest', behavior: settings.speed === 'normal' ? 'smooth' : 'auto' });
-  }, [dec, settings.speed]);
+  }, [dec, watching, v.combat !== null, settings.speed]);
 
   /* --------------------------------------------------------------- keyboard */
 
@@ -387,7 +402,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
         onPick={() => (mine ? tapMemory(u) : pin(v.cards[u]!.id))} draggable={mine && draggable(u, 'memory')} />
     );
     const wall = (
-      <Zone title="Wall" count={`${Q.wall.length}/${wallLimit(v, p)}`} note={mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : P.hero === 'brie-auche' ? 'minions and face-down cards' : Q.wall.some((w) => w.faceUp) ? 'they see the face-up ones' : 'only you see these') : Q.wall.some((w) => w.crumbs !== undefined) ? 'minions face up' : Q.wall.some((w) => w.faceUp) ? 'face-up ones can be played too' : 'face down'}>
+      <Zone title="Wall" count={`${Q.wall.length}/${wallLimit(v, p)}`} note={watching ? '' : mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : P.hero === 'brie-auche' ? 'minions and face-down cards' : Q.wall.some((w) => w.faceUp) ? 'they see the face-up ones' : 'only you see these') : Q.wall.some((w) => w.crumbs !== undefined) ? 'minions face up' : Q.wall.some((w) => w.faceUp) ? 'face-up ones can be played too' : 'face down'}>
         {v.bombs.filter((b) => b.wall === p).map((b) => <BombTile key={b.uid} v={v} bomb={b} me={ME} onHover={setHover} onPick={() => pin(v.cards[b.uid]!.id)} />)}
         {Q.wall.map((w, i) => {
           const minion = w.crumbs === undefined ? undefined : (w as MinionSlot);
@@ -432,27 +447,27 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
           <section className="side-opp" aria-label={`${foe}'s side`}>
             <span className="side-glow" />
             <Portrait v={v} p={FOE} pilot={foeName} toAct={false} hits={fx.hits.filter((h) => h.to === FOE)} hurt={fx.hurt[FOE]} onHero={() => setOpen({ is: 'hero', p: FOE })} />
-            <FoeHand n={F.hand.length} name={foe} />
+            {watching ? <OpenHand v={v} p={FOE} name={foe} onPick={pin} onHover={setHover} /> : <FoeHand n={F.hand.length} name={foe} />}
             <Piles v={v} p={FOE} name={`${foe}'s`} onGrave={() => setOpen({ is: 'grave', p: FOE })} />
           </section>
           {zones(FOE)}
           <button className={`ticker ${latest?.side ?? ''}`} onClick={() => setOpen({ is: 'log' })}><b>{latest?.verb}</b> {latest?.text}</button>
           <section className="stage" aria-label="The exchange">
-            <Exchange v={v} me={ME} t={t} events={duel.history.flat()} blocking={blocking} planned={plannedId} />
+            <Exchange v={v} me={ME} t={t} events={duel.history.flat()} blocking={blocking} planned={plannedId} idle={watching ? `${t.who(v.active)} is choosing.` : undefined} />
             <div className="stage-side">
               <Tracker v={v} me={ME} t={t} />
               {arena && <button className="arena" onClick={() => say(arena.text)}><b>{arena.name}</b><span>{arena.text}</span></button>}
               <div className="menu">
-                {!noUndo && <button onClick={duel.undo} disabled={!duel.canUndo} title="Take back your last decision (U)">Undo</button>}
+                {!noUndo && !watching && <button onClick={duel.undo} disabled={!duel.canUndo} title="Take back your last decision (U)">Undo</button>}
                 <button onClick={() => setOpen({ is: 'log' })}>Log</button>
                 <button onClick={() => setMenu(!menu)} aria-expanded={menu}>Menu</button>
                 {menu && (
                   <div className="menu-pop">
-                    <label>Ask me to respond<select value={settings.windows} onChange={(e) => change({ windows: e.target.value as Settings['windows'] })}><option value="smart">Smart</option><option value="every">Every time</option><option value="never">Never</option></select></label>
-                    <button className={duel.held ? 'on' : ''} aria-pressed={duel.held} onClick={duel.hold}>Stop at the next window (H)</button>
+                    {!watching && <label>Ask me to respond<select value={settings.windows} onChange={(e) => change({ windows: e.target.value as Settings['windows'] })}><option value="smart">Smart</option><option value="every">Every time</option><option value="never">Never</option></select></label>}
+                    {!watching && <button className={duel.held ? 'on' : ''} aria-pressed={duel.held} onClick={duel.hold}>Stop at the next window (H)</button>}
                     <label>Motion<select value={settings.speed} onChange={(e) => change({ speed: e.target.value as Settings['speed'] })}><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select></label>
                     <label>Theme<select value={settings.theme} onChange={(e) => change({ theme: e.target.value as Settings['theme'] })}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-                    {!lesson && <label>Coach<select value={settings.coach ? 'on' : 'off'} onChange={(e) => change({ coach: e.target.value === 'on' })}><option value="on">On</option><option value="off">Off</option></select></label>}
+                    {!lesson && !watching && <label>Coach<select value={settings.coach ? 'on' : 'off'} onChange={(e) => change({ coach: e.target.value === 'on' })}><option value="on">On</option><option value="off">Off</option></select></label>}
                     {explainWord && <button onClick={() => { setMenu(false); explainWord(''); }}>Glossary</button>}
                     <button onClick={copyLog}>Copy the match log</button>
                     <button onClick={onLeave}>Leave</button>
@@ -462,27 +477,29 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
             </div>
           </section>
           {zones(ME)}
-          <section className="side-me" aria-label="Your side">
+          <section className="side-me" aria-label={watching ? `${t.who(ME)}'s side` : 'Your side'}>
             <span className="side-glow" />
             <div className="me-left">
               <div className="me-row">
-                <Portrait v={v} p={ME} toAct={Boolean(dec)} hits={fx.hits.filter((h) => h.to === ME)} hurt={fx.hurt[ME]} onHero={() => setOpen({ is: 'hero', p: ME })} />
-                <Piles v={v} p={ME} name="Your" onGrave={() => setOpen({ is: 'grave', p: ME })} />
+                <Portrait v={v} p={ME} pilot={nearName} toAct={Boolean(dec)} hits={fx.hits.filter((h) => h.to === ME)} hurt={fx.hurt[ME]} onHero={() => setOpen({ is: 'hero', p: ME })} />
+                <Piles v={v} p={ME} name={watching ? `${t.who(ME)}'s` : 'Your'} onGrave={() => setOpen({ is: 'grave', p: ME })} />
               </div>
               <Abilities v={v} me={ME} armed={draft?.k === 'ability' ? draft.id : null} onPick={tapAbility} />
             </div>
             <div className="dock">
-            <div className="dock-score" aria-hidden="true">You <b>{Math.max(0, P.mettle)}</b> · {foe} <b>{Math.max(0, F.mettle)}</b></div>
-            <Hand v={v} me={ME} marks={marks} onPick={tapHand} onHover={setHover} draggable={(u) => draggable(u, 'hand')} />
+            <div className="dock-score" aria-hidden="true">{t.who(ME)} <b>{Math.max(0, P.mettle)}</b> · {foe} <b>{Math.max(0, F.mettle)}</b></div>
+            <Hand v={v} me={ME} name={watching ? t.who(ME) : undefined} marks={marks} onPick={tapHand} onHover={setHover} draggable={(u) => draggable(u, 'hand')} />
             <div className={`me-right${offTurn ? ' off-turn' : ''}`} ref={bar}>
               {offTurn && <div className="respond-tag">Respond · {foe}'s turn</div>}
-              <div className="action-bar" aria-live="polite">
+              <div className="action-bar" aria-live={watching ? 'off' : 'polite'}>
                 <div className="ab-title">{title}</div>
                 {words.length > 0 && <div className="ab-text ab-card"><RulesText text={words.join(' ')} linked /></div>}
                 {plannedId && <Reminders list={remindWords(words.join(' '))} />}
-                {!dec && !v.result ? <div className="ab-text thinking">{foe} is thinking.</div> : text && <div className="ab-text">{text}</div>}
+                {!dec && !v.result && !watching ? <div className="ab-text thinking">{foe} is thinking.</div> : text && <div className="ab-text">{text}</div>}
+                {watching && !v.result && <div className="ab-tip ab-why">{reason ? <><b>{reason.by}</b> {reason.why}</> : 'Watch what they do, and tap any card to read it.'}</div>}
                 {shownTip && !picked && <div className="ab-tip"><b>Coach</b> {shownTip.text}</div>}
                 {problem && draft?.k !== 'block' && <div className="ab-error">{problem.text}</div>}
+                {watching && !v.result && <label className="pace">Pace <select value={settings.pace} onChange={(e) => change({ pace: e.target.value as Settings['pace'] })}><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></label>}
                 <div className={`ab-buttons${draft?.k === 'set' ? ' set' : ''}`}>
                   {others.map((o) => <button key={o.label} onClick={o.act} aria-disabled={o.off} style={o.off ? { opacity: 0.6 } : undefined}>{o.label}</button>)}
                   {primary && <button className={`big-btn${primary.end ? ' end' : ''}`} onClick={primary.act} disabled={Boolean(problem)}>{primary.label}</button>}
@@ -533,8 +550,8 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
       )}
       {v.result && !review && open?.is !== 'review' && result !== undefined && result?.(v.result.winner === ME)}
       {v.result && !review && open?.is !== 'review' && result === undefined && (
-        <Sheet title={title} foot={<><button onClick={() => setOpen({ is: 'review' })}>Review</button><button onClick={() => setReview(true)}>Look at the table</button><button onClick={copyLog}>Copy the log</button><button onClick={onLeave}>Change duel</button><button className="big-btn" onClick={onRematch}>Rematch</button></>}>
-          <p>{v.result.reason === 'knockout' ? 'Knockout' : 'Decided on Mettle'} on turn {v.turn}. You finished on {Math.max(0, P.mettle)}, {foeName}'s {heroData(F.hero).name} on {Math.max(0, F.mettle)}.</p>
+        <Sheet title={title} foot={<>{!watching && <button onClick={() => setOpen({ is: 'review' })}>Review</button>}<button onClick={() => setReview(true)}>Look at the table</button><button onClick={copyLog}>Copy the log</button><button onClick={onLeave}>Change duel</button><button className="big-btn" onClick={onRematch}>{watching ? 'Watch another' : 'Rematch'}</button></>}>
+          <p>{v.result.reason === 'knockout' ? 'Knockout' : 'Decided on Mettle'} on turn {v.turn}. {watching ? `${nearName}'s ${heroData(P.hero).name}` : 'You'} finished on {Math.max(0, P.mettle)}, {foeName}'s {heroData(F.hero).name} on {Math.max(0, F.mettle)}.</p>
         </Sheet>
       )}
     </DragLayer>

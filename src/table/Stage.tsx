@@ -53,7 +53,9 @@ function GrabMath({ v, item, t }: { v: View; item: StackItem; t: Teller }) {
   );
 }
 
-export function Exchange({ v, me, t, events, blocking, planned }: {
+export function Exchange({ v, me, t, events, blocking, planned, idle }: {
+  /** What to say while nothing is happening, instead of a hint for you. */
+  idle?: string;
   v: View; me: PlayerId; t: Teller; events: GameEvent[]; blocking: Uid[]; planned: string | null;
 }) {
   const c = v.combat;
@@ -105,7 +107,7 @@ export function Exchange({ v, me, t, events, blocking, planned }: {
       <div className={`exchange${last && !planned ? ' last' : ''}`}>
         {planned ? <div className="xc-card"><CardFace id={planned} /></div>
           : last ? <><div key={last.key} className={`badge ${last.cls}`}>{last.badge}</div><div key={`t${last.key}`}>{last.text}</div></>
-            : <span className="dim">{v.active !== me ? 'Waiting for their move.' : v.phase === 'main' ? 'Tap a card to play it, or drag it here.' : 'Your turn is ending.'}</span>}
+            : <span className="dim">{idle ?? (v.active !== me ? 'Waiting for their move.' : v.phase === 'main' ? 'Tap a card to play it, or drag it here.' : 'Your turn is ending.')}</span>}
       </div>
     </DropZone>
   );

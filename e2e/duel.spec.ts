@@ -314,3 +314,33 @@ test('on a small phone, the prompt, its button and your hand are always on scree
   expect(looks).toBeGreaterThan(10);
   expect(errors).toEqual([]);
 });
+
+test('watching two bots: pause, step, back, skip, and your own duel is safe', async ({ page }) => {
+  const errors = await open(page, 12, { pace: 'fast', speed: 'fast' });
+  await expect(page.locator('.dock')).toBeAttached();
+  await page.goto('/#/play/watch');
+  await page.getByRole('button', { name: 'Watch the duel' }).click();
+  const bar = page.locator('.action-bar');
+  const lines = () => page.locator('.menu button', { hasText: 'Log' }).click().then(async () => { const n = await page.locator('.log-list li').count(); await page.keyboard.press('Escape'); return n; });
+  await expect(page.locator('.side-opp .fan.open .card-btn').first()).toBeVisible();
+  await bar.getByRole('button', { name: 'Pause' }).click();
+  await expect(bar).toContainText('Paused.');
+  const before = await lines();
+  await page.waitForTimeout(900);
+  expect(await lines(), 'nothing moves while paused').toBe(before);
+  for (let i = 0; i < 6; i++) { await bar.getByRole('button', { name: 'Step' }).click(); await page.waitForTimeout(250); }
+  const after = await lines();
+  expect(after).toBeGreaterThan(before);
+  for (let i = 0; i < 3; i++) await bar.getByRole('button', { name: 'Back' }).click();
+  expect(await lines()).toBeLessThan(after);
+  await bar.getByRole('button', { name: 'Skip to end' }).click();
+  await expect(page.getByRole('button', { name: 'Watch another' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.sheet')).not.toContainText(/\byou\b/i);
+  await expect(page.locator('.callout, .floater')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Watch another' }).click();
+  await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.goto('/#/play');
+  await expect(page.getByRole('button', { name: 'Continue your duel' })).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -7,12 +7,14 @@ export interface Line { side: 'me' | 'opp' | 'sys'; verb: string; text: string; 
 /** Words for what happened, from your side of the table. */
 export class Teller {
   /** When both sides play the same hero, `rival` tells them apart. */
-  constructor(private s: Pick<State, 'cards' | 'players'>, private me: PlayerId, private rival = '') {}
+  constructor(private s: Pick<State, 'cards' | 'players'>, private me: PlayerId | null, private rival = '', private near = '') {}
 
-  who(p: PlayerId): string { return p === this.me ? 'You' : this.rival && this.s.players[0].hero === this.s.players[1].hero ? this.rival : heroData(this.s.players[p].hero).name.split(' ')[0]!; }
+  who(p: PlayerId): string { return p === this.me ? 'You' : this.near && !p && this.s.players[0].hero === this.s.players[1].hero ? this.near : this.rival && this.s.players[0].hero === this.s.players[1].hero ? this.rival : heroData(this.s.players[p].hero).name.split(' ')[0]!; }
   whose(p: PlayerId): string { return p === this.me ? 'your' : `${this.who(p)}'s`; }
   /** "You play", "Drew plays". */
   does(p: PlayerId, verb: string): string { return `${this.who(p)} ${p === this.me ? verb : /(ch|sh|s|x|go)$/.test(verb) ? `${verb}es` : `${verb}s`}`; }
+  /** The same, as the one something is done to. */
+  whom(p: PlayerId): string { return p === this.me ? 'you' : this.who(p); }
   card(uid: Uid | null): string { return uid && this.s.cards[uid] ? cardData(this.s.cards[uid]!.id).name : 'a card'; }
   /** A stack item or effect source: a card, an ability or an arena. */
   src(id: string): string {
@@ -27,7 +29,7 @@ export class Teller {
 
   line(e: GameEvent, all: GameEvent[]): Line | null {
     const p = e.player;
-    const side = p === this.me ? 'me' : 'opp';
+    const side = p === (this.me ?? 0) ? 'me' : 'opp';
     const say = (verb: string, text: string, card?: string): Line => ({ side, verb, text, card });
     const cards = (us: (Uid | null)[]) => us.map((u) => this.card(u)).join(', ');
     switch (e.e) {
@@ -71,11 +73,11 @@ export class Teller {
       case 'counters':
         if (e.what === 'blade') return say('Blades', e.n ? `${this.does(p, 'get')} ${p === this.me ? 'your' : 'their'} blades back.` : `${this.does(p, 'lose')} ${p === this.me ? 'your' : 'their'} blades to a full block.`);
         if (e.what === 'tether') {
-          const who = p === this.me ? this.who(p === 0 ? 1 : 0) : 'you';
+          const who = this.whom(p === 0 ? 1 : 0);
           return say('Tether', e.n ? `${this.does(p, 'tether')} ${who}.` : `${p === this.me ? 'Your' : this.whose(p)} tether lets go.`);
         }
         if (e.what === 'magnet') {
-          const who = p === this.me ? this.who(p === 0 ? 1 : 0) : 'you';
+          const who = this.whom(p === 0 ? 1 : 0);
           return say('Magnet', e.n ? `${this.does(p, 'magnetize')} ${who}.` : `The magnet comes off ${who}.`);
         }
         return e.n === 4 ? say('Blood Rage', `${this.does(p, 'enter')} Blood Rage.`) : null;
@@ -106,10 +108,11 @@ export class Teller {
     const p = e.owner;
     const name = this.card(e.uid);
     const their = p === this.me ? 'your' : 'their';
+    const known = this.me === null || p === this.me;
     const step = `${e.from}>${e.to}`;
     if (e.reason === 'null') return say('Null', `${name} is destroyed from ${this.whose(p)} Memory.`);
     if (e.reason === 'burn') return say('Burn', `${this.does(p, 'burn')} ${name} from Memory.`);
-    if (e.reason === 'rattle') return say('Rattle', `${p === this.me ? name : 'A card'} is knocked from ${this.whose(p)} hand into ${their} wall.`);
+    if (e.reason === 'rattle') return say('Rattle', `${known ? name : 'A card'} is knocked from ${this.whose(p)} hand into ${their} wall.`);
     if (e.reason === 'prep') return say('Prep', `${this.does(p, 'put')} ${name} into ${their} graveyard.`);
     if (step === 'deck>grave') return say('Graveyard', `${name} goes from ${this.whose(p)} deck to ${their} graveyard.`);
     if (step === 'grave>hand') return say('Take back', `${this.does(p, 'take')} ${name} back from ${their} graveyard.`);
@@ -117,8 +120,8 @@ export class Teller {
     if (e.reason === 'place') return say('Place', `${this.does(p, 'put')} ${name} face up in ${their} wall.`);
     if (step === 'deck>wall') return say('Wall', `${name} goes face up from ${this.whose(p)} deck into ${their} wall.`);
     if (e.reason === 'reload') return say('Reload', `${this.does(p, 'take')} ${name} back from ${their} wall.`);
-    if (step === 'hand>wall') return say('Set', `${this.does(p, 'set')} ${p === this.me ? name : 'a card'} in ${their} wall.`);
-    if (step === 'wall>deck' && e.reason !== 'vent') return say('Wall', `${p === this.me ? name : 'A card'} goes from ${this.whose(p)} wall to the bottom of ${their} deck.`);
+    if (step === 'hand>wall') return say('Set', `${this.does(p, 'set')} ${known ? name : 'a card'} in ${their} wall.`);
+    if (step === 'wall>deck' && e.reason !== 'vent') return say('Wall', `${known ? name : 'A card'} goes from ${this.whose(p)} wall to the bottom of ${their} deck.`);
     if (e.reason === 'tatami') return say('Tatami', `${name} stays in ${this.whose(p)} wall, ready to block.`);
     if (e.reason === 'recall') return say('Recall', `${this.does(p, 'take')} ${name} back from Memory.`);
     if (step === 'memory>hand' && e.reason === 'swap') return say('Swap', `${this.does(p, 'take')} ${name} from Memory.`);
@@ -138,11 +141,12 @@ export type Moment =
 /** Callouts for our supers are one of the new pieces, so they can be judged apart from the old set. */
 export const NEW_MOTION = true;
 
-export function momentOf(e: GameEvent, t: Teller, me: PlayerId): Moment | null {
+/** `me` is null when nobody at the table is you. */
+export function momentOf(e: GameEvent, t: Teller, me: PlayerId | null): Moment | null {
   const again = `${t.does(e.player, 'stand')} and ${e.player === me ? 'go' : 'goes'} again`;
   const call = (text: string, tone: 'green' | 'blue' | 'orange', sub: string): Moment => ({ kind: 'callout', text, tone, sub });
   switch (e.e) {
-    case 'turnStart': return { kind: 'banner', text: e.player === me ? 'Your turn' : `${t.whose(e.player)} turn`, mine: e.player === me };
+    case 'turnStart': return { kind: 'banner', text: e.player === me ? 'Your turn' : `${t.whose(e.player)} turn`, mine: e.player === (me ?? 0) };
     case 'stand':
       if (e.reason === 'chainLink') return call('CHAIN LINK', 'green', again);
       if (e.reason === 'teleport') return call('TELEPORT', 'green', again);

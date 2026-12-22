@@ -38,12 +38,14 @@ const slot = (i: number, n: number): CSSProperties => {
   return { '--off': off, '--abs': Math.abs(off), '--n': n, '--z': i + 1 } as CSSProperties;
 };
 
-export function Hand({ v, me, marks, onPick, onHover, draggable }: {
+export function Hand({ v, me, name, marks, onPick, onHover, draggable }: {
+  /** Whose hand it is, when it isn't yours. */
+  name?: string;
   v: View; me: PlayerId; marks: Map<Uid, Mark>; onPick: (u: Uid) => void; onHover: Hover; draggable: (u: Uid) => boolean;
 }) {
   const hand = v.players[me].hand;
   return (
-    <ul className="fan dz-fan" aria-label={`Your hand, ${hand.length} cards`}>
+    <ul className="fan dz-fan" aria-label={`${name ? `${name}'s` : 'Your'} hand, ${hand.length} cards`}>
       {hand.map((u, i) => {
         const m = marks.get(u) ?? {};
         return (
@@ -52,7 +54,18 @@ export function Hand({ v, me, marks, onPick, onHover, draggable }: {
           </li>
         );
       })}
-      {!hand.length && <li className="fan-empty">Your hand is empty. You draw back up at the end of your turn.</li>}
+      {!hand.length && <li className="fan-empty">{name ? 'No cards in hand' : 'Your hand is empty. You draw back up at the end of your turn.'}</li>}
+    </ul>
+  );
+}
+
+/** Their hand face up, when you're watching. */
+export function OpenHand({ v, p, name, onPick, onHover }: { v: View; p: PlayerId; name: string; onPick: (id: string) => void; onHover: Hover }) {
+  const hand = v.players[p].hand;
+  return (
+    <ul className="fan fan-top open" aria-label={`${name}'s hand, ${hand.length} cards`}>
+      {hand.map((u, i) => <li key={u} className="fan-slot" style={slot(i, hand.length)}><CardButton uid={u} id={v.cards[u]!.id} from="hand" onPick={() => onPick(v.cards[u]!.id)} onHover={onHover} /></li>)}
+      {!hand.length && <li className="fan-empty">No cards in hand</li>}
     </ul>
   );
 }

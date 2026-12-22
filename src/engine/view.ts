@@ -10,7 +10,8 @@ export type View = State & { viewer: PlayerId };
 const HIDDEN = '?';
 export const isHidden = (uid: Uid): boolean => uid.startsWith(HIDDEN);
 
-export function viewFor(s: State, viewer: PlayerId): View {
+/** `open` is for someone watching two bots: both hands and walls face up. Never give it to a player or a bot. */
+export function viewFor(s: State, viewer: PlayerId, open = false): View {
   const foe: PlayerId = viewer === 0 ? 1 : 0;
   let n = 0;
   const cards: State['cards'] = {};
@@ -32,8 +33,8 @@ export function viewFor(s: State, viewer: PlayerId): View {
     }
     // Nobody knows the order of a deck, not even its owner.
     P.deck = P.deck.map(() => blank(p));
-    P.hand = P.hand.map((u) => (p === foe ? blank(p) : show(u)));
-    P.wall = P.wall.map((w) => (p === foe && !w.faceUp ? { uid: blank(p), faceUp: false } : { ...w, uid: show(w.uid) }));
+    P.hand = P.hand.map((u) => (p === foe && !open ? blank(p) : show(u)));
+    P.wall = P.wall.map((w) => (p === foe && !open && !w.faceUp ? { uid: blank(p), faceUp: false } : { ...w, uid: show(w.uid) }));
     P.memory.forEach(show);
     P.grave.forEach(show);
   }
@@ -42,7 +43,7 @@ export function viewFor(s: State, viewer: PlayerId): View {
   v.combat?.blockers.forEach((b) => show(b.uid));
   if (v.decision?.kind === 'choose') {
     // Your own choice shows you its cards, even the top of your deck. Theirs shows nothing.
-    if (v.decision.p === viewer) [...v.decision.options, ...(v.decision.held ?? [])].forEach((u) => s.cards[u] && show(u));
+    if (v.decision.p === viewer || open) [...v.decision.options, ...(v.decision.held ?? [])].forEach((u) => s.cards[u] && show(u));
     else {
       v.decision.options = v.decision.options.map(() => HIDDEN);
       if (v.decision.held) v.decision.held = v.decision.held.map(() => HIDDEN);
@@ -53,10 +54,10 @@ export function viewFor(s: State, viewer: PlayerId): View {
 }
 
 /** Events with the hidden cards blanked out. */
-export function viewEvents(events: GameEvent[], viewer: PlayerId): GameEvent[] {
+export function viewEvents(events: GameEvent[], viewer: PlayerId, open = false): GameEvent[] {
   return events.map((e) => {
     if (e.e !== 'move' || e.faceUp) return e;
-    const mine = e.owner === viewer && (e.from === 'hand' || e.from === 'wall' || e.to === 'hand' || e.to === 'wall' || e.reason === 'hilt-bash');
+    const mine = (open || e.owner === viewer) && (e.from === 'hand' || e.from === 'wall' || e.to === 'hand' || e.to === 'wall' || e.reason === 'hilt-bash');
     return mine ? e : { ...e, uid: null };
   });
 }

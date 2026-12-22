@@ -9,7 +9,7 @@ const SHOWN = 1500;
 export interface Toast { id: number; text: string; bad: boolean }
 
 /** Callouts, banners and damage numbers, queued so none sits on top of another. */
-export function useMoments(history: GameEvent[][], t: Teller, me: PlayerId, speed: number) {
+export function useMoments(history: GameEvent[][], t: Teller, me: PlayerId | null, speed: number, quiet = false) {
   const [callout, setCallout] = useState<(Extract<Moment, { kind: 'callout' }> & { id: number }) | null>(null);
   const [banner, setBanner] = useState<(Extract<Moment, { kind: 'banner' }> & { id: number }) | null>(null);
   const [hits, setHits] = useState<Hit[]>([]);
@@ -31,12 +31,13 @@ export function useMoments(history: GameEvent[][], t: Teller, me: PlayerId, spee
   useEffect(() => clear, [clear]);
 
   useEffect(() => {
-    if (history.length < seen.current) {
-      seen.current = history.length; // Undone.
+    if (quiet || history.length < seen.current) {
+      seen.current = history.length; // Undone, or skipping ahead.
       clear();
       return;
     }
-    const events = history.slice(seen.current).flat();
+    // After a jump, only the last thing that happened is worth showing.
+    const events = history.slice(history.length - seen.current > 3 ? -1 : seen.current).flat();
     seen.current = history.length;
     const later = (f: () => void, ms: number) => timers.current.push(window.setTimeout(f, ms));
 
@@ -71,7 +72,7 @@ export function useMoments(history: GameEvent[][], t: Teller, me: PlayerId, spee
       }, at - now + shown);
       free.current = { next: at + (m.kind === 'banner' ? shown : CALLOUT_GAP * Math.max(speed, 0.5)), clear: at + shown };
     }
-  }, [history, t, me, speed, clear]);
+  }, [history, t, me, speed, quiet, clear]);
 
   const say = useCallback((text: string, bad = false) => {
     const n = ++id.current;

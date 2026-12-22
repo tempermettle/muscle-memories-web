@@ -32,11 +32,19 @@ function useRoute(): [string, (to: string) => void] {
   return [route, useCallback((to: string) => { location.hash = `#/${to}`; }, [])];
 }
 
-interface Going { cfg: DuelConfig; bot: BotId; resume: boolean }
+/** `near` is the bot on your side of the table, when you're only watching. */
+interface Going { cfg: DuelConfig; bot: BotId; near?: BotId; resume: boolean }
+
+/** Two of the same bot need telling apart. */
+const names = (near: BotId, far: BotId): [string, string] => (near === far ? [`${botName(near)} A`, `${botName(far)} B`] : [botName(near), botName(far)]);
 
 function Match1({ going, settings, change, onLeave, onRematch }: { going: Going; settings: Settings; change: (s: Partial<Settings>) => void; onLeave: () => void; onRematch: () => void }) {
-  const match = useMemo<Match>(() => ({ start: newDuel(going.cfg), foe: botPartner(going.bot, going.cfg.seed), save: going }), [going]);
-  return <Duel match={match} foeName={botName(going.bot)} settings={settings} change={change} onLeave={onLeave} onRematch={onRematch} />;
+  const { cfg, bot, near } = going;
+  const match = useMemo<Match>(() => ({
+    start: newDuel(cfg), foe: botPartner(bot, cfg.seed), ...(near ? { near: botPartner(near, cfg.seed + 7919, 0), save: null } : { save: going }),
+  }), [going, cfg, bot, near]);
+  const [nearName, foeName] = near ? names(near, bot) : [undefined, botName(bot)];
+  return <Duel match={match} foeName={foeName} nearName={nearName} settings={settings} change={change} onLeave={onLeave} onRematch={onRematch} />;
 }
 
 export function App() {
@@ -46,9 +54,9 @@ export function App() {
   const [word, setWord] = useState<string | null>(null);
   const saved = savedDuel();
 
-  const deal = ({ cfg, bot }: Setup) => {
-    forgetDuel();
-    setDuel({ cfg: { ...cfg, seed: Math.floor(Math.random() * 2 ** 31) }, bot, resume: false });
+  const deal = ({ cfg, bot, near }: Setup) => {
+    if (!near) forgetDuel(); // Watching leaves your own duel where it was.
+    setDuel({ cfg: { ...cfg, seed: Math.floor(Math.random() * 2 ** 31) }, bot, near, resume: false });
     go('duel');
   };
   const resume = () => {
@@ -92,7 +100,7 @@ function Home({ go, saved, resume }: { go: (to: string) => void; saved: boolean;
         <div className="doors">
           {saved && <button className="door main" onClick={resume}><b>Continue</b><small>Your duel is where you left it.</small></button>}
           {next && <button className={`door${saved ? '' : ' main'}`} onClick={() => go(`learn/${next.id}`)}><b>Learn</b><small>Next up: {next.title}</small></button>}
-          <button className="door" onClick={() => go('play')}><b>Play</b><small>Pick a hero and an opponent.</small></button>
+          <button className="door" onClick={() => go('play')}><b>Play</b><small>Pick a hero and an opponent, or watch two bots.</small></button>
           <button className="door" onClick={() => go('decks')}><b>Decks</b><small>Build your own, or look through ours.</small></button>
         </div>
       )}
@@ -101,7 +109,7 @@ function Home({ go, saved, resume }: { go: (to: string) => void; saved: boolean;
   );
 }
 
-interface Setup { cfg: Omit<DuelConfig, 'seed'>; bot: BotId }
+interface Setup { cfg: Omit<DuelConfig, 'seed'>; bot: BotId; near?: BotId }
 
 /** Heroes the ready-made Memento decks were matched for. Either hero may name the other. */
 const paired = (a: string, b: string) => heroData(a).memento.balancedAgainst === b || heroData(b).memento.balancedAgainst === a;
@@ -115,6 +123,8 @@ function PlaySetup({ chosen, saved, resume, forget, deal, go }: { chosen?: strin
   const [heroes, setHeroes] = useState<[string, string]>([from?.hero ?? FIRST, from?.hero === 'drew-blood' ? FIRST : 'drew-blood']);
   const [picked, setPicked] = useState<[string, string]>([from?.id ?? '', '']);
   const [bot, setBot] = useState<BotId>('timmy');
+  const [watching, setWatching] = useState(chosen === 'watch');
+  const [near, setNear] = useState<BotId>('spike');
   const [arena, setArena] = useState(false);
   const [first, setFirst] = useState<'' | '0' | '1'>('');
   // Everyone's starting hero comes first. The rest keep the data's order.
@@ -128,7 +138,7 @@ function PlaySetup({ chosen, saved, resume, forget, deal, go }: { chosen?: strin
       {list.map((h) => (
         <button key={h.id} className={`hero${heroes[p] === h.id ? ' on' : ''}`} aria-pressed={heroes[p] === h.id} disabled={!isReady(h.id)} onClick={() => setHeroes(both(p, h.id))}>
           <b>{h.name}</b>{h.elements.join(' and ')} · {h.archetype}
-          {!p && h.id === FIRST && <span className="pill">Start here</span>}{!isReady(h.id) && <span className="pill">Coming soon</span>}
+          {!p && !watching && h.id === FIRST && <span className="pill">Start here</span>}{!isReady(h.id) && <span className="pill">Coming soon</span>}
           {p === 1 && format === 'memento' && !deckOf(0) && paired(heroes[0], h.id) && <span className="pill">Even match</span>}
           {UNTESTED.includes(`${h.id}/${format}`) && <span className="pill warn">Untested deck</span>}
         </button>
@@ -141,29 +151,37 @@ function PlaySetup({ chosen, saved, resume, forget, deal, go }: { chosen?: strin
       )}
     </fieldset>
   );
+  const pilot = (title: string, value: BotId, set: (b: BotId) => void) => (
+    <fieldset>
+      <legend>{title}</legend>
+      {BOTS.map((b) => <button key={b.id} className={`hero${value === b.id ? ' on' : ''}`} aria-pressed={value === b.id} onClick={() => set(b.id)}><b>{b.name}</b>{b.line}</button>)}
+    </fieldset>
+  );
   const start = () => {
     const cards = (p: 0 | 1) => { const d = deckOf(p); return d ? flat(d) : deckList(heroes[p], format); };
-    deal({ cfg: { format, heroes, arena, ...((deckOf(0) || deckOf(1)) && { decks: [cards(0), cards(1)] }), ...(first && { first: Number(first) as 0 | 1 }) }, bot });
+    deal({ cfg: { format, heroes, arena, ...((deckOf(0) || deckOf(1)) && { decks: [cards(0), cards(1)] }), ...(first && { first: Number(first) as 0 | 1 }) }, bot, near: watching ? near : undefined });
   };
   return (
     <main className="page start">
       <h1>Play</h1>
       {saved && <div className="row"><button className="big-btn" onClick={resume}>Continue your duel</button><button onClick={forget}>Forget it</button></div>}
       <fieldset>
+        <legend>Who's playing</legend>
+        {([[false, 'You', 'Take on a bot.'], [true, 'Two bots', 'Sit back and watch, with both hands face up.']] as const).map(([w, name, line]) => <button key={name} className={`hero${watching === w ? ' on' : ''}`} aria-pressed={watching === w} onClick={() => setWatching(w)}><b>{name}</b>{line}</button>)}
+      </fieldset>
+      <fieldset>
         <legend>Format</legend>
         {([['memento', 'A quick duel with small decks, one of each card.'], ['nostalgia', 'The full-length duel, with more Mettle and bigger decks.']] as const).map(([f, line]) => <button key={f} className={`hero${format === f ? ' on' : ''}`} aria-pressed={format === f} onClick={() => setFormat(f)}><b>{DATA.formats[f].name}</b>{line}</button>)}
       </fieldset>
-      {pick(0, 'Your hero')}
+      {watching && pilot('First bot', near, setNear)}
+      {pick(0, watching ? "First bot's hero" : 'Your hero')}
       <p><button onClick={() => go('decks')}>Build a deck</button></p>
-      <fieldset>
-        <legend>Your opponent</legend>
-        {BOTS.map((b) => <button key={b.id} className={`hero${bot === b.id ? ' on' : ''}`} aria-pressed={bot === b.id} onClick={() => setBot(b.id)}><b>{b.name}</b>{b.line}</button>)}
-      </fieldset>
-      {pick(1, 'Their hero')}
+      {pilot(watching ? 'Second bot' : 'Your opponent', bot, setBot)}
+      {pick(1, watching ? "Second bot's hero" : 'Their hero')}
       <div className="row">
-        <label>First turn <select value={first} onChange={(e) => setFirst(e.target.value as typeof first)}><option value="">Coin flip</option><option value="0">You</option><option value="1">Them</option></select></label>
+        <label>First turn <select value={first} onChange={(e) => setFirst(e.target.value as typeof first)}><option value="">Coin flip</option><option value="0">{watching ? 'First bot' : 'You'}</option><option value="1">{watching ? 'Second bot' : 'Them'}</option></select></label>
         <label><input type="checkbox" checked={arena} onChange={(e) => setArena(e.target.checked)} /> Play in an arena</label>
-        <button className="big-btn" onClick={start}>Start a duel</button>
+        <button className="big-btn" onClick={start}>{watching ? 'Watch the duel' : 'Start a duel'}</button>
       </div>
     </main>
   );
