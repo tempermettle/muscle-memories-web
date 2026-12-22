@@ -14,7 +14,7 @@ import type { Lesson, LessonStep, Scene, Spot } from './types';
 
 const WHERE: Record<Exclude<Spot, `card:${string}`>, string> = {
   hand: '.dz-fan', bar: '.action-bar', exchange: '.exchange', yourMettle: '.side-me .portrait-face', theirMettle: '.side-opp .portrait-face',
-  yourMemory: ".mine [data-zone='Memory']", yourWall: ".mine [data-zone='Wall']", theirSide: '.side-opp', theirMemory: ".theirs [data-zone='Memory']",
+  yourMemory: ".mine [data-zone='Memory']", yourWall: ".mine [data-zone='Wall']", theirWall: ".theirs [data-zone='Wall']", theirSide: '.side-opp', theirMemory: ".theirs [data-zone='Memory']",
   stand: '.side-me .stand', abilities: '.abilities', phases: '.phases', blade: '.side-me .counters',
 };
 const query = (s: Spot): string => (s.startsWith('card:') ? `.side-me [data-card='${s.slice(5)}'], .mine [data-card='${s.slice(5)}']` : WHERE[s as keyof typeof WHERE]);

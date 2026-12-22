@@ -96,6 +96,13 @@
 .tile.can { box-shadow: 0 0 0 2px var(--go), 0 0 10px color-mix(in srgb, var(--go) 50%, transparent); }
 .tile-tag { position: absolute; left: 4px; top: -8px; background: var(--pitch); color: #1d1b16; font: 600 9px/1.4 var(--mono); letter-spacing: .06em; padding: 0 4px; border-radius: 3px; }
 .tile.down { background: var(--back); border-color: var(--rule); color: transparent; }
+.bomb { position: relative; flex: 0 0 74px; height: 54px; padding: 0; display: grid; grid-template-rows: auto 1fr; text-align: left; background: #1d1b19; color: #f4f1ea; border: 2px solid var(--side-opp); border-radius: 14px; box-shadow: 0 2px 6px rgb(0 0 0 / .35); animation: snap var(--t-snap) ease-out; font: 600 10px/1.15 Inter, sans-serif; }
+.bomb.mine { border-color: var(--side-me); }
+.bomb .fuse { display: flex; gap: 4px; padding: 6px 7px 0; }
+.bomb .fuse i { width: 7px; height: 7px; border-radius: 50%; background: #ffb648; }
+.bomb .fuse i.out { opacity: .22; animation: fuse-out var(--t-fuse) ease-out; }
+.bomb .tile-name { padding: 3px 7px; }
+.bomb-atk { position: absolute; right: 7px; top: 3px; font: 400 15px/1 var(--serif); color: #ffb09c; }
 .tile.empty { background: none; border: 1.5px dashed var(--line); box-shadow: none; animation: none; }
 
 /* the stage */
@@ -103,6 +110,7 @@
 .exchange { display: flex; align-items: center; justify-content: center; gap: 22px; min-height: 150px; border-radius: 12px; padding: 4px; }
 .exchange .cw { --card-w: 132px; }
 .xc-card.enter { animation: slam var(--t-slam) var(--ease-slam) both; }
+.xc-card.enter.boom { animation: boom var(--t-boom) ease-in-out both; }
 .xc-math { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .xc-nums { display: flex; align-items: baseline; gap: 14px; font-family: var(--serif); line-height: 1; }
 .xc-atk, .xc-def { font-size: 64px; }
@@ -265,7 +273,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
 }
 @media (max-height: 960px) and (min-width: 640px) {
   .side-opp .fan { --card-w: 68px; }
-  .tile { height: 48px; }
+  .tile, .bomb { height: 48px; }
   .exchange { min-height: 130px; }
   .board { grid-template-rows: auto auto minmax(132px, 1fr) auto auto; padding-bottom: 8px; }
   .board { gap: 6px; padding-top: 4px; }
@@ -275,7 +283,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
 @media (max-height: 800px) and (min-width: 1024px) {
   .side-opp .fan { --card-w: 48px; padding-top: 16px; min-height: 0; }
   .portrait-face { width: 70px; height: 70px; } .portrait-hp { font-size: 32px; } .portrait-hp-label { bottom: 10px; }
-  .zone { padding: 2px 8px 6px; } .tile { height: 40px; } .tile-name { -webkit-line-clamp: 1; }
+  .zone { padding: 2px 8px 6px; } .tile, .bomb { height: 40px; } .tile-name { -webkit-line-clamp: 1; }
   .board { grid-template-rows: auto auto minmax(118px, 1fr) auto auto; gap: 4px; }
   .exchange { min-height: 110px; } .exchange .cw { --card-w: 88px; } .xc-atk, .xc-def { font-size: 44px; } .xc-math { gap: 2px; }
   .side-me .fan { --card-w: 104px; padding-bottom: 14px; } .stage-side { gap: 4px; } .arena span { display: none; }
@@ -310,7 +318,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .zone { padding: 3px 5px 6px; } .zone-head em { display: none; }
   .tiles { gap: 4px; }
   .tile { flex: 0 0 58px; min-width: 0; height: 44px; font-size: 9px; }
-  .tile.empty { flex: 1 1 20px; }
+  .tile.empty { flex: 1 1 20px; } .bomb { flex: 0 0 62px; height: 44px; font-size: 9px; } .bomb .fuse { padding: 5px 5px 0; } .bomb .tile-name { padding: 2px 5px; }
   .tile-top svg { width: 11px; height: 11px; } .tile-name { padding: 1px 4px; }
   .stage-side { gap: 5px 8px; }
   .stage-side .turn-chip { font-size: 17px; order: 1; } .menu { order: 2; } .menu > button { padding: 4px 9px; min-height: 40px; }
@@ -333,3 +341,4 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .sheet-cards { --card-w: 140px; gap: 10px; }
   .phases li { font-size: 9.5px; padding: 2px 7px; }
 }
+.sheet-cards .where { display: block; margin-top: 6px; text-align: center; color: var(--muted); font: 500 12px/1.3 Inter, sans-serif; }

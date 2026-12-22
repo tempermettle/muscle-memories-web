@@ -1,5 +1,6 @@
 import { DATA, cardData, deckList, heroData } from '../cards/library';
 import { cardDef } from '../cards/effects';
+import { afterConnect, canStick, goOff, stick, tick, bombsOf } from './bombs';
 import { blockLimit, blockPool, currentAtk, currentDef, defender } from './combat';
 import {
   activeArena, cardOf, cloneState, damage, decideByMettle, draw, emit, freshNext, freshTurn, moveCard, other, queue, shuffle,
@@ -44,7 +45,7 @@ export function newDuel(cfg: DuelConfig): Applied {
   const s: State = {
     version: 1, format: cfg.format, rng: cfg.seed | 0, arenaOn: cfg.arena ?? false,
     arena: cfg.heroes.flatMap((h) => heroData(h).arenas.map((a) => a.id)),
-    gearOff: cfg.gearOff ?? [false, false], cards, players, active: 0, turn: 0, phase: 'start', stack: [],
+    gearOff: cfg.gearOff ?? [false, false], cards, players, bombs: [], active: 0, turn: 0, phase: 'start', stack: [],
     resolving: null, combat: null, priority: null, tasks: [], decision: null, result: null, nextItem: 1,
     calmTurns: 0, mettleAtTurn: [players[0].mettle, players[1].mettle],
   };
@@ -98,7 +99,7 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
     case 'play': {
       const card = cardOf(s, m.uid);
       const def = cardDef(card.id);
-      const kind = card.kind === 'attack' ? 'attack' : card.kind === 'action' ? 'action' : card.kind === 'instant' ? 'instant' : 'reaction';
+      const kind = card.kind === 'attack' ? 'attack' : card.kind === 'action' || card.kind === 'bomb' ? 'action' : card.kind === 'instant' ? 'instant' : 'reaction';
       const target = def.counters ? (s.stack.find((i) => i.kind === 'action')?.id ?? null) : null;
       const item: StackItem = { id: s.nextItem++, kind, as: card.kind, p, uid: m.uid, src: card.id, from: m.from, target };
       moveCard(d, m.uid, m.from, 'stack', { reason: 'play' });
@@ -191,7 +192,7 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       if (m.uid) moveCard(d, m.uid, 'hand', 'wall', { reason: 'set' });
       return;
     case 'choose':
-      if (dec.kind === 'choose') queue(d, stepOf({ op: 'chosen', key: dec.key, picks: m.picks, ...(dec.held && { held: dec.held }), ...(dec.either && { either: dec.either }) }, p, dec.src));
+      if (dec.kind === 'choose') queue(d, stepOf({ op: 'chosen', key: dec.key, picks: m.picks, ...(dec.held && { held: dec.held }), ...(dec.either && { either: dec.either }), ...(dec.then && { then: dec.then }) }, p, dec.src));
       return;
     case 'callIt':
       decideByMettle(d, 'calledIt', p);
@@ -243,7 +244,7 @@ function declare(d: Draft, item: StackItem, a: Pick<Combat, 'baseAtk' | 'recover
   T.into = null;
   s.stack.push(item);
   s.combat = {
-    item: item.id, attacker: item.p, src: item.src, from: item.from, ...a, adapt: null, blockers: [], guards: [],
+    item: item.id, attacker: item.p, src: item.src, from: item.from, isBomb: false, ...a, adapt: null, blockers: [], guards: [],
     atkMods: T.next.atk ? [{ src: 'Set up earlier', n: T.next.atk }] : [],
     firstThisTurn: s.players[0].turn.attacks + s.players[1].turn.attacks === 1, drawIfFull: T.next.drawIfFull,
   };
@@ -282,11 +283,19 @@ function exec(d: Draft, t: Task): void {
       startTurn(d, p);
       return;
     case 'askMain':
+      // A bomb that burned down goes off as soon as the stack is empty.
+      if (goOff(d)) return;
       if (s.phase !== 'main') {
         s.phase = 'main';
         emit(d, p, { e: 'phase', phase: 'main' });
       }
       s.decision = { kind: 'main', p: s.active };
+      return;
+    case 'bombsGo':
+      if (s.bombs.some((b) => b.fuse <= 0)) {
+        queue(d, t);
+        goOff(d);
+      }
       return;
     case 'askWindow':
       s.decision = { kind: 'window', p, at: t.at };
@@ -314,7 +323,8 @@ function exec(d: Draft, t: Task): void {
       s.priority = null;
       const item = s.stack.pop();
       if (!item) {
-        queue(d, stepOf({ op: 'askMain' }, s.active));
+        // Bombs can go off before the main phase starts. Then the turn just carries on.
+        if (s.phase === 'main') queue(d, stepOf({ op: 'askMain' }, s.active));
         return;
       }
       s.resolving = item;
@@ -376,10 +386,11 @@ function startTurn(d: Draft, p: PlayerId): void {
     emit(d, p, { e: 'counters', what: 'tether', n: 0 });
   }
   stand(d, p, 'turn');
+  tick(d, bombsOf(s, p).map((b) => b.uid));
   if (inBloodRage(s, p)) damage(d, p, 2, 'blood-rage', p);
   if (activeArena(s) === 'rooftops' && !P.wall.length) draw(d, p, 1, 'rooftops');
   if (s.result) return;
-  queue(d, stepOf({ op: 'askWindow', at: 'start' }, other(p)), stepOf({ op: 'askMain' }, p));
+  queue(d, stepOf({ op: 'bombsGo' }, p), stepOf({ op: 'askWindow', at: 'start' }, other(p)), stepOf({ op: 'askMain' }, p));
 }
 
 function endTurn(d: Draft, p: PlayerId): void {
@@ -408,7 +419,10 @@ function resolveItem(d: Draft, item: StackItem): void {
   }
   const def = cardDef(src);
   if (item.target !== null && !s.stack.some((i) => i.id === item.target)) emit(d, p, { e: 'fizzle', item });
-  if (item.as === 'defenceReaction' && s.combat) s.combat.guards.push({ src, p, n: cardData(src).def });
+  if (item.as === 'defenceReaction' && s.combat) {
+    const less = s.combat.isSuper ? 0 : (cardDef(s.combat.src).guardLess ?? 0);
+    s.combat.guards.push({ src, p, n: Math.max(0, cardData(src).def - less) });
+  }
   queue(d, ...ops(item.as === 'memory' ? def.memory!.ops : def.resolve, p, src), stepOf({ op: 'finishItem' }, p));
 }
 
@@ -423,12 +437,14 @@ function strike(d: Draft, item: StackItem): void {
   const dealt = Math.max(0, atk - def);
   const full = dealt === 0;
   emit(d, p, { e: 'resolve', item, outcome: full ? 'full' : def > 0 ? 'blocked' : 'hit', atk, def, damage: dealt });
-  P.turn.chainReady = !(full && !c.isSuper && cardDef(item.src).poke);
-  P.turn.shadowReady = !c.isSuper && c.recovery === 0;
+  if (!c.isBomb) { // A bomb never opens a Chain Link, or closes one.
+    P.turn.chainReady = !(full && !c.isSuper && cardDef(item.src).poke);
+    P.turn.shadowReady = !c.isSuper && c.recovery === 0;
+  }
   if (!full) P.turn.hit = true;
   damage(d, other(p), dealt, item.src, p);
   if (s.result) return;
-  if (full && has(s, p, 'arielle-salt') && P.blade) {
+  if (full && !c.isBomb && has(s, p, 'arielle-salt') && P.blade) {
     P.blade = false;
     emit(d, p, { e: 'counters', what: 'blade', n: 0 });
   }
@@ -450,6 +466,8 @@ function strike(d: Draft, item: StackItem): void {
       theirs.push(...ops(perfect, g.p, g.src));
     }
   }
+  if (full && activeArena(s) === 'ember-field') theirs.push({ op: 'damage', to: 'opp', n: 1, p, src: 'ember-field' });
+  afterConnect(d, p, !full, c.isBomb);
   queue(d, ...ops(mine, p, item.src), ...theirs);
 }
 
@@ -473,9 +491,10 @@ function finishAttack(d: Draft, item: StackItem): void {
 function finishItem(d: Draft, item: StackItem): void {
   const { s } = d;
   const T = s.players[item.p].turn;
-  if (item.kind === 'action') T.chainReady = true;
+  if (item.kind === 'action') T.chainReady = item.as !== 'bomb';
   if (item.uid && item.as !== 'memory') T.shadowReady = cardData(item.src).recovery === 0;
-  if (item.uid) leaveStack(d, item);
+  if (item.as === 'bomb' && canStick(s, other(item.p))) stick(d, item.uid!, 'stack', other(item.p), 'throw');
+  else if (item.uid) leaveStack(d, item);
   emit(d, item.p, { e: 'resolve', item, outcome: 'done', atk: 0, def: 0, damage: 0 });
   s.resolving = null;
 }

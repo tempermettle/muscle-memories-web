@@ -4,7 +4,7 @@ import { abilityDef, blood, bloodBonus, type Op, type PlayerId, type State, type
 
 /** Rough value of an effect, counted in Mettle. */
 const OPS: Record<Op['op'], (o: Op) => number> = {
-  draw: (o) => 0.9 * (o as { n: number }).n,
+  draw: (o) => 0.9 * (o as { n: number }).n + 0.4 * ((o as { perBomb?: number }).perBomb ?? 0),
   damage: (o) => ((o as { to: string }).to === 'opp' ? 1 : -1) * (o as { n: number }).n,
   null: () => 0.7,
   rattle: (o) => 0.9 * (o as { n: number }).n,
@@ -30,6 +30,14 @@ const OPS: Record<Op['op'], (o: Op) => number> = {
   // Half the time the condition won't hold.
   when: (o) => 0.5 * opsWorth((o as { then: Op[] }).then),
   either: (o) => Math.max(...(o as { options: { ops: Op[] }[] }).options.map((x) => opsWorth(x.ops))),
+  burn: (o) => 0.8 * opsWorth((o as { then: Op[] }).then) - 0.4,
+  plant: () => 2,
+  passBack: () => 0,
+  tickOne: () => 1,
+  tickAll: () => 1.2,
+  throwBombs: () => 3.5,
+  lightAll: () => 4,
+  lookHand: () => 0.3,
   keepOneMemory: () => -1.5,
   memoryToDeck: () => 0,
 };
@@ -54,7 +62,7 @@ export function swing(s: State, p: PlayerId, id: string): number {
 export function keep(id: string): number {
   const c = cardData(id);
   const d = cardDef(id);
-  if (c.kind === 'attack') return (c.atk ?? 0) + 0.6 * opsWorth(d.onHit) + (d.undertow ? 0.3 : 0) + (d.goesTo === 'wall' ? 1.2 : 0) + 0.8 * opsWorth(d.onConnect) + opsWorth(d.onPlay) - 0.6 * c.startup - 0.3 * c.recovery;
+  if (c.kind === 'attack' || c.kind === 'bomb') return (c.atk ?? 0) + 0.6 * opsWorth(d.onHit) + (d.undertow ? 0.3 : 0) + (d.goesTo === 'wall' ? 1.2 : 0) + 0.8 * opsWorth(d.onConnect) + opsWorth(d.onPlay) - 0.6 * c.startup - 0.3 * c.recovery;
   if (c.kind === 'defenceReaction') return c.def + (d.goesTo === 'wall' ? 1 : 0) + 0.7 * opsWorth(d.resolve) + 0.4 * opsWorth(d.perfectGuard);
   if (c.kind === 'instant') return 2.6 + opsWorth(d.resolve) - 0.8 * c.startup;
   return c.kind === 'attackReaction' ? 3.4 : c.def; // Reactions that find no Action are blockers.

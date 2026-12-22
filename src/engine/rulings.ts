@@ -19,4 +19,6 @@ export const RULINGS = {
   tatamiReturnsToWall: true,
   /** "Defence Reactions can't be played" also stops a ◆ Reaction (defence). */
   noDefenceStopsMemoryAbilities: true,
+  /** Plant and pass back follow a fighter's attack, not a bomb's. */
+  bombHitsMoveBombs: false,
 } as const;

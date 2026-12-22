@@ -1,9 +1,11 @@
 import { cardData } from '../cards/library';
+import { armed, bombsInHand, bombsOf, canStick, launch, moveBomb, passable, plantable, stick, tick } from './bombs';
 import {
   activeArena, attackOnStack, damage, draw, emit, moveCard, other, queue, random, stand, topOfDeck, topToMemory, wallRoom,
   type Draft,
 } from './core';
 import { cardDef } from '../cards/effects';
+import { abilityDef } from './heroes';
 import { RULINGS } from './rulings';
 import type { ChoiceKey, Op, PlayerId, StackItem, Task, Uid } from './types';
 
@@ -49,7 +51,7 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
   const foe = other(p);
   switch (t.op) {
     case 'draw':
-      draw(d, p, t.n, src);
+      draw(d, p, t.n + Math.min(t.perBomb ?? 0, bombsOf(s, p, foe).length), src);
       return;
     case 'damage':
       damage(d, t.to === 'opp' ? foe : p, t.n, src, p);
@@ -110,7 +112,7 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
       return;
     case 'attackBonus':
       if (!s.combat) return;
-      if (t.atk) s.combat.atkMods.push({ src: cardData(src).name, n: t.atk });
+      if (t.atk) s.combat.atkMods.push({ src: s.resolving?.uid === null ? abilityDef(src).name : cardData(src).name, n: t.atk });
       if (t.guardCrush) s.combat.guardCrush.push(t.guardCrush);
       return;
     case 'blockerBonus':
@@ -141,12 +143,38 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
       choose(d, p, src, 'swapHand', P.hand, 0, Math.min(t.n, P.memory.length));
       return;
     case 'when': {
-      const yes = t.cond === 'tethered' ? P.tether : t.cond === 'sprung' ? s.resolving?.from === 'wall' : Boolean(s.combat?.undertow);
+      const yes = t.cond === 'tethered' ? P.tether : t.cond === 'sprung' ? s.resolving?.from === 'wall' : t.cond === 'bomb' ? Boolean(s.combat?.isBomb) : Boolean(s.combat?.undertow);
       if (yes) queue(d, ...t.then.map((o) => ({ ...o, p, src })));
       return;
     }
     case 'either':
       s.decision = { kind: 'choose', p, key: 'either', src, options: t.options.map((_, i) => String(i)), min: 1, max: 1, either: t.options };
+      return;
+    case 'burn':
+      if (P.memory.length) s.decision = { kind: 'choose', p, key: 'burn', src, options: [...P.memory], min: 0, max: 1, then: t.then };
+      return;
+    case 'plant':
+      choose(d, p, src, 'plant', plantable(s, p), 0, 1);
+      return;
+    case 'passBack':
+      choose(d, p, 'pass-back', 'passBack', passable(s, p), 0, 1);
+      return;
+    case 'tickOne':
+      choose(d, p, src, 'tickOne', bombsOf(s, p).map((b) => b.uid), 1, 1);
+      return;
+    case 'tickAll':
+      tick(d, bombsOf(s, p).map((b) => b.uid));
+      return;
+    case 'throwBombs':
+      // With nothing there to set off, the point is to throw at least one.
+      if (canStick(s, foe)) choose(d, p, src, 'throwBombs', [...bombsInHand(s, p), ...(t.wall ? armed(s, p) : [])], bombsOf(s, p, foe).length ? t.min : Math.max(1, t.min), t.max);
+      return;
+    case 'lightAll':
+      for (const b of bombsOf(s, p, foe)) while (b.fuse > 0) tick(d, [b.uid]);
+      return;
+    case 'lookHand':
+      // Nothing to pick: it only shows you the cards.
+      if (s.players[foe].hand.length) s.decision = { kind: 'choose', p, key: 'lookHand', src, options: [...s.players[foe].hand], min: 0, max: 0 };
       return;
     case 'keepOneMemory':
       if (P.memory.length > 1) choose(d, p, src, 'keepOneMemory', P.memory, 1, 1);
@@ -201,6 +229,26 @@ export function runChosen(d: Draft, t: Extract<Task, { op: 'chosen' }>): void {
       for (const b of back) returnBlocker(d, b, 'guardCrush');
       return;
     }
+    case 'burn':
+      if (!picks.length) return;
+      for (const u of picks) moveCard(d, u, 'memory', 'grave', { reason: 'burn' });
+      queue(d, ...(t.then ?? []).map((o) => ({ ...o, p, src })));
+      return;
+    case 'plant':
+      for (const u of picks) moveBomb(d, u, 'plant');
+      return;
+    case 'passBack':
+      for (const u of picks) moveBomb(d, u, 'pass');
+      return;
+    case 'tickOne':
+      tick(d, picks);
+      return;
+    case 'throwBombs':
+      for (const u of picks) stick(d, u, P.hand.includes(u) ? 'hand' : 'wall', other(p), 'throw');
+      return;
+    case 'bombOrder':
+      launch(d, picks[0]!);
+      return;
     case 'swapHand':
       if (picks.length) choose(d, p, src, 'swapMemory', P.memory, picks.length, picks.length, picks);
       return;

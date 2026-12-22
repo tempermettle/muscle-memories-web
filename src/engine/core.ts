@@ -15,7 +15,7 @@ export const freshNext = (): NextAttack => ({ atk: 0, less: 0, drawIfFull: 0, gu
 export function freshTurn(): TurnFlags {
   return {
     attacks: 0, hit: false, next: freshNext(), chainLess: 0, noRecoveryLess: 0,
-    chainReady: false, shadowReady: false, galeForce: false, used: [], into: null, cheapLink: false, cantStand: false, guardBroke: false,
+    chainReady: false, shadowReady: false, galeForce: false, used: [], into: null, cheapLink: false, booms: 0, cantStand: false, guardBroke: false,
   };
 }
 
@@ -36,6 +36,7 @@ export function cloneState(s: State): State {
     ...s,
     arena: [...s.arena],
     players: [clonePlayer(s.players[0]), clonePlayer(s.players[1])],
+    bombs: s.bombs.map((b) => ({ ...b })),
     stack: s.stack.map(cloneItem),
     resolving: s.resolving && cloneItem(s.resolving),
     combat: s.combat && {
@@ -80,7 +81,7 @@ export function queue(d: Draft, ...tasks: Task[]): void {
 
 /* ------------------------------------------------------------------ zones */
 
-const isPublic = (z: Zone) => z === 'memory' || z === 'grave' || z === 'stack' || z === 'block';
+const isPublic = (z: Zone) => z === 'memory' || z === 'grave' || z === 'stack' || z === 'block' || z === 'bomb';
 
 export interface MoveOptions { faceUp?: boolean; guard?: true; bottom?: boolean; reason: string }
 
@@ -90,7 +91,7 @@ function take(P: PlayerState, uid: Uid, from: Zone): boolean {
     if (i < 0) throw new Error(`${uid} is not in the wall`);
     return P.wall.splice(i, 1)[0]!.faceUp;
   }
-  if (from === 'stack' || from === 'block') return true;
+  if (from === 'stack' || from === 'block' || from === 'bomb') return true;
   const zone = P[from];
   const i = zone.indexOf(uid);
   if (i < 0) throw new Error(`${uid} is not in ${from}`);
@@ -108,7 +109,7 @@ export function moveCard(d: Draft, uid: Uid, from: Zone, to: Zone, o: MoveOption
   else if (to === 'deck') {
     if (o.bottom === false) P.deck.unshift(uid);
     else P.deck.push(uid);
-  } else if (to !== 'stack' && to !== 'block') P[to].push(uid);
+  } else if (to !== 'stack' && to !== 'block' && to !== 'bomb') P[to].push(uid);
   emit(d, owner, { e: 'move', uid, owner, from, to, faceUp: wasUp || faceUp, reason: o.reason });
 }
 

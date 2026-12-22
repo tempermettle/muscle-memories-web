@@ -54,3 +54,21 @@ Questions the printed rules don't settle, and what the app does for now. Values 
 | Undertow says "the defender does this instead". Whose deck? | The defender's own, into their own Memory. |
 | Can you Swap no cards? | Yes. "Up to" includes none. |
 | Does Sanzu Riverbank draw for countering an Action? | No, only an attack. |
+
+## Art Tillery
+
+| Question | What the app does |
+| --- | --- |
+| Does a stuck bomb use a place in the wall? | No. It sits on top, stays if the card under it leaves, and is never "a random wall card". |
+| Can a bomb stick to an empty wall? | No. If the wall empties while the throw is on the stack, the bomb goes to the graveyard. |
+| When does a bomb at 0 attack? | As soon as the stack is empty. If several are due, their owner picks the order. |
+| Who controls a bomb that was passed back? | Whoever is attacking with it: the player who passed it. They draw from Firecracker, and Art's hand is Rattled by Smoke Bomb. |
+| Does a passed-back bomb keep its fuse? | Yes, and it still ticks at the start of Art's turn. Art can plant it again. |
+| Can a bomb's own hit plant or pass back another bomb? | No. Only a fighter's attack does. |
+| Does "the next attack you declare" apply to a bomb? | No. Nobody declares it, so Blood, Blades and set-up bonuses aren't used either. |
+| Does a bomb close an open Chain Link? | No. It never opens one, and never takes one away. |
+| Where does a countered bomb go? | To the graveyard, whether it was being thrown or going off. |
+| Does Updraft have to tick a bomb? | Yes, if there is a live one, even one in Art's own wall. |
+| Does "the first attack you declared" on Flare Strike count bombs? | No. |
+| Which of Firestorm's bombs go off? | Every live bomb of his in their wall, whatever its fuse. |
+| Can Eye of the Storm answer a passed-back bomb? | Yes. It is an attack on him. |

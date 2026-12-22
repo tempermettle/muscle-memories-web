@@ -11,7 +11,7 @@ import { Teller } from './describe';
 import { DragLayer, DropZone, type Dragged, type DragRules, type Target } from './drag';
 import { isFree, moveOf, needs, pitchable, startAbility, skims, startChain, startMemory, startPlay, toggle, togglePitch, type Draft } from './draft';
 import { useMoments } from './Moments';
-import { Abilities, FoeHand, Hand, Piles, Portrait, Tile, Zone, type Mark } from './pieces';
+import { Abilities, BombTile, FoeHand, Hand, Piles, Portrait, Tile, Zone, type Mark } from './pieces';
 import { speedFactor, type Settings } from './settings';
 import { Browse, ChoiceSheet, HeroSheet, Sheet } from './Sheets';
 import { Exchange, Tracker } from './Stage';
@@ -29,6 +29,8 @@ export interface LessonHooks {
 
 type Open = { is: 'log' } | { is: 'review' } | { is: 'hero'; p: PlayerId } | { is: 'grave' | 'memory'; p: PlayerId };
 const FOE: PlayerId = 1;
+
+const kindOfDraft = (v: View, d: Draft | null) => (d?.k === 'play' ? cardData(v.cards[d.uid]!.id).kind : null);
 
 /** The hand as it would be after standing again, to light up what you could chain into. */
 function afterStanding(v: View): View | null {
@@ -50,7 +52,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
 }) {
   const duel = useDuel(match, settings, lesson?.paused ?? false);
   const { view: v } = duel;
-  const dec = v.decision?.p === ME ? v.decision : null;
+  const dec = v.decision?.p === ME && !duel.passing ? v.decision : null;
   const t = useMemo(() => new Teller(v, ME, foeName), [v, foeName]);
   const fx = useMoments(duel.history, t, ME, speedFactor(settings));
   const { say } = fx;
@@ -157,7 +159,9 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
       if (draft?.k === 'block') return (c.from === 'hand' || canGuard(c.uid)) && to === 'stage' && !draft.uids.includes(c.uid) ? 'Block' : null;
       if (draft?.k === 'set') return c.from === 'hand' && to === 'wall' ? 'Set' : null;
       if (c.from === 'hand' && to === 'memory' && canPitch.has(c.uid) && draft && 'pitch' in draft && !draft.pitch.includes(c.uid)) return 'Pitch';
-      if (to !== 'stage' || explain(v, ME, c.uid, c.from)) return null;
+      const bomb = c.from !== 'memory' && cardData(v.cards[c.uid]!.id).kind === 'bomb';
+      if ((to !== 'stage' && !(to === 'theirWall' && bomb)) || explain(v, ME, c.uid, c.from)) return null;
+      if (bomb) return 'Throw';
       return c.from === 'memory' ? 'Use ◆' : 'Play';
     },
     drop(c, to) {
@@ -199,7 +203,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     return out;
   }, [v, P, draft, dec, canPitch, chained]);
 
-  const draggable = (uid: Uid, from: Dragged['from']) => Boolean(dec) && (['stage', 'memory', 'wall'] as const).some((z) => rules.label({ uid, from }, z));
+  const draggable = (uid: Uid, from: Dragged['from']) => Boolean(dec) && (['stage', 'memory', 'wall', 'theirWall'] as const).some((z) => rules.label({ uid, from }, z));
   const memoryMark = (u: Uid): Mark => (draft && need!.memory && 'memory' in draft && draft.memory.includes(u) ? { selected: true, tag: 'PAY' } : {});
   const usable = (u: Uid) => !draft && Boolean(cardData(v.cards[u]!.id).memoryAbility) && !explain(v, ME, u, 'memory');
 
@@ -216,7 +220,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   if (v.result) {
     title = v.result.winner === null ? 'A draw' : v.result.winner === ME ? 'You win' : `${foe} wins`;
   } else if (!dec) {
-    title = `${foe}'s ${v.active === FOE ? 'turn' : 'move'}`;
+    title = duel.passing && v.stack.length ? t.src(v.stack.at(-1)!.src) : `${foe}'s ${v.active === FOE ? 'turn' : 'move'}`;
   } else if (draft?.k === 'block') {
     const through = Math.max(0, currentAtk(blocking.length ? withBlockers(v, blocking) : v) - currentDef(v) - blocking.reduce((n, u) => n + cardData(v.cards[u]!.id).def, 0));
     title = `Block ${t.src(v.combat!.src)}?`;
@@ -239,7 +243,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
       draft.k === 'chain' && draft.into ? 'It has to be your next attack.' : '',
     ].filter(Boolean).join(' ') || 'Free to play.';
     const kind = draft.k === 'play' ? cardData(v.cards[draft.uid]!.id).kind : '';
-    primary = { label: kind === 'attack' ? 'Attack' : draft.k === 'chain' ? 'Go again' : draft.k === 'play' ? 'Play it' : 'Use it', act: () => commit(moveOf(draft)) };
+    primary = { label: kind === 'attack' ? 'Attack' : kind === 'bomb' ? 'Throw it' : draft.k === 'chain' ? 'Go again' : draft.k === 'play' ? 'Play it' : 'Use it', act: () => commit(moveOf(draft)) };
     others.push({ label: 'Cancel', act: () => setDraft(null) });
   } else if (dec.kind === 'main') {
     title = P.stood ? 'Your turn' : 'Go again?';
@@ -261,6 +265,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     text = 'You can play an Instant now.';
     primary = { label: 'Pass', act: () => commit({ t: 'pass' }) };
   }
+  if (kindOfDraft(v, draft) === 'bomb') text += ' It sticks to their wall. This is your move for the turn, and it never opens a Chain Link.';
   const plannedId = draft?.k === 'play' || draft?.k === 'memory' ? v.cards[draft.uid]!.id : null;
   const words = plannedId ? (draft!.k === 'memory' ? [cardData(plannedId).memoryAbility!] : cardData(plannedId).text) : [];
 
@@ -347,6 +352,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     );
     const wall = (
       <Zone title="Wall" count={`${Q.wall.length}/${wallLimit(v, p)}`} note={mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : 'only you see these') : 'face down'}>
+        {v.bombs.filter((b) => b.wall === p).map((b) => <BombTile key={b.uid} v={v} bomb={b} me={ME} onHover={setHover} onPick={() => pin(v.cards[b.uid]!.id)} />)}
         {Q.wall.map((w, i) => (
           <Tile key={mine ? w.uid : i} v={v} uid={w.uid} from="wall" faceUp={w.faceUp} guard={w.guard} onHover={setHover} onPick={() => (mine ? tapWall(w.uid) : pin(v.cards[w.uid]!.id))}
             mark={mine && draft?.k === 'ability' && draft.wall.includes(w.uid) ? { selected: true, tag: 'VENT' } : mine && blocking.includes(w.uid) ? { selected: true, tag: 'BLOCK' } : mine && canGuard(w.uid) ? { tag: 'CAN BLOCK' } : {}}
@@ -363,7 +369,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     );
     return (
       <div className={`zones ${mine ? 'mine' : 'theirs'}`}>
-        {mine ? <><DropZone to="wall">{wall}</DropZone><DropZone to="memory">{memory}</DropZone></> : <>{wall}{memory}</>}
+        {mine ? <><DropZone to="wall">{wall}</DropZone><DropZone to="memory">{memory}</DropZone></> : <><DropZone to="theirWall">{wall}</DropZone>{memory}</>}
       </div>
     );
   };

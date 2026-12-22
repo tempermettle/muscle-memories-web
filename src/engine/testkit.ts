@@ -2,6 +2,7 @@
 import { cardData } from '../cards/library';
 import { apply } from './engine';
 import { chainLinkPrice, explain, explainAbility, explainChainLink, suggestPlay } from './legal';
+import { abilityDef } from './heroes';
 import { position, type Side } from './position';
 import type { DuelConfig, GameEvent, Move, PlayerId, State, Uid } from './types';
 
@@ -48,8 +49,9 @@ export class Table {
     return this.do({ t: 'memory', uid: this.uid(p, 'memory', id), pitch: pitch.map((c) => this.uid(p, 'hand', c)) });
   }
   ability(id: string, wall: string[] = [], pitch?: string): this {
+    const p = this.who;
     return this.do({
-      t: 'ability', id, memory: [], wall: wall.map((c) => this.uid(this.who, 'wall', c)),
+      t: 'ability', id, memory: this.P(p).memory.slice(0, abilityDef(id).memory(this.s, p)), wall: wall.map((c) => this.uid(this.who, 'wall', c)),
       ...(pitch && { pitch: [this.uid(this.who, 'hand', pitch)] }),
     });
   }

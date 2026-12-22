@@ -1,5 +1,5 @@
 import { cardData } from '../cards/library';
-import { blood, type Move, type PlayerId, type State } from '../engine';
+import { blood, bombsOf, type Move, type PlayerId, type State } from '../engine';
 
 /** One of Johnny's combos: what he's building, and how he knows it landed. */
 export interface Plan {
@@ -54,6 +54,17 @@ export const PLANS: Plan[] = [
       return c !== null && c.attacker === p && ['full-draw', 'ankle-cutter'].includes(c.src) && P.tether && P.turn.cheapLink
         && after.players[p === 0 ? 1 : 0].mettle < before.players[p === 0 ? 1 : 0].mettle;
     },
+  },
+  {
+    hero: 'art-tillery',
+    name: 'Firestorm',
+    piece: (id) => (cardData(id).kind === 'bomb' ? 1.6 : id === 'wind-up' ? 1.2 : id === 'pilot-light' ? 0.6 : 0),
+    ready: (s, p) => {
+      const P = s.players[p];
+      const held = [...P.hand, ...P.wall.map((w) => w.uid)].filter((u) => cardData(s.cards[u]!.id).kind === 'bomb').length;
+      return Math.min(1, 0.4 * Math.min(2, held + 1.5 * bombsOf(s, p, p === 0 ? 1 : 0).length) + 0.07 * Math.min(3, P.memory.length));
+    },
+    landed: (before, _m, after, p) => before.active === p && after.turn === before.turn && before.players[p].turn.booms < 2 && after.players[p].turn.booms >= 2,
   },
 ];
 

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { cardData, heroData } from '../cards/library';
-import { abilitiesOf, blood, explainAbility, inBloodRage, isHidden, type PlayerId, type Uid, type View } from '../engine';
+import { abilitiesOf, ownerOf, blood, explainAbility, inBloodRage, isHidden, type Bomb, type PlayerId, type Uid, type View } from '../engine';
 import { CardBack, CardFace, cardLabel, elementColour, ElementIcon } from '../ui/CardFace';
 import { useDrag, type DragFrom } from './drag';
 
@@ -132,7 +132,7 @@ export function Abilities({ v, me, armed, onPick }: { v: View; me: PlayerId; arm
       {abilitiesOf(v, me).map((a) => {
         const why = explainAbility(v, me, a.id);
         const vent = a.vent(v, me);
-        const price = [a.pitch ? 'pitch 1' : '', a.memory(v) ? `${a.memory(v)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : a.how === 'reaction' ? 'Reaction' : ''].filter(Boolean).join(', ') || 'free';
+        const price = [a.pitch ? 'pitch 1' : '', a.memory(v, me) ? `${a.memory(v, me)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : a.how === 'reaction' ? 'Reaction' : ''].filter(Boolean).join(', ') || 'free';
         return (
           <button key={a.id} className={`ability${a.isSuper ? ' super' : ''}${armed === a.id ? ' armed' : ''}`} aria-disabled={why !== null} title={why ? `Why not: ${why.text}` : undefined} onClick={() => onPick(a.id)}>
             {a.name}<span className="price">{price}</span>
@@ -162,6 +162,24 @@ export function Tile({ v, uid, from, faceUp, guard = false, mark = {}, onPick, o
       <span className="tile-top"><ElementIcon el={c.element} />{c.memoryAbility && from === 'memory' && <span className="live">◆</span>}{from === 'wall' && faceUp && <span style={{ fontSize: 9 }}>{guard ? 'can block' : 'face up'}</span>}</span>
       <span className="tile-name">{c.name}</span>
       {(mark.tag || can) && <span className="tile-tag">{mark.tag ?? 'USE'}</span>}
+    </button>
+  );
+}
+
+/** A live bomb, stuck on top of a wall. One dot for each fuse counter it came with. */
+export function BombTile({ v, bomb, me, onPick, onHover }: { v: View; bomb: Bomb; me: PlayerId; onPick: () => void; onHover: Hover }) {
+  const c = cardData(v.cards[bomb.uid]!.id);
+  const dots = Math.max(c.fuse ?? 1, bomb.fuse);
+  const mine = ownerOf(v, bomb.uid) === me;
+  const left = `${bomb.fuse} fuse counter${bomb.fuse === 1 ? '' : 's'} left`;
+  return (
+    <button type="button" className={`bomb ${mine ? 'mine' : 'theirs'}${bomb.fuse <= 1 ? ' soon' : ''}`} data-card={c.id} data-bomb={bomb.uid} style={{ '--el': elementColour(c.element) } as CSSProperties}
+      aria-label={`Live bomb: ${cardLabel(c)}. ${left}. Stuck to ${bomb.wall === me ? 'your' : 'their'} wall`} title={left} onClick={onPick}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && onHover(c.id)} onPointerLeave={() => onHover(null)}
+      onFocus={(e) => e.currentTarget.matches(':focus-visible') && onHover(c.id)} onBlur={() => onHover(null)}>
+      <span className="fuse" aria-hidden="true">{Array.from({ length: dots }, (_, i) => <i key={i} className={i < bomb.fuse ? 'lit' : 'out'} />)}</span>
+      <span className="tile-name">{c.name}</span>
+      <span className="bomb-atk" aria-hidden="true">{c.atk}</span>
     </button>
   );
 }

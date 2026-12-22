@@ -16,7 +16,8 @@ export class Teller {
   /** A stack item or effect source: a card, an ability or an arena. */
   src(id: string): string {
     const base = id.split(':')[0]!;
-    if (base === 'blood-rage') return 'Blood Rage';
+    const own: Record<string, string> = { 'blood-rage': 'Blood Rage', plant: 'Plant a bomb', 'pass-back': 'Pass it back', bomb: 'Bombs away' };
+    if (own[base]) return own[base]!;
     for (const find of [() => cardData(base).name, () => abilityDef(base).name, () => arenaData(base).name]) {
       try { return find(); } catch { /* try the next kind */ }
     }
@@ -68,6 +69,14 @@ export class Teller {
           return say('Tether', e.n ? `${this.does(p, 'tether')} ${who}.` : `${p === this.me ? 'Your' : this.whose(p)} tether lets go.`);
         }
         return e.n === 4 ? say('Blood Rage', `${this.does(p, 'enter')} Blood Rage.`) : null;
+      case 'stick': {
+        const wall = `${this.whose(e.wall)} wall`;
+        const name = this.card(e.uid);
+        if (e.how === 'pass') return say('Pass back', `${this.does(p, 'pass')} ${name} back to ${wall}.`);
+        return say(e.how === 'plant' ? 'Plant' : 'Bomb', e.how === 'plant' ? `${this.does(p, 'plant')} ${name} in ${wall}.` : `${name} sticks to ${wall}.`);
+      }
+      case 'fuse': return e.n ? say('Fuse', `${this.card(e.uid)} burns down to ${e.n}.`) : null;
+      case 'bombOff': return say('Boom', `${this.src(e.item.src)} goes off in ${this.whose(p === 0 ? 1 : 0)} wall!`, e.item.src);
       case 'move': return this.moveLine(e, say);
       case 'duelEnd': return {
         side: 'sys', verb: 'End',
@@ -83,6 +92,7 @@ export class Teller {
     const their = p === this.me ? 'your' : 'their';
     const step = `${e.from}>${e.to}`;
     if (e.reason === 'null') return say('Null', `${name} is destroyed from ${this.whose(p)} Memory.`);
+    if (e.reason === 'burn') return say('Burn', `${this.does(p, 'burn')} ${name} from Memory.`);
     if (e.reason === 'rattle') return say('Rattle', `${p === this.me ? name : 'A card'} is knocked from ${this.whose(p)} hand into ${their} wall.`);
     if (step === 'hand>wall') return say('Set', `${this.does(p, 'set')} ${p === this.me ? name : 'a card'} in ${their} wall.`);
     if (step === 'wall>deck' && e.reason !== 'vent') return say('Wall', `${p === this.me ? name : 'A card'} goes from ${this.whose(p)} wall to the bottom of ${their} deck.`);

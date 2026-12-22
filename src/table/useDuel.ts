@@ -51,12 +51,17 @@ export interface DuelControl {
   history: GameEvent[][];
   steps: Step[];
   thinking: boolean;
+  /** The table is about to pass for you. */
+  passing: boolean;
   canUndo: boolean;
   held: boolean;
   hold(): void;
   play(m: Move): void;
   undo(): void;
 }
+
+/** How long a new attack stays on the table before passes nobody chose can resolve it. */
+const LAND = 700;
 
 export function useDuel(match: Match, settings: Settings, paused: boolean): DuelControl {
   const { start, foe, save, skipSet } = match;
@@ -96,7 +101,12 @@ export function useDuel(match: Match, settings: Settings, paused: boolean): Duel
   useEffect(() => {
     if (decider === undefined || paused) return;
     const n = steps.length;
+    const landing = steps.at(-1)?.events.some((e) => e.e === 'declare' || e.e === 'bombOff') ? LAND * speedFactor(settings) : 0;
     if (decider === ME) {
+      if (passing && landing) {
+        const wait = window.setTimeout(() => push({ t: 'pass' }, ME, true, n), landing);
+        return () => clearTimeout(wait);
+      }
       if (passing) push({ t: 'pass' }, ME, true, n);
       else if (setting) push({ t: 'set', uid: null }, ME, true, n);
       return;
@@ -106,12 +116,12 @@ export function useDuel(match: Match, settings: Settings, paused: boolean): Duel
     const asked = performance.now();
     void foe(state, latest.current).then(({ move, why }) => {
       if (!live) return;
-      // A pass has nothing to show, so it doesn't wait. Time spent thinking counts toward the pause.
-      const pause = move.t === 'pass' ? 0 : settings.botDelay * speedFactor(settings) - (performance.now() - asked);
+      // A pass has nothing to show, so it only waits for the attack to land. Time spent thinking counts toward the pause.
+      const pause = (move.t === 'pass' ? landing : settings.botDelay * speedFactor(settings)) - (performance.now() - asked);
       timer = window.setTimeout(() => push(move, decider, false, n, why), Math.max(0, pause));
     });
     return () => { live = false; clearTimeout(timer); };
-  }, [state, decider, passing, setting, foe, paused, settings, push, steps.length]);
+  }, [state, decider, passing, setting, foe, paused, settings, push, steps]);
 
   const view = useMemo(() => viewFor(state, ME), [state]);
   const seen = useRef(new WeakMap<GameEvent[], GameEvent[]>());
@@ -123,6 +133,7 @@ export function useDuel(match: Match, settings: Settings, paused: boolean): Duel
 
   return {
     view, history, steps, held,
+    passing: decider === ME && passing && !paused,
     canUndo: steps.some((s) => s.by === ME && !s.auto),
     thinking: decider !== undefined && decider !== ME,
     hold: () => setHeld((h) => !h),

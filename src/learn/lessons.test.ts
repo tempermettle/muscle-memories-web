@@ -32,7 +32,8 @@ function play(l: Lesson, scene: Scene, acts: Act[]): { finished: boolean; retry:
       const next = todo[0];
       const answers = next && (('play' in next && s.decision!.kind === 'respond' && s.combat) || 'memory' in next);
       m = answers ? toMove(s, todo.shift()!) : { t: 'pass' };
-    } else if (s.decision!.kind === 'choose') m = { t: 'choose', picks: s.decision!.options.slice(0, s.decision!.min) };
+    } else if (s.decision!.kind === 'choose' && todo[0] && 'choose' in todo[0]) m = toMove(s, todo.shift()!);
+    else if (s.decision!.kind === 'choose') m = { t: 'choose', picks: s.decision!.options.slice(0, s.decision!.min) };
     else {
       const next = todo.shift();
       if (!next) throw new Error(`${l.id}: the worked answer ran out at step ${at + 1} (${s.decision!.kind})`);
@@ -84,6 +85,9 @@ describe('getting it wrong asks for a retry', () => {
     ['the-stack', 2, [{ block: ['ground-brace'] }]],
     ['arielle', 2, [{ super: 'cyclone-cut' }]],
     ['anne', 0, [{ ability: 'hook-throw', pitch: ['sidestep'] }, { play: 'sleeve-blade', pitch: ['tatami-screen'] }, { chain: true }, { end: true }]],
+    ['drew', 1, [{ play: 'hunger', pitch: ['fade-out'] }, { choose: [] }, { super: 'remnant-edge' }]],
+    ['art', 0, [{ play: 'squall-strike', pitch: ['slip-wind', 'updraft'] }, { choose: [] }, { end: true }]],
+    ['art', 3, [{ play: 'swoop', pitch: ['slip-wind'] }, { choose: [] }, { end: true }]],
   ] as [string, number, Act[]][])('%s', (id, i, acts) => {
     const [l, sc] = scene(id, i);
     const r = play(l, sc, acts);

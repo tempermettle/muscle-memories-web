@@ -1,6 +1,7 @@
 import { DATA, cardData, heroData } from '../cards/library';
 import { cardDef } from '../cards/effects';
 import { actionOnStack, activeArena, attackOnStack, cardOf, other, wallRoom } from './core';
+import { canStick } from './bombs';
 import { blockPool } from './combat';
 import { combinations, memorySuggestion, paysFor, pitchOptions, price, total, type Price } from './cost';
 import { abilitiesOf, abilityDef, inBloodRage, tethered, type AbilityDef } from './heroes';
@@ -52,8 +53,8 @@ function timing(s: State, p: PlayerId, kind: CardData['kind'], counters: boolean
   if (kind === 'instant') {
     return ['main', 'respond', 'window'].includes(dec.kind) ? null : no('timing', 'finish this decision first');
   }
-  if (kind === 'attack' || kind === 'action') {
-    if (dec.kind !== 'main') return no('timing', `${kind === 'attack' ? 'attacks' : 'Actions'} are played on your turn, with nothing on the stack`);
+  if (kind === 'attack' || kind === 'action' || kind === 'bomb') {
+    if (dec.kind !== 'main') return no('timing', `${kind === 'attack' ? 'attacks' : kind === 'bomb' ? 'bombs' : 'Actions'} are played on your turn, with nothing on the stack`);
     return s.players[p].stood ? null : no('rested', 'your fighter is rested, so stand again first');
   }
   if (dec.kind !== 'respond') return no('timing', 'Reactions answer something on the stack');
@@ -87,6 +88,7 @@ export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' |
   if (zone === 'memory') {
     const m = def.memory;
     if (!m) return no('noAbility', 'it has no ◆ ability');
+    if (m.timing === 'static') return no('static', "it works by itself for as long as it's in your Memory");
     const kind = m.timing === 'instant' ? 'instant' : m.timing === 'attack' ? 'attackReaction' : 'defenceReaction';
     const t = timing(s, p, kind, false);
     if (t) return t;
@@ -97,8 +99,9 @@ export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' |
   }
   const t = timing(s, p, card.kind, def.counters !== undefined);
   if (t) return t;
-  const barred = card.kind === 'defenceReaction' ? noDefence(s) : card.kind === 'attack' || card.kind === 'action' ? promised(s, p, uid) : null;
+  const barred = card.kind === 'defenceReaction' ? noDefence(s) : card.kind === 'attack' || card.kind === 'action' || card.kind === 'bomb' ? promised(s, p, uid) : null;
   if (barred) return barred;
+  if (card.kind === 'bomb' && !canStick(s, other(p))) return no('noWall', 'their wall has no card for it to stick to');
   if (card.recovery === 0 && inBloodRage(s, p)) return no('bloodRage', "in Blood Rage you can't play cards without Recovery");
   const cost = playPrice(s, p, card);
   const short = pitchReason(s, p, cost, zone === 'hand' ? uid : null);
@@ -120,7 +123,11 @@ export function explainAbility(s: State, p: PlayerId, id: string): Reason | null
   if (!dec || dec.p !== p) return no('notYours', 'the other player is deciding');
   if (s.active !== p && a.how !== 'reaction' && !a.anyTurn) return no('timing', "it's used on your own turn");
   if (a.how === 'reaction') {
-    if (dec.kind !== 'respond') return no('timing', 'it answers something on the stack');
+    if (dec.kind !== 'respond') return no('timing', a.defence ? 'it answers an attack on you' : 'it answers something on the stack');
+    if (a.defence) {
+      const t = timing(s, p, 'defenceReaction', false) ?? noDefence(s);
+      if (t) return t;
+    }
   } else if (a.how === 'instant') {
     if (dec.kind !== 'main' && dec.kind !== 'respond' && !(a.anyTurn && dec.kind === 'window')) return no('timing', 'finish this decision first');
   } else if (dec.kind !== 'main') return no('timing', 'it needs an empty stack');
@@ -135,7 +142,7 @@ export function explainAbility(s: State, p: PlayerId, id: string): Reason | null
   if (a.pitch && !abilityPitch(s, p, a).length) return no('pitch', `you need a card to pitch: ${a.pitch.join(' or ')}`);
   const wall = a.vent(s, p).min - s.players[p].wall.length;
   if (wall > 0) return no('vent', `you need ${plural(wall, 'more card')} in your wall`);
-  const mem = a.memory(s) - s.players[p].memory.length;
+  const mem = a.memory(s, p) - s.players[p].memory.length;
   return mem > 0 ? no('memory', `you need ${plural(mem, 'more card')} in Memory`) : null;
 }
 
@@ -171,7 +178,7 @@ function checkAbility(s: State, p: PlayerId, a: AbilityDef, m: { memory: Uid[]; 
   const v = a.vent(s, p);
   const pitch = m.pitch ?? [];
   const pays = a.pitch ? pitch.length === 1 && within(pitch, abilityPitch(s, p, a)) : pitch.length === 0;
-  const ok = pays && m.memory.length === a.memory(s) && within(m.memory, P.memory)
+  const ok = pays && m.memory.length === a.memory(s, p) && within(m.memory, P.memory)
     && m.wall.length >= v.min && m.wall.length <= v.max && within(m.wall, P.wall.map((w) => w.uid));
   return ok ? null : badPayment;
 }
@@ -274,7 +281,7 @@ export function legalMoves(s: State, p: PlayerId): Move[] {
   }
   for (const a of abilitiesOf(s, p)) {
     if (explainAbility(s, p, a.id)) continue;
-    const memory = memorySuggestion(s, P.memory, a.memory(s));
+    const memory = memorySuggestion(s, P.memory, a.memory(s, p));
     const v = a.vent(s, p);
     const wall = P.wall.map((w) => w.uid);
     const t = a.isSuper ? 'super' : 'ability';

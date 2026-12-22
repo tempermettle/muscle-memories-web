@@ -50,9 +50,9 @@ export function Exchange({ v, me, t, events, blocking, planned }: {
     return (
       <DropZone to="stage">
         <div className="exchange">
-          <div key={main.id} className="xc-card enter"><Face item={main} /></div>
+          <div key={main.id} className={`xc-card enter${main.as === 'bomb' && main.kind === 'attack' ? ' boom' : ''}`}><Face item={main} /></div>
           <div className="xc-math">
-            <span className="eyebrow">{c ? t.does(c.attacker, 'attack') : t.does(main.p, 'play')} {main.from === 'wall' && '· from the wall'}</span>
+            <span className="eyebrow">{c?.isBomb ? `${t.whose(c.attacker)[0]!.toUpperCase()}${t.whose(c.attacker).slice(1)} bomb goes off` : c ? t.does(c.attacker, 'attack') : t.does(main.p, 'play')} {main.from === 'wall' && '· from the wall'}</span>
             {c ? (
               <>
                 <div className="xc-nums" aria-label={`${atk} ATK against ${def} DEF`}>

@@ -115,7 +115,8 @@ describe('every bot', () => {
       if (currentAtk(low) < low.players[me].mettle || !canLive(low, me)) continue;
       for (const b of BOTS) {
         let x = low;
-        for (let i = 0; i < 20 && !x.result && x.combat; i++) x = apply(x, x.decision!.p === me ? think(viewFor(x, me), b, 5 + i).move : x.decision!.kind === 'choose' ? legalMoves(x, x.decision!.p)[0]! : { t: 'pass' }).state;
+        const attack = low.combat!.item; // A bomb can follow it, but that's another attack.
+        for (let i = 0; i < 20 && !x.result && x.combat?.item === attack; i++) x = apply(x, x.decision!.p === me ? think(viewFor(x, me), b, 5 + i).move : x.decision!.kind === 'choose' ? legalMoves(x, x.decision!.p)[0]! : { t: 'pass' }).state;
         expect(x.result?.winner ?? me, `${b} died to a stoppable attack`).toBe(me);
       }
       tested += 1;
@@ -150,7 +151,7 @@ describe('duels end', () => {
 
 describe("Johnny's plans", () => {
   it('has one for every hero that can be played', () => {
-    for (const h of [A, D, 'anne-kerr']) expect(planFor(h)?.name).toBeTruthy();
+    for (const h of [A, D, 'anne-kerr', 'art-tillery']) expect(planFor(h)?.name).toBeTruthy();
     for (const p of PLANS) expect(DATA.heroes.some((h) => h.id === p.hero)).toBe(true);
   });
   it('knows On the Hook landed when Full Draw hits a tethered fighter after a cheap Chain Link', () => {
@@ -167,6 +168,25 @@ describe("Johnny's plans", () => {
       return landed;
     };
     expect([run(true), run(false)]).toEqual([true, false]);
+  });
+  it('knows Firestorm landed when a second bomb goes off in one turn', () => {
+    const plan = planFor('art-tillery')!;
+    const run = (...ids: string[]) => {
+      const t = new Table(['art-tillery', D], { memory: ['updraft', 'updraft', 'updraft'], bombs: ids.map((id) => ({ id })), deck: ['flare-strike'] }, { wall: ['fade-out'], deck: ['hunger'] });
+      let landed = false;
+      const step = (go: () => void) => { const before = t.s; go(); landed ||= plan.landed(before, { t: 'pass' }, t.s, 0); };
+      step(() => t.super('firestorm'));
+      while (t.s.decision!.kind !== 'main') step(() => (t.s.decision!.kind === 'choose' ? t.choose(ids[0]!) : t.pass()));
+      return landed;
+    };
+    expect([run('firecracker', 'pinwheel'), run('firecracker')]).toEqual([true, false]);
+  });
+  it('sends bombs home, and sets its own to plant', () => {
+    for (const b of BOTS) {
+      const t = new Table([D, 'art-tillery'], { hand: ['spark-strike', 'clotting-guard', 'flash-step'], deck: ['hunger'] }, { wall: ['updraft'], bombs: [{ id: 'powder-keg' }], deck: ['flare-strike'] }).play('spark-strike').resolve();
+      t.do(think(viewFor(t.s, 0), b, 4).move);
+      expect(t.s.bombs[0]!.wall, b).toBe(1);
+    }
   });
   it('knows Blood Rage landed when a sword hits at 4 Blood', () => {
     const plan = planFor(D)!;

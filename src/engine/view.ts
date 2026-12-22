@@ -37,6 +37,7 @@ export function viewFor(s: State, viewer: PlayerId): View {
     P.memory.forEach(show);
     P.grave.forEach(show);
   }
+  v.bombs.forEach((b) => show(b.uid));
   for (const i of [...v.stack, ...(v.resolving ? [v.resolving] : [])]) if (i.uid) show(i.uid);
   v.combat?.blockers.forEach((b) => show(b.uid));
   if (v.decision?.kind === 'choose') {

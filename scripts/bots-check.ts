@@ -3,13 +3,13 @@
  * the time, and Spike should beat the other two 55 to 70% of the time in
  * mirrors. Misses are reported. Cards are never changed to meet these.
  *
- *   npm run bots:check          about 3 minutes
+ *   npm run bots:check          about 4 minutes
  *   npm run bots:check -- 200   more duels for each matchup
  */
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 
-const HEROES = ['arielle-salt', 'drew-blood', 'anne-kerr'];
+const HEROES = ['arielle-salt', 'drew-blood', 'anne-kerr', 'art-tillery'];
 const per = Number(process.argv[2] ?? 80);
 const SHARDS = 4;
 

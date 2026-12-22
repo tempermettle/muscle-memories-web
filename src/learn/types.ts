@@ -22,6 +22,10 @@ export type Goal =
   | { when: 'ability' | 'super'; id: string }
   | { when: 'chainLink' }
   | { when: 'block' }
+  /** You picked something the table asked for. */
+  | { when: 'choose' }
+  /** You stuck a bomb to their wall. */
+  | { when: 'bomb'; how: 'throw' | 'plant' | 'pass' }
   | { when: 'set' }
   | { when: 'endTurn' }
   /** An attack finished. `by` is who attacked, `full` whether all of it was blocked. */
@@ -32,7 +36,7 @@ export type Goal =
 
 /** Parts of the table a lesson can point at. */
 export type Spot =
-  | 'hand' | 'bar' | 'exchange' | 'yourMettle' | 'theirMettle' | 'yourMemory' | 'yourWall' | 'theirSide' | 'theirMemory' | 'stand'
+  | 'hand' | 'bar' | 'exchange' | 'yourMettle' | 'theirMettle' | 'yourMemory' | 'yourWall' | 'theirWall' | 'theirSide' | 'theirMemory' | 'stand'
   | 'abilities' | 'phases' | 'blade' | `card:${string}`;
 
 export type LessonStep =

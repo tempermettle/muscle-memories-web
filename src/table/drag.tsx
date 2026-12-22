@@ -7,7 +7,7 @@ const TOUCH_HOLD = 220;
 const EDGE = 64;
 
 export type DragFrom = 'hand' | 'wall' | 'memory';
-export type Target = 'stage' | 'memory' | 'wall';
+export type Target = 'stage' | 'memory' | 'wall' | 'theirWall';
 export interface Dragged { uid: Uid; from: DragFrom }
 
 export interface DragRules {
@@ -24,7 +24,7 @@ interface Api {
 }
 const Ctx = createContext<Api | null>(null);
 
-const TARGETS: Target[] = ['stage', 'memory', 'wall'];
+const TARGETS: Target[] = ['stage', 'memory', 'wall', 'theirWall'];
 
 /** Pointer drag and drop. Touch holds to pick up, so a quick swipe still scrolls. */
 export function DragLayer({ rules, children }: { rules: DragRules; children: ReactNode }) {

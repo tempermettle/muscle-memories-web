@@ -19,6 +19,8 @@ export function atkParts(s: State): Part[] {
     const chosen = c.adapt === null ? undefined : def.adapt?.[c.adapt];
     if (chosen?.atk) parts.push({ src: chosen.label, n: chosen.atk });
   }
+  // A bomb hits for what's printed on it. Blood and Blades are the fighter's.
+  if (c.isBomb) return [...parts, ...c.atkMods];
   const b = c.recovery > 0 ? bloodBonus(blood(s, p)) : 0;
   if (b) parts.push({ src: 'Blood', n: b });
   if (has(s, p, 'arielle-salt') && s.players[p].blade) parts.push({ src: 'Blades', n: 1 });
@@ -47,6 +49,7 @@ export function blockLimit(s: State): number {
   const live = c.isSuper ? null : cardDef(c.src).guardCrushIf?.({ s, p: c.attacker });
   if (live) limits.push(live);
   if (activeArena(s) === 'hollow-pass' && currentAtk(s) >= 9) limits.push(2);
+  if (activeArena(s) === 'squall-line' && currentAtk(s) <= 5) limits.push(1);
   return limits.length ? Math.min(...limits) : Infinity;
 }
 

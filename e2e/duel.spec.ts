@@ -90,12 +90,13 @@ test('a full duel with only a mouse', async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test('a full duel as Anne Kerr, against herself', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop');
-  const errors = await open(page, 11, {}, ['anne-kerr', 'anne-kerr'], 'johnny');
+for (const [name, hero, where] of [['Anne Kerr', 'anne-kerr', 'desktop'], ['Art Tillery', 'art-tillery', 'desktop'], ['Art Tillery', 'art-tillery', 'phone']] as const) test(`a full ${name} mirror on a ${where}`, async ({ page }, info) => {
+  test.skip(info.project.name !== where);
+  const errors = await open(page, 11, {}, [hero, hero], 'johnny');
   const press = (sel: string) => page.locator(sel).first().click({ timeout: 800, position: { x: 12, y: 20 } });
   await playOut(page, press, () => press('.action-bar .big-btn'));
   await expect(over(page)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
 });
 

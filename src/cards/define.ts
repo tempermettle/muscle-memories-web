@@ -6,7 +6,8 @@ export interface Ctx { s: State; p: PlayerId }
 export interface AdaptOption { label: string; atk?: number; onHit?: Op[] }
 
 export interface MemoryDef {
-  timing: 'instant' | 'attack' | 'defence';
+  /** `static` is always on, and never used. */
+  timing: 'instant' | 'attack' | 'defence' | 'static';
   pitch: Element[];
   ops: Op[];
   /** Something the ability needs before it can be used, or null when it is fine. */
@@ -32,6 +33,10 @@ export interface CardDef {
   cantCounter?: true;
   /** Defence Reactions can't answer it. */
   noDefence?: true;
+  /** Defence Reactions give this much less DEF against it. */
+  guardLess?: number;
+  /** A bomb that can't be passed back. */
+  sticky?: true;
   onPlay?: Op[];
   adapt?: [AdaptOption, AdaptOption];
   onConnect?: Op[];

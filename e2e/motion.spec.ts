@@ -63,3 +63,16 @@ test('nothing animates layout, colour or shadow', async ({ page }, info) => {
   });
   expect(used).toEqual(['filter', 'opacity', 'scale', 'transform']);
 });
+
+test('an attack nobody can answer still lands on the table before it resolves', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.addInitScript(() => localStorage.setItem('mm.settings', JSON.stringify({ speed: 'normal' })));
+  await page.goto('/#/learn/first-hit');
+  await page.locator("[data-nav='hand'][data-card='gale-strike']").click();
+  await page.locator('.action-bar .big-btn').click();
+  await page.waitForTimeout(350);
+  await expect(page.locator('.xc-card.enter')).toBeVisible();
+  // Nothing to decide, so nothing is asked.
+  await expect(page.locator('.action-bar .big-btn')).toHaveCount(0);
+  await expect(page.locator('.sheet h2')).toHaveText('Got it');
+});

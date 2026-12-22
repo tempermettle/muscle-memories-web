@@ -1,7 +1,7 @@
 import { cardDef } from '../cards/effects';
 import { cardData } from '../cards/library';
 import {
-  abilityDef, apply, blockLimit, blockPool, blood, chainLinkPrice, currentAtk, currentDef, explain, legalMoves, opsOf, playPrice, tethered, wallLimit, withBlockers,
+  abilityDef, apply, armed, blockLimit, bombsInHand, bombsOf, passable, plantable, blockPool, blood, chainLinkPrice, currentAtk, currentDef, explain, legalMoves, opsOf, playPrice, tethered, wallLimit, withBlockers,
   type Move, type Op, type PlayerId, type State, type Uid,
 } from '../engine';
 import { combinations, memorySuggestion, pitchOptions } from '../engine/cost';
@@ -81,12 +81,22 @@ function hookWorth(s: State, p: PlayerId): number {
   return (P.stood ? 0.3 : 0) + draw + links + (cards.includes('ankle-cutter') ? 0.8 : 0) + (cards.includes('thorn-catch') ? 0.7 : 0);
 }
 
+/** What each of these bombs would do to someone who can still block. */
+const blast = (s: State, us: Uid[]): number =>
+  us.reduce((n, u) => n + (cardData(idOf(s, u)).atk ?? 0) + 0.5 * opsWorth(cardDef(idOf(s, u)).onConnect), 0);
+
+/** Moving bombs between walls when this player's attack gets there. */
+const bombSwing = (s: State, p: PlayerId): number => (plantable(s, p).length ? 2.5 : 0) + (passable(s, p).length ? 2.5 : 0);
+
+/** Their hand soaks up a bomb, so it hurts most once they have spent it. */
+const soak = (s: State, p: PlayerId): number => 0.8 * s.players[p === 0 ? 1 : 0].hand.length;
+
 /** Damage nobody can block, for Memory that could have bought another attack. */
 function directWorth(s: State, p: PlayerId, id: string): number {
   const n = opsWorth(opsOf(s, abilityDef(id)));
   if (s.players[p === 0 ? 1 : 0].mettle <= n) return 60;
   // The same Memory could stand her up for a whole attack, so only spend what she can spare.
-  const cost = abilityDef(id).memory(s);
+  const cost = abilityDef(id).memory(s, p);
   const spare = s.players[p].memory.length - cost >= chainLinkPrice(s, p);
   return n - (spare ? 0.6 : 1.3) * cost;
 }
@@ -104,8 +114,11 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
       const spent = each * (m.pitch.length + 1) + 0.12 * [m.uid, ...m.pitch].reduce((n, u) => n + w.piece(idOf(s, u)), 0);
       if (c.kind === 'attack') {
         const hit = swing(s, p, id);
-        return (hit >= foe.mettle ? 30 : 0) + hit ** w.big + 0.5 * opsWorth(d.onHit) + 0.7 * opsWorth(d.onConnect) + opsWorth(d.onPlay) - spent - 0.35 * c.recovery;
+        return (hit >= foe.mettle ? 30 : 0) + hit ** w.big + 0.5 * opsWorth(d.onHit) + 0.7 * opsWorth(d.onConnect) + opsWorth(d.onPlay) + bombSwing(s, p) - spent - 0.35 * c.recovery;
       }
+      // It lands next turn, after they've had a chance to send it back.
+      if (c.kind === 'bomb') return 0.6 * blast(s, [m.uid]) - spent - 0.35 * c.recovery;
+      if (id === 'wind-up' && !bombsInHand(s, p).length && !armed(s, p).length) return 0.5 - spent;
       const ops = d.resolve ?? [];
       const setup = ops.some((o) => o.op === 'next');
       if (setup && (!P.stood || bestFollowUp(s, p, P.memory.length, w) <= 0)) return -1;
@@ -131,6 +144,16 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
         case 'shadowstep': return Math.max(blood(s, p) < 3 ? 0.6 : -1, bestFollowUp(s, p, P.memory.length, w) - (blood(s, p) >= 3 ? 1 : 0));
         case 'anchor': return bestFollowUp(s, p, P.memory.length, w) - 1.1 * m.wall.length;
         case 'refuel': return goesAgain(s, p) && bestFollowUp(s, p, P.memory.length, w) > refuelWorth(s, p) + 1 ? 0.2 : refuelWorth(s, p);
+        case 'short-fuse': {
+          const due = bombsOf(s, p, p === 0 ? 1 : 0).filter((b) => b.fuse === 1).map((b) => b.uid);
+          // Wait until they've spent cards blocking, unless there's nothing left to swing with.
+          return due.length ? Math.max(0.3, 0.45 * blast(s, due.slice(0, 1)) - (P.stood ? soak(s, p) : 0)) - 0.3 * m.memory.length : -1;
+        }
+        case 'firestorm': {
+          const thrown = bombsInHand(s, p).sort((a2, b) => blast(s, [b]) - blast(s, [a2])).slice(0, 2);
+          const all = blast(s, [...bombsOf(s, p, p === 0 ? 1 : 0).map((b) => b.uid), ...thrown]);
+          return (all - 2.5 * foe.hand.length >= foe.mettle ? 30 : 0) + all ** w.big * 0.8 - soak(s, p) - 0.6 * m.memory.length - thrown.length * w.spend - (P.stood ? 2 : 0);
+        }
         case 'hook-throw': return hookWorth(s, p) - w.spend;
         case 'sanzu-crossing':
         case 'hand-cannon': return directWorth(s, p, m.id);
@@ -148,9 +171,10 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
 /** What this attack does beyond damage if any of it gets through. */
 function hitExtras(s: State): number {
   const c = s.combat!;
-  if (c.isSuper) return 0;
+  const sent = c.isBomb ? 0 : passable(s, c.attacker).length ? 2.5 : 0;
+  if (c.isSuper) return sent;
   const d = cardDef(c.src);
-  return (c.undertow ? 0.6 : 0) + opsWorth(d.onHit) + opsWorth(c.adapt === null ? undefined : d.adapt?.[c.adapt]?.onHit);
+  return sent + (c.undertow ? 0.6 : 0) + opsWorth(d.onHit) + opsWorth(c.adapt === null ? undefined : d.adapt?.[c.adapt]?.onHit);
 }
 
 /** Every distinct block, best first for this player. */
@@ -177,7 +201,7 @@ export function blocks(s: State, p: PlayerId, w: Lean): { m: Extract<Move, { t: 
 
 /** ATK this step would add right now. */
 const bonusOf = (s: State, o: Op): number =>
-  (o.op === 'attackBonus' ? (o.atk ?? 0) : o.op === 'when' && o.cond === 'undertow' && s.combat?.undertow ? o.then.reduce((n, x) => n + bonusOf(s, x), 0) : 0);
+  (o.op === 'attackBonus' ? (o.atk ?? 0) : o.op === 'when' && (o.cond === 'undertow' ? s.combat?.undertow : o.cond === 'bomb' && s.combat?.isBomb) ? o.then.reduce((n, x) => n + bonusOf(s, x), 0) : 0);
 
 /** Would this card stop the attack outright? */
 function stops(s: State, id: string): boolean {
@@ -188,6 +212,12 @@ function stops(s: State, id: string): boolean {
 
 /** Reactions, for either side of an exchange. Passing is worth 0. */
 export function answers(s: State, p: PlayerId, m: Move, w: Lean): number {
+  if (m.t === 'super' && m.id === 'eye-of-the-storm') {
+    if (!s.combat || s.combat.attacker === p) return -1;
+    const now = Math.max(0, currentAtk(s) - currentDef(s));
+    const saved = Math.min(4, now);
+    return w.pain * saved + (saved === now && now ? hitExtras(s) : 0) + (plantable(s, p).length ? 2 : 0) + (now >= s.players[p].mettle && saved ? 400 : 0) - 1.1 * m.memory.length;
+  }
   if (m.t === 'super') return directWorth(s, p, m.id);
   if (m.t !== 'play' && m.t !== 'memory') return -1;
   const id = idOf(s, m.uid);
@@ -228,6 +258,14 @@ export function picks(s: State, p: PlayerId, w: Lean): string[] {
   switch (d.key) {
     case 'adapt': return [currentAtk(s) >= 0 ? '0' : '1'];
     case 'null': return by(live).slice(0, 1);
+    case 'burn': return by((u) => -live(u) - 0.1 * value(s, u, w)).filter((u) => !live(u)).slice(0, 1);
+    case 'plant':
+    case 'passBack': return by((u) => blast(s, [u])).slice(0, 1);
+    case 'throwBombs': return by((u) => blast(s, [u])).slice(0, d.max);
+    case 'tickOne': return by((u) => { const b = s.bombs.find((x) => x.uid === u)!; return (b.wall === p ? -100 : 0) - 20 * b.fuse + blast(s, [u]); }).slice(0, 1);
+    // Small ones first, to draw out their blocks.
+    case 'bombOrder': return by((u) => -blast(s, [u])).slice(0, 1);
+    case 'lookHand': return [];
     case 'handToWall': return by((u) => (cardData(idOf(s, u)).kind === 'attack' ? 4 : 0) + value(s, u, w)).slice(0, d.max);
     case 'handToMemory': {
       // Fill Memory toward a Chain Link, or toward the strong Blood levels.
@@ -265,7 +303,9 @@ export function setPick(s: State, p: PlayerId, w: Lean): Move {
   const uid = [...P.hand].sort((a, b) => rank(b) - rank(a))[0]!;
   function rank(u: Uid): number {
     const c = cardData(idOf(s, u));
-    return (c.kind === 'attack' ? 3 : 0) - 0.5 * c.def + value(s, u, w);
+    // An armed bomb gets planted for free the next time an attack connects.
+    const bomb = c.kind === 'bomb' ? (armed(s, p).length < 2 ? 5 : 2) : 0;
+    return (c.kind === 'attack' ? 3 : 0) + bomb - 0.5 * c.def + value(s, u, w);
   }
   return { t: 'set', uid };
 }

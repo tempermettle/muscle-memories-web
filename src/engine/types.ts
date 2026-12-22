@@ -58,7 +58,8 @@ export interface HeroData {
 
 /** A step of an effect. Plain data, so a paused effect can be saved. */
 export type Op =
-  | { op: 'draw'; n: number }
+  /** `perBomb`: up to this many more, one for each of your bombs in their wall. */
+  | { op: 'draw'; n: number; perBomb?: number }
   | { op: 'damage'; to: 'opp' | 'self'; n: number }
   | { op: 'null' }
   | { op: 'rattle'; n: number }
@@ -82,11 +83,21 @@ export type Op =
   | { op: 'swap'; n: number }
   | { op: 'when'; cond: Cond; then: Op[] }
   | { op: 'either'; options: Either[] }
+  | { op: 'burn'; then: Op[] }
+  | { op: 'plant' }
+  | { op: 'passBack' }
+  | { op: 'tickOne' }
+  | { op: 'tickAll' }
+  /** Stick bombs from your hand without paying. `wall`: from your wall too. */
+  | { op: 'throwBombs'; min: number; max: number; wall?: true }
+  /** Every bomb of yours in their wall burns down now. */
+  | { op: 'lightAll' }
+  | { op: 'lookHand' }
   | { op: 'keepOneMemory' }
   | { op: 'memoryToDeck'; max: number };
 
 /** Checked as the effect resolves. */
-export type Cond = 'tethered' | 'sprung' | 'undertow';
+export type Cond = 'tethered' | 'sprung' | 'undertow' | 'bomb';
 export interface Either { label: string; ops: Op[] }
 
 export type StandReason = 'card' | 'chainLink' | 'teleport' | 'anchor' | 'shadowstep';
@@ -95,6 +106,7 @@ export type StandReason = 'card' | 'chainLink' | 'teleport' | 'anchor' | 'shadow
 export type Step =
   | { op: 'turnStart' }
   | { op: 'askMain' }
+  | { op: 'bombsGo' }
   | { op: 'askBlock' }
   | { op: 'askRespond' }
   | { op: 'askWindow'; at: 'start' | 'end' }
@@ -109,18 +121,21 @@ export type Step =
   | { op: 'strike' }
   | { op: 'finishAttack' }
   | { op: 'finishItem' }
-  | { op: 'chosen'; key: ChoiceKey; picks: string[]; held?: Uid[]; either?: Either[] };
+  | { op: 'chosen'; key: ChoiceKey; picks: string[]; held?: Uid[]; either?: Either[]; then?: Op[] };
 
 /** `p` is the player the step belongs to: the effect's controller. */
 export type Task = (Op | Step) & { p: PlayerId; src: string };
 
 export type ChoiceKey =
   | 'adapt' | 'null' | 'handToWall' | 'handToMemory' | 'lookTop' | 'graveToDeck'
-  | 'blockerBonus' | 'keepBlockers' | 'keepOneMemory' | 'memoryToDeck' | 'swapHand' | 'swapMemory' | 'either';
+  | 'blockerBonus' | 'keepBlockers' | 'keepOneMemory' | 'memoryToDeck' | 'swapHand' | 'swapMemory' | 'either'
+  | 'burn' | 'plant' | 'passBack' | 'tickOne' | 'throwBombs' | 'bombOrder' | 'lookHand';
 
 /* ------------------------------------------------------------------ state */
 
 export interface CardInst { uid: Uid; id: string; owner: PlayerId }
+/** A live bomb on top of a wall. It uses no slot, and stays if the card under it leaves. */
+export interface Bomb { uid: Uid; wall: PlayerId; fuse: number }
 /** `guard`: a Tatami card, which can block once from the wall. */
 export interface WallSlot { uid: Uid; faceUp: boolean; guard?: true }
 
@@ -145,6 +160,8 @@ export interface TurnFlags {
   into: Uid | null;
   /** You Chain Linked for less than the full price. */
   cheapLink: boolean;
+  /** Your bombs that went off this turn, in either wall. */
+  booms: number;
   cantStand: boolean;
   /** Their hand ran out while they defended this turn (arena only, once per turn). */
   guardBroke: boolean;
@@ -172,7 +189,7 @@ export interface PlayerState {
   turn: TurnFlags;
 }
 
-export type Zone = 'hand' | 'deck' | 'memory' | 'grave' | 'wall' | 'stack' | 'block';
+export type Zone = 'hand' | 'deck' | 'memory' | 'grave' | 'wall' | 'stack' | 'block' | 'bomb';
 
 export interface StackItem {
   id: number;
@@ -183,7 +200,7 @@ export interface StackItem {
   uid: Uid | null;
   /** Card id, or the hero ability or super id. */
   src: string;
-  from: 'hand' | 'wall' | 'memory' | 'hero';
+  from: 'hand' | 'wall' | 'memory' | 'hero' | 'bomb';
   target: number | null;
 }
 
@@ -193,6 +210,8 @@ export interface Combat {
   src: string;
   recovery: number;
   isSuper: boolean;
+  /** A bomb going off. Nobody's fighter is swinging. */
+  isBomb: boolean;
   from: StackItem['from'];
   baseAtk: number;
   /** Flat bonuses with the name of what gave them, so the table can explain the number. */
@@ -212,7 +231,7 @@ export type Decision =
   | { kind: 'respond'; p: PlayerId; to: number }
   | { kind: 'window'; p: PlayerId; at: 'start' | 'end' }
   | { kind: 'endSet'; p: PlayerId }
-  | { kind: 'choose'; p: PlayerId; key: ChoiceKey; src: string; options: string[]; min: number; max: number; held?: Uid[]; either?: Either[] };
+  | { kind: 'choose'; p: PlayerId; key: ChoiceKey; src: string; options: string[]; min: number; max: number; held?: Uid[]; either?: Either[]; then?: Op[] };
 
 export interface Result { winner: PlayerId | null; reason: 'knockout' | 'deckOut' | 'calledIt' }
 
@@ -240,6 +259,7 @@ export interface State {
   gearOff: [boolean, boolean];
   cards: Record<Uid, CardInst>;
   players: [PlayerState, PlayerState];
+  bombs: Bomb[];
   active: PlayerId;
   turn: number;
   phase: 'start' | 'main' | 'end';
@@ -298,6 +318,9 @@ export type EventBody =
   | { e: 'guardBreak'; arena: string }
   | { e: 'stand'; reason: StandReason | 'turn' }
   | { e: 'counters'; what: 'blood' | 'blade' | 'tether'; n: number }
+  | { e: 'stick'; uid: Uid; wall: PlayerId; fuse: number; how: 'throw' | 'plant' | 'pass' }
+  | { e: 'fuse'; uid: Uid; n: number }
+  | { e: 'bombOff'; item: StackItem }
   | { e: 'choice'; key: ChoiceKey; src: string; label: string }
   | { e: 'reshuffle'; n: number }
   | { e: 'trim'; uids: Uid[] }

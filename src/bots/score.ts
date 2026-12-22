@@ -1,5 +1,6 @@
 import { DATA } from '../cards/library';
-import type { PlayerId, State } from '../engine';
+import { cardData } from '../cards/library';
+import { bombsOf, type PlayerId, type State } from '../engine';
 import { idOf, keep } from './worth';
 
 const WIN = 1000;
@@ -31,6 +32,13 @@ function side(s: State, p: PlayerId, e: Eyes): number {
   if (P.hero === 'drew-blood' && !s.gearOff[p]) v += n === 2 ? 0.4 : n === 3 ? 1.2 : n >= 4 ? 0.2 - 0.5 * (n - 4) : 0;
   // Hers pays for Chain Links at a discount, so each one goes further.
   if (P.hero === 'anne-kerr' && !s.gearOff[p]) v += 0.45 * Math.min(n, 5);
+  if (P.hero === 'art-tillery') {
+    // A burning bomb is an attack on the way, and one in your own wall is on its way to you.
+    const worth = (id: string) => 0.45 * keep(id);
+    for (const b of bombsOf(s, p)) v += (b.wall === p ? -1 : 1) * worth(idOf(s, b.uid));
+    // An armed one is a free attack next time yours connects.
+    if (!s.gearOff[p]) v += Math.min(2, P.wall.filter((w) => cardData(idOf(s, w.uid)).kind === 'bomb').length);
+  }
   if (P.tether) v += 0.3;
   // Tatami cards can still block.
   v += 0.5 * P.wall.filter((w) => w.guard).length;

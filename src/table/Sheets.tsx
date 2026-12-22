@@ -31,6 +31,13 @@ const PROMPTS: Record<ChoiceKey, (n: string) => string> = {
   either: () => 'Pick one.',
   swapHand: (n) => `Swap: pick ${n} from your hand to trade for the same number from your Memory.`,
   swapMemory: (n) => `Now pick ${n} from your Memory to take into your hand.`,
+  burn: () => 'Burn: you may destroy a card in your Memory for the bonus.',
+  plant: () => 'Plant: you may move a bomb from your wall to theirs.',
+  passBack: () => 'Your attack hit, so you may send a bomb stuck in your wall back to theirs. It will go off on them instead.',
+  tickOne: () => 'Pick a bomb to take a fuse counter from.',
+  throwBombs: (n) => `Pick ${n} to throw. Bombs stick to their wall, and you pay nothing.`,
+  bombOrder: () => 'More than one bomb is going off. Pick the next one.',
+  lookHand: () => 'These are the cards in their hand.',
   null: () => "Pick a card in their Memory to destroy.",
   handToWall: (n) => `Pick ${n} to put face down into your wall.`,
   handToMemory: (n) => `Pick ${n} to put into your Memory.`,
@@ -64,10 +71,16 @@ export function ChoiceSheet({ v, d, t, onDone, onHover }: {
   }
   const tap = (u: Uid) => setPicks((p) => (p.includes(u) ? p.filter((x) => x !== u) : [...p, u].slice(-d.max)));
   const look = d.key === 'lookTop';
+  const seen = d.max === 0; // Only being shown the cards.
+  const where = (u: Uid): string | null => {
+    const b = v.bombs.find((x) => x.uid === u);
+    if (b) return `In ${b.wall === d.p ? 'your' : 'their'} wall, fuse ${b.fuse}`;
+    return cardData(v.cards[u]!.id).kind !== 'bomb' ? null : v.players[d.p].wall.some((w) => w.uid === u) ? 'Armed in your wall' : 'In your hand';
+  };
   return (
     <Sheet title={title} foot={<>
       {table}
-      {look ? <><button onClick={() => onDone([...d.options])}>Put it on the bottom</button><button className="big-btn" onClick={() => onDone([])}>Keep it on top</button></> : <>
+      {look ? <><button onClick={() => onDone([...d.options])}>Put it on the bottom</button><button className="big-btn" onClick={() => onDone([])}>Keep it on top</button></> : seen ? <button className="big-btn" onClick={() => onDone([])}>Done</button> : <>
         <span className="dim">{picks.length} of {d.max} picked</span>
         <button className="big-btn" disabled={picks.length < d.min} onClick={() => onDone(picks)}>{picks.length ? 'Done' : d.min ? 'Pick a card' : 'Pick none'}</button>
       </>}
@@ -78,9 +91,10 @@ export function ChoiceSheet({ v, d, t, onDone, onHover }: {
           const c = cardData(v.cards[u]!.id);
           const n = picks.indexOf(u) + 1;
           return (
-            <button key={u} type="button" className={`card-btn${n ? ' pitch' : ''}`} aria-pressed={n > 0} aria-label={cardLabel(c)} disabled={look} onClick={() => tap(u)}
+            <button key={u} type="button" className={`card-btn${n ? ' pitch' : ''}`} data-card={c.id} aria-pressed={n > 0} aria-label={cardLabel(c)} disabled={look || seen} onClick={() => tap(u)}
               onPointerEnter={(e) => e.pointerType === 'mouse' && onHover(c.id)} onPointerLeave={() => onHover(null)}>
               <CardFace id={c.id} /><span className="ring" />{n > 0 && d.max > 1 && <span className="order">{n}</span>}
+              {where(u) && <small className="where">{where(u)}</small>}
             </button>
           );
         })}

@@ -65,7 +65,11 @@ async function act(page: Page, a: Act) {
       if (!extra && !missing) break;
       await tap(page, card(page, (missing ?? extra)!, 'wall'));
     }
-    await confirm(page).click();
+    // A free ability happens at the first tap.
+    if (await page.locator('.ability.armed').count()) await confirm(page).click();
+  } else if ('choose' in a) {
+    for (const id of a.choose) await page.locator(`.sheet-cards [data-card='${id}']`).first().click();
+    await page.locator('.sheet .big-btn').click();
   }
 }
 
@@ -85,6 +89,7 @@ async function finishLesson(page: Page, l: Lesson) {
           const sheet = await page.locator('.sheet h2').textContent({ timeout: 1 }).catch(() => null);
           if (sheet === 'Got it') break;
           if ((await page.locator('.coach p').textContent({ timeout: 300 }).catch(() => null)) !== key) break;
+          if (sheet && todo[0] && 'choose' in todo[0]) { await act(page, todo.shift()!); continue; }
           if (sheet) { await page.locator('.sheet .big-btn, .sheet-cards button').first().click(); continue; }
           const title = await page.locator('.ab-title').textContent();
           const next = todo[0];

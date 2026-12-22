@@ -362,6 +362,68 @@ export const LESSONS: Lesson[] = [
 
   /* ----------------------------------------------------------------- heroes */
   {
+    id: 'drew', section: 'heroes', hero: 'drew-blood', title: 'Drew Blood', why: 'Fill your Memory, then cash it in with a very large sword.',
+    recap: 'Attack with a card that has no Recovery, Shadowstep, then swing a sword. The more Memory he holds, the harder it lands.',
+    needs: { 'fade-strike.atk': 7, 'heavy-slash.atk': 8, 'heavy-slash.recovery': 2, 'swoop.atk': 5, super: 3, 'fade-strike.recovery': 0, 'hunger.recovery': 0 }, windows: 'smart',
+    scenes: [
+      {
+        gear: true, heroes: ['drew-blood', 'arielle-salt'],
+        you: { hand: ['fade-strike', 'fade-out', 'hollow-guard', 'heavy-slash', 'scorch-cut', 'clotting-guard'], deck: ['low-slash', 'spark-strike'] },
+        them: { mettle: 17, hand: ['swoop'], deck: ['flyby'] },
+        steps: [
+          { say: 'You are Drew. Every card in your Memory is Blood, and Blood makes attacks with Recovery hit harder. Those are your swords.', point: 'yourMemory' },
+          { ask: 'Start small. Attack with Fade Strike, and pitch Fade Out and Hollow Guard.', until: { when: 'attackDone', by: 'you' }, point: 'card:fade-strike', only: true },
+          { say: 'On hit, it Rattles: a random card is knocked from their hand into their wall. That’s one less to block with.', point: 'theirSide' },
+          { ask: 'Fade Strike has no Recovery, so you can Shadowstep. Your top card goes into your Memory, and you stand.', until: { when: 'ability', id: 'shadowstep' }, point: 'abilities', only: true },
+          {
+            ask: 'Now swing a sword. Heavy Slash spends some Memory on its Recovery, and what’s left is your Blood.', until: { when: 'win' }, point: 'card:heavy-slash',
+            fail: [{ on: { when: 'endTurn' }, text: 'You were standing with a sword in hand. Try Heavy Slash.' }],
+          },
+        ],
+        solve: [{ play: 'fade-strike', pitch: ['fade-out', 'hollow-guard'] }, { ability: 'shadowstep' }, { play: 'heavy-slash', pitch: ['scorch-cut', 'clotting-guard'] }],
+      },
+      {
+        gear: true, heroes: ['drew-blood', 'arielle-salt'],
+        you: { hand: ['hunger', 'fade-out', 'hollow-guard', 'nightfall-guard'], memory: ['spark-strike', 'scorch-cut', 'low-slash'], deck: ['rushing-fang', 'phantom-clone'] },
+        them: { mettle: 12, deck: ['flyby'] },
+        steps: [
+          { ask: 'His big turn starts with a full Memory. Play Hunger, and pitch Fade Out for it.', until: { when: 'play', card: 'hunger' }, point: 'card:hunger', only: true },
+          { ask: 'Feed it. Put two more cards from your hand into your Memory.', until: { when: 'choose' }, only: true },
+          { say: 'You’re in Blood Rage. Your swords are at their strongest, but you can’t Shadowstep or play cards without Recovery, and it costs you Mettle at the start of each turn.', point: 'yourMemory' },
+          { say: 'At the end of your turn you may put up to two Memory cards under your deck to calm down. Or you can spend them all at once.', point: 'yourMemory' },
+          {
+            ask: 'Only Blood Rage unlocks Remnant Edge. Swing it.', until: { when: 'win' }, point: 'abilities',
+            fail: [{ on: { when: 'attackDone', by: 'you' }, text: 'So close. Put two cards into your Memory with Hunger, so there’s more Blood behind it.' }, { on: { when: 'endTurn' }, text: 'You had the Memory for it. Try Remnant Edge.' }],
+          },
+        ],
+        solve: [{ play: 'hunger', pitch: ['fade-out'] }, { choose: ['hollow-guard', 'nightfall-guard'] }, { super: 'remnant-edge' }],
+      },
+      {
+        gear: true, heroes: ['drew-blood', 'arielle-salt'],
+        you: { hand: ['phantom-clone', 'fade-out', 'long-slash'], deck: ['low-slash', 'rushing-fang'] },
+        them: { memory: ['whetstone', 'spiral-rend'], deck: ['flyby'] },
+        steps: [
+          { ask: 'He picks at their Memory too. Attack with Phantom Clone, and pitch Fade Out.', until: { when: 'attackDone', by: 'you' }, point: 'card:phantom-clone', only: true },
+          { ask: 'It hit, so it Nulls: destroy a card in their Memory. Spiral Rend has a ◆ ability waiting there, so pick that one.', until: { when: 'choose' }, only: true },
+          { say: 'Two more words on his cards. Follow-up is a bonus if you already attacked this turn. Adapt lets you pick one of two effects as you play it.', point: 'hand' },
+        ],
+        solve: [{ play: 'phantom-clone', pitch: ['fade-out'] }, { choose: ['spiral-rend'] }],
+      },
+      {
+        gear: true, heroes: ['arielle-salt', 'drew-blood'],
+        you: { hand: ['swoop', 'slip-wind', 'tailspin'], deck: ['plunge', 'hilt-bash', 'flyby', 'gale-strike', 'whetstone', 'dead-weight'] },
+        them: { mettle: 7, hand: ['clotting-guard', 'fade-out'], memory: ['spark-strike', 'scorch-cut', 'low-slash', 'heavy-slash'], deck: ['hunger', 'umbral-rend'] },
+        steps: [
+          { say: 'Now you’re facing him, and he’s in Blood Rage. His swords are frightening, but his Reactions have no Recovery, so he can’t play them. This is when to hit him.', point: 'theirMemory' },
+          { ask: 'Attack with Swoop. Pitch Slip Wind.', until: { when: 'attackDone', by: 'you' }, point: 'card:swoop', only: true },
+          { ask: 'He’s barely standing, and Blood Rage takes Mettle at the start of his turn. End yours.', until: { when: 'win' }, point: 'bar' },
+          { say: 'One more. Blocking his first attack won’t stop a Shadowstep, only a counter does. So keep blockers back for the sword behind it.' },
+        ],
+        solve: [{ play: 'swoop', pitch: ['slip-wind'] }, { end: true }],
+      },
+    ],
+  },
+  {
     id: 'anne', section: 'heroes', hero: 'anne-kerr', title: 'Anne Kerr', why: 'Hook them, reel them in, and let go of a very big arrow.',
     recap: 'Hook first, attack, then Chain Link for less. Save Full Draw for a tethered fighter, and keep a Tatami card standing in your wall.',
     needs: { chainLink: 3, 'full-draw.atk': 8, 'sleeve-blade.atk': 6, 'gale-strike.atk': 7, 'swoop.atk': 5 }, windows: 'smart',
@@ -426,6 +488,67 @@ export const LESSONS: Lesson[] = [
           { say: 'Two more ways to beat her. Fully block a Poke and her string stops there. And Thorn Catch can’t counter an attack that comes from your wall.' },
         ],
         solve: [{ play: 'swoop', pitch: ['slip-wind'] }, { chain: true }, { play: 'gale-strike' }],
+      },
+    ],
+  },
+  {
+    id: 'art', section: 'heroes', hero: 'art-tillery', title: 'Art Tillery', why: 'Bombs do the fighting. You just make sure they’re busy when one goes off.',
+    recap: 'Set a bomb at the end of your turn, attack on the next one, and plant it when you connect. Save your Memory for a Firestorm.',
+    needs: { 'squall-strike.atk': 7, 'firecracker.atk': 5, 'powder-keg.atk': 11, 'pinwheel.atk': 5, 'smoke-bomb.atk': 5, 'cinder-toss.atk': 5, 'swoop.atk': 5, super: 3 }, windows: 'smart',
+    scenes: [
+      {
+        gear: true, heroes: ['art-tillery', 'arielle-salt'],
+        you: { hand: ['squall-strike', 'slip-wind', 'updraft'], wall: ['firecracker'], deck: ['flare-strike', 'downdraft', 'cinder-toss'] },
+        them: { mettle: 12, wall: ['whetstone'], deck: ['swoop'] },
+        steps: [
+          { say: 'You are Art. A bomb in your own wall is armed and waiting, and its fuse isn’t burning yet. Set one there at the end of a turn whenever you can.', point: 'yourWall' },
+          { ask: 'Attack with Squall Strike, and pitch the other two cards.', until: { when: 'attackDone', by: 'you' }, point: 'card:squall-strike', only: true },
+          {
+            ask: 'Your attack connected, so you may plant a bomb, even if they block it all. Pick Firecracker.', until: { when: 'bomb', how: 'plant' },
+            fail: [{ on: { when: 'endTurn' }, text: 'Your bomb is still in your own wall. Attack again, and plant it when you’re asked.' }],
+          },
+          { say: 'Now it’s stuck to their wall and its fuse is lit. It loses one counter at the start of each of your turns, and at zero it attacks on its own.', point: 'theirWall' },
+          { ask: 'Or don’t wait. Short Fuse burns off one counter, once a turn, for one Memory.', until: { when: 'win' }, point: 'abilities', fail: [{ on: { when: 'endTurn' }, text: 'That works too, but they’d get a turn to send it back. Try Short Fuse.' }] },
+        ],
+        solve: [{ play: 'squall-strike', pitch: ['slip-wind', 'updraft'] }, { choose: ['firecracker'] }, { ability: 'short-fuse' }],
+      },
+      {
+        gear: true, heroes: ['art-tillery', 'arielle-salt'],
+        you: { hand: ['pinwheel', 'smoke-bomb', 'updraft'], memory: ['flash-step', 'slip-wind', 'flare-strike'], bombs: [{ id: 'powder-keg', fuse: 2 }], deck: ['downdraft', 'cinder-toss', 'squall-strike'] },
+        them: { wall: ['whetstone'], deck: ['swoop'] },
+        steps: [
+          { say: 'His big turn. Firestorm costs {super} Memory. Throw up to two bombs from your hand for nothing, then every bomb of yours in their wall goes off.', point: 'theirWall' },
+          {
+            ask: 'You have a Powder Keg in place and two more in hand. Light them all.', until: { when: 'win' }, point: 'abilities',
+            fail: [{ on: { when: 'endTurn' }, text: 'They’re still standing. Throw both bombs from your hand with Firestorm.' }],
+          },
+        ],
+        solve: [{ super: 'firestorm' }, { choose: ['pinwheel', 'smoke-bomb'] }, { choose: ['pinwheel'] }, { choose: ['smoke-bomb'] }],
+      },
+      {
+        gear: true, heroes: ['art-tillery', 'arielle-salt'],
+        you: { hand: ['cinder-toss', 'flash-step', 'pinwheel'], memory: ['updraft'], deck: ['downdraft', 'flare-strike'] },
+        them: { mettle: 7, wall: ['whetstone'], deck: ['swoop'] },
+        steps: [
+          { say: 'Two words on his attacks. Burn: you may destroy a card in your Memory for a bonus. Teleport: you stand up again for free.', point: 'hand' },
+          { ask: 'Attack with Cinder Toss, and pitch Flash Step.', until: { when: 'play', card: 'cinder-toss' }, point: 'card:cinder-toss', only: true },
+          { ask: 'They have a little too much Mettle for that. Burn a Memory card to finish it.', until: { when: 'win' }, fail: [{ on: { when: 'attackDone', by: 'you' }, text: 'Just short. Pick a card to Burn when you’re asked.' }] },
+          { say: 'You can also throw a bomb straight from your hand. But that’s an Action: it’s your move for the turn, and it never opens a Chain Link.' },
+        ],
+        solve: [{ play: 'cinder-toss', pitch: ['flash-step'] }, { choose: ['updraft'] }],
+      },
+      {
+        gear: true, heroes: ['arielle-salt', 'art-tillery'],
+        you: { hand: ['swoop', 'slip-wind', 'tailspin'], wall: ['whetstone'], deck: ['plunge', 'hilt-bash', 'flyby', 'gale-strike', 'iron-strike', 'dead-weight'] },
+        them: { mettle: 16, wall: ['updraft'], bombs: [{ id: 'powder-keg', fuse: 1 }], deck: ['flare-strike', 'downdraft'] },
+        steps: [
+          { say: 'Now you’re facing him, and that Powder Keg in your wall goes off at the start of his next turn. You can send it home.', point: 'yourWall' },
+          { ask: 'Attack with Swoop. If any of it gets through, you may pass a bomb back.', until: { when: 'attackDone', by: 'you' }, point: 'card:swoop', only: true },
+          { ask: 'It hit. Pick Powder Keg.', until: { when: 'bomb', how: 'pass' }, fail: [{ on: { when: 'endTurn' }, text: 'That bomb is still in your wall. When your attack hits, pick it to send it back.' }] },
+          { ask: 'Now it’s in his wall, and his own turn will set it off. End yours.', until: { when: 'win' }, point: 'bar' },
+          { say: 'If he blocks all of it, the bomb stays put. So hit him while he’s short of cards, and keep a few back for the bombs you can’t return.' },
+        ],
+        solve: [{ play: 'swoop', pitch: ['slip-wind'] }, { choose: ['powder-keg'] }, { end: true }],
       },
     ],
   },

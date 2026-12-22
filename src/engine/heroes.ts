@@ -1,5 +1,6 @@
 import { DATA } from '../cards/library';
-import { canTakeTop, wallLimit } from './core';
+import { bombsInHand, bombsOf, canStick } from './bombs';
+import { canTakeTop, other, wallLimit } from './core';
 import type { Element, FormatId, Op, PlayerId, State } from './types';
 
 export interface AbilityDef {
@@ -18,12 +19,14 @@ export interface AbilityDef {
   anyTurn?: true;
   /** Only the hero's full version has it. */
   only?: FormatId;
+  /** A reaction only the defender can use against an attack. */
+  defence?: true;
   oncePerTurn?: true;
   /** Hand cards it costs: one card of any of these elements. */
   pitch?: Element[];
   isSuper: boolean;
   /** Memory cards it costs. */
-  memory: (s: State) => number;
+  memory: (s: State, p: PlayerId) => number;
   /** Wall cards to put on the bottom of your deck. */
   vent: (s: State, p: PlayerId) => { min: number; max: number };
   /** Why it can't be used now, beyond its price and timing. */
@@ -52,6 +55,29 @@ const cantStand = (s: State, p: PlayerId): string | null => {
 };
 
 export const ABILITIES: AbilityDef[] = [
+  {
+    id: 'short-fuse', hero: 'art-tillery', name: 'Short Fuse', how: 'free', isSuper: false, oncePerTurn: true,
+    // Pilot Light's ◆ Static pays for it.
+    memory: (s, p) => (s.players[p].memory.some((u) => s.cards[u]!.id === 'pilot-light') ? 0 : 1),
+    vent: noVent,
+    blocked: (s, p) => (bombsOf(s, p).length ? null : 'you have no live bombs. One in your own wall is armed, not burning'),
+    ops: [{ op: 'tickOne' }],
+  },
+  {
+    id: 'firestorm', hero: 'art-tillery', name: 'Firestorm', how: 'free', isSuper: true,
+    memory: superPrice, vent: noVent,
+    blocked: (s, p) => {
+      if (bombsOf(s, p, other(p)).length) return null;
+      if (!canStick(s, other(p))) return 'their wall has no card for a bomb to stick to';
+      return bombsInHand(s, p).length ? null : 'you have no bomb in hand or in their wall';
+    },
+    ops: [{ op: 'throwBombs', min: 0, max: 2 }, { op: 'lightAll' }],
+  },
+  {
+    id: 'eye-of-the-storm', hero: 'art-tillery', name: 'Eye of the Storm', how: 'reaction', defence: true, isSuper: true,
+    memory: superPrice, vent: noVent, blocked: () => null,
+    ops: [{ op: 'attackBonus', atk: -4 }, { op: 'plant' }],
+  },
   {
     id: 'hook-throw', hero: 'anne-kerr', name: 'Hook Throw', how: 'free', isSuper: false, oncePerTurn: true, pitch: ['Air', 'Water'],
     memory: none, vent: noVent,

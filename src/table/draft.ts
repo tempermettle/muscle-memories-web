@@ -41,7 +41,7 @@ export function startAbility(s: State, me: PlayerId, ability: string): Draft {
   const P = s.players[me];
   const m = legalMoves(s, me).find((x) => (x.t === 'ability' || x.t === 'super') && x.id === ability);
   return {
-    k: 'ability', id: ability, memory: memorySuggestion(s, P.memory, a.memory(s)),
+    k: 'ability', id: ability, memory: memorySuggestion(s, P.memory, a.memory(s, me)),
     wall: P.wall.slice(0, a.vent(s, me).min).map((w) => w.uid),
     pitch: m && 'pitch' in m ? (m.pitch ?? []) : [],
   };
@@ -65,7 +65,7 @@ export function needs(s: State, me: PlayerId, d: Draft): { pitch: number; memory
   if (d.k === 'memory') return { pitch: cardDef(id(s, d.uid)).memory!.pitch.length, memory: 0, wall };
   if (d.k === 'ability') {
     const a = abilityDef(d.id);
-    return { pitch: a.pitch ? 1 : 0, memory: a.memory(s), wall: a.vent(s, me) };
+    return { pitch: a.pitch ? 1 : 0, memory: a.memory(s, me), wall: a.vent(s, me) };
   }
   return { pitch: 0, memory: d.k === 'chain' ? chainLinkPrice(s, me, d.into) : 0, wall };
 }

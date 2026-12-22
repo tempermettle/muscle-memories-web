@@ -1,5 +1,6 @@
 export { apply, IllegalMove, newDuel, replay, type Applied } from './engine';
-export { wallLimit } from './core';
+export { armed, bombsInHand, bombsOf, passable, plantable } from './bombs';
+export { ownerOf, wallLimit } from './core';
 export { abilityPitch, canCallIt, chainLinkPrice, check, explain, explainAbility, explainChainLink, legalMoves, playPrice, suggestPlay } from './legal';
 export { atkParts, blockLimit, blockPool, currentAtk, currentDef, defParts, withBlockers } from './combat';
 export { abilitiesOf, abilityDef, opsOf, tethered, blood, bloodBonus, inBloodRage } from './heroes';

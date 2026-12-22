@@ -1,5 +1,5 @@
 import { cardData } from '../cards/library';
-import { blockPool, chainLinkPrice, suggestPlay, newDuel, position, type Applied, type Decision, type DuelConfig, type GameEvent, type Move, type PlayerId, type State, type Uid } from '../engine';
+import { abilityDef, blockPool, chainLinkPrice, suggestPlay, newDuel, position, type Applied, type Decision, type DuelConfig, type GameEvent, type Move, type PlayerId, type State, type Uid } from '../engine';
 import type { Act, Goal, Lesson, LessonStep, Scene } from './types';
 
 export const LEARNER = 'arielle-salt';
@@ -46,7 +46,7 @@ export function toMove(s: State, a: Act): Move {
   }
   if ('block' in a) return { t: 'block', uids: find(s, blockPool(s, p), a.block) };
   if ('memory' in a) return { t: 'memory', uid: find(s, P.memory, [a.memory])[0]!, pitch: find(s, P.hand, a.pitch ?? []) };
-  if ('ability' in a) return { t: 'ability', id: a.ability, memory: [], wall: find(s, wall, a.wall ?? []), ...(a.pitch && { pitch: find(s, P.hand, a.pitch) }) };
+  if ('ability' in a) return { t: 'ability', id: a.ability, memory: P.memory.slice(0, abilityDef(a.ability).memory(s, p)), wall: find(s, wall, a.wall ?? []), ...(a.pitch && { pitch: find(s, P.hand, a.pitch) }) };
   if ('super' in a) return { t: 'super', id: a.super, memory: P.memory.slice(0, 3), wall: find(s, wall, a.wall ?? []) };
   if ('chain' in a) {
     const into = a.into ? find(s, [...P.hand, ...wall], [a.into])[0]! : null;
@@ -90,6 +90,8 @@ export function reached(g: Goal, move: Move, by: PlayerId, events: GameEvent[]):
     case 'super': return mine && events.some((e) => e.e === 'super' && e.id === g.id);
     case 'chainLink': return mine && move.t === 'chainLink';
     case 'block': return mine && move.t === 'block';
+    case 'choose': return mine && move.t === 'choose';
+    case 'bomb': return mine && events.some((e) => e.e === 'stick' && e.how === g.how && e.player === YOU);
     case 'set': return mine && move.t === 'set' && move.uid !== null;
     case 'endTurn': return mine && move.t === 'endTurn';
     case 'attackDone': return events.some((e) => e.e === 'resolve' && e.item.kind === 'attack' && e.player === (g.by === 'you' ? YOU : THEM)
@@ -102,6 +104,7 @@ export function reached(g: Goal, move: Move, by: PlayerId, events: GameEvent[]):
 
 /** Would this move work toward the goal? Lessons that say `only` hold you to it. */
 export function allowed(g: Goal, m: Move, s: State): boolean {
+  if (g.when === 'choose' || g.when === 'bomb') return m.t === 'choose' || m.t === 'pass' || (g.when === 'bomb' && g.how === 'throw' && m.t === 'play');
   if (m.t === 'choose' || m.t === 'pass') return g.when !== 'answer' || m.t === 'choose';
   switch (g.when) {
     case 'play': return m.t === 'play' && (!g.card || idOf(s, m.uid) === g.card) && (!g.from || m.from === g.from);
