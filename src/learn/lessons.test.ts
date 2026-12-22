@@ -30,7 +30,7 @@ function play(l: Lesson, scene: Scene, acts: Act[]): { finished: boolean; retry:
     else if (s.decision!.kind === 'endSet' && !l.teachesSet) m = { t: 'set', uid: null };
     else if (s.decision!.kind === 'respond' || s.decision!.kind === 'window') {
       const next = todo[0];
-      const answers = next && (('play' in next && s.decision!.kind === 'respond' && s.combat) || 'memory' in next);
+      const answers = next && (('play' in next && s.decision!.kind === 'respond' && (s.combat || s.stack.at(-1)!.p !== 0)) || 'memory' in next);
       m = answers ? toMove(s, todo.shift()!) : { t: 'pass' };
     } else if (s.decision!.kind === 'choose' && todo[0] && 'choose' in todo[0]) m = toMove(s, todo.shift()!);
     else if (s.decision!.kind === 'choose') m = { t: 'choose', picks: s.decision!.options.slice(0, s.decision!.min) };
@@ -88,6 +88,9 @@ describe('getting it wrong asks for a retry', () => {
     ['drew', 1, [{ play: 'hunger', pitch: ['fade-out'] }, { choose: [] }, { super: 'remnant-edge' }]],
     ['art', 0, [{ play: 'squall-strike', pitch: ['slip-wind', 'updraft'] }, { choose: [] }, { end: true }]],
     ['art', 3, [{ play: 'swoop', pitch: ['slip-wind'] }, { choose: [] }, { end: true }]],
+    ['paul', 0, [{ play: 'shock-strike', pitch: ['faraday-guard', 'charge-cycle'] }, { end: true }, { choose: [] }]],
+    ['paul', 1, [{ super: 'tidal-breaker' }, { end: true }]],
+    ['paul', 2, [{ play: 'coil-slam', pitch: ['faraday-guard', 'charge-cycle'] }, { end: true }]],
   ] as [string, number, Act[]][])('%s', (id, i, acts) => {
     const [l, sc] = scene(id, i);
     const r = play(l, sc, acts);

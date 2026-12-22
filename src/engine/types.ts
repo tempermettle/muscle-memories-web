@@ -93,11 +93,17 @@ export type Op =
   /** Every bomb of yours in their wall burns down now. */
   | { op: 'lightAll' }
   | { op: 'lookHand' }
+  | { op: 'grab'; n: number; then?: Op[] }
+  | { op: 'nextGrab'; less?: number; more?: number }
+  | { op: 'magnetize' }
+  | { op: 'recall'; n: number }
+  /** The fighter across from you can't stand for the rest of this turn. */
+  | { op: 'cantStand' }
   | { op: 'keepOneMemory' }
   | { op: 'memoryToDeck'; max: number };
 
 /** Checked as the effect resolves. */
-export type Cond = 'tethered' | 'sprung' | 'undertow' | 'bomb';
+export type Cond = 'tethered' | 'sprung' | 'undertow' | 'bomb' | 'grip';
 export interface Either { label: string; ops: Op[] }
 
 export type StandReason = 'card' | 'chainLink' | 'teleport' | 'anchor' | 'shadowstep';
@@ -129,7 +135,8 @@ export type Task = (Op | Step) & { p: PlayerId; src: string };
 export type ChoiceKey =
   | 'adapt' | 'null' | 'handToWall' | 'handToMemory' | 'lookTop' | 'graveToDeck'
   | 'blockerBonus' | 'keepBlockers' | 'keepOneMemory' | 'memoryToDeck' | 'swapHand' | 'swapMemory' | 'either'
-  | 'burn' | 'plant' | 'passBack' | 'tickOne' | 'throwBombs' | 'bombOrder' | 'lookHand';
+  | 'burn' | 'plant' | 'passBack' | 'tickOne' | 'throwBombs' | 'bombOrder' | 'lookHand'
+  | 'magnetize' | 'recall' | 'arc';
 
 /* ------------------------------------------------------------------ state */
 
@@ -147,6 +154,8 @@ export interface TurnFlags {
   /** One of your attacks has dealt damage this turn (Opening). */
   hit: boolean;
   next: NextAttack;
+  /** Waiting for the next Grab you play. */
+  grab: { less: number; more: number };
   chainLess: number;
   noRecoveryLess: number;
   /** An attack connected or an Action resolved, so a Chain Link is open. */
@@ -184,6 +193,8 @@ export interface PlayerState {
   blade: boolean;
   /** Your tether is on the opponent. */
   tether: boolean;
+  /** Your magnet is on the opponent. */
+  magnet: boolean;
   /** Bonus waiting for the first attack of your next turn. */
   nextTurnAtk: number;
   turn: TurnFlags;
@@ -202,6 +213,8 @@ export interface StackItem {
   src: string;
   from: 'hand' | 'wall' | 'memory' | 'hero' | 'bomb';
   target: number | null;
+  /** Extra damage this Grab was charged with. */
+  more?: number;
 }
 
 export interface Combat {
@@ -317,7 +330,8 @@ export type EventBody =
   | { e: 'perfectGuard'; src: string }
   | { e: 'guardBreak'; arena: string }
   | { e: 'stand'; reason: StandReason | 'turn' }
-  | { e: 'counters'; what: 'blood' | 'blade' | 'tether'; n: number }
+  | { e: 'grab'; to: PlayerId; n: number; src: string }
+  | { e: 'counters'; what: 'blood' | 'blade' | 'tether' | 'magnet'; n: number }
   | { e: 'stick'; uid: Uid; wall: PlayerId; fuse: number; how: 'throw' | 'plant' | 'pass' }
   | { e: 'fuse'; uid: Uid; n: number }
   | { e: 'bombOff'; item: StackItem }

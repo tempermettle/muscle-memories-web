@@ -7,9 +7,11 @@ export interface AdaptOption { label: string; atk?: number; onHit?: Op[] }
 
 export interface MemoryDef {
   /** `static` is always on, and never used. */
-  timing: 'instant' | 'attack' | 'defence' | 'static';
+  timing: 'instant' | 'attack' | 'defence' | 'reaction' | 'static';
   pitch: Element[];
   ops: Op[];
+  /** What a ◆ Reaction counters. */
+  counters?: 'action' | 'arc';
   /** Something the ability needs before it can be used, or null when it is fine. */
   blocked?: (c: Ctx) => string | null;
 }
@@ -47,8 +49,14 @@ export interface CardDef {
   goesTo?: 'memory' | 'wall';
   /** What a Reaction or Instant does as it resolves. */
   resolve?: Op[];
-  /** Counters a non-attack Action. */
-  counters?: 'action';
+  /** Counters a non-attack Action. Arc counters a Reaction too. */
+  counters?: 'action' | 'arc';
+  /** Its Action is a Grab. */
+  grab?: true;
+  /** Extra DEF for a Defence Reaction, worked out as it resolves. */
+  def?: (c: Ctx) => number;
+  /** Reactions the defender plays against it cost this much more Startup. */
+  answerMore?: number;
   perfectGuard?: Op[];
   memory?: MemoryDef;
 }

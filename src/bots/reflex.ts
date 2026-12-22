@@ -1,7 +1,7 @@
 import { cardDef } from '../cards/effects';
 import { cardData } from '../cards/library';
 import {
-  abilityDef, apply, armed, blockLimit, bombsInHand, bombsOf, passable, plantable, blockPool, blood, chainLinkPrice, currentAtk, currentDef, explain, legalMoves, opsOf, playPrice, tethered, wallLimit, withBlockers,
+  abilityDef, apply, counterTargets, grabDamage, grabParts, grabSize, armed, blockLimit, bombsInHand, bombsOf, passable, plantable, blockPool, blood, chainLinkPrice, currentAtk, currentDef, explain, legalMoves, opsOf, playPrice, tethered, wallLimit, withBlockers,
   type Move, type Op, type PlayerId, type State, type Uid,
 } from '../engine';
 import { combinations, memorySuggestion, pitchOptions } from '../engine/cost';
@@ -23,7 +23,19 @@ export interface Lean {
 
 export const PLAIN: Lean = { card: 1.9, pain: 1, big: 1, spend: 0.45, piece: () => 0 };
 
-const value = (s: State, u: Uid, w: Lean) => keep(idOf(s, u)) + w.piece(idOf(s, u));
+/** Only a Reaction stops a Grab, so facing Paul one is worth holding on to. */
+function heldBack(s: State, u: Uid): number {
+  const p = s.cards[u]!.owner;
+  const foe = s.players[p === 0 ? 1 : 0];
+  if (foe.hero !== 'paul-ariety' || !cardDef(idOf(s, u)).counters) return 0;
+  return foe.magnet ? 4 : 1.2;
+}
+
+const value = (s: State, u: Uid, w: Lean) => keep(idOf(s, u)) + w.piece(idOf(s, u)) + heldBack(s, u);
+
+/** What a Grab would do if it were played now. Nothing blocks it, so it counts for more than an attack. */
+const grabHit = (s: State, p: PlayerId, size: number): number =>
+  grabParts(s, p, size, s.players[p].turn.grab.more).reduce((n, x) => n + x.n, 0);
 
 /** Pay with the cards this player would miss least. */
 export function payWell(s: State, p: PlayerId, m: Move, w: Lean): Move {
@@ -65,12 +77,21 @@ function bestFollowUp(s: State, p: PlayerId, memoryLeft: number, w: Lean, only?:
   const see = (u: Uid, from: 'hand' | 'wall') => {
     const c = cardData(idOf(t, u));
     if (only && u !== only) return;
+    const size = grabSize(c.id, true);
+    if (size && !explain(t, p, u, from)) best = Math.max(best, 1.2 * grabHit(t, p, size) - w.spend * (1 + c.startup));
     if (c.kind === 'attack' && !explain(t, p, u, from)) best = Math.max(best, swing(t, p, c.id) + 0.5 * opsWorth(cardDef(c.id).onHit) - w.spend * (1 + c.startup));
   };
   P.hand.forEach((u) => see(u, 'hand'));
   P.wall.forEach((x) => see(x.uid, 'wall'));
   return best;
 }
+
+/** Is there a Grab this player could play right now? */
+const grabNext = (s: State, p: PlayerId): boolean =>
+  [...s.players[p].hand.map((u) => [u, 'hand'] as const), ...s.players[p].wall.map((x) => [x.uid, 'wall'] as const)]
+    .some(([u, from]) => cardDef(idOf(s, u)).grab && !explain(s, p, u, from)
+      // The set-up card leaves too, so there has to be enough left to pitch.
+      && s.players[p].hand.length - 1 > playPrice(s, p, cardData(idOf(s, u))).pay);
 
 /** A tether pays off through a cheaper Chain Link, or a card that wants one. */
 function hookWorth(s: State, p: PlayerId): number {
@@ -85,8 +106,8 @@ function hookWorth(s: State, p: PlayerId): number {
 const blast = (s: State, us: Uid[]): number =>
   us.reduce((n, u) => n + (cardData(idOf(s, u)).atk ?? 0) + 0.5 * opsWorth(cardDef(idOf(s, u)).onConnect), 0);
 
-/** Moving bombs between walls when this player's attack gets there. */
-const bombSwing = (s: State, p: PlayerId): number => (plantable(s, p).length ? 2.5 : 0) + (passable(s, p).length ? 2.5 : 0);
+/** Moving bombs between walls, or shaking off a magnet, when this player's attack gets there. */
+const bombSwing = (s: State, p: PlayerId): number => (plantable(s, p).length ? 2.5 : 0) + (passable(s, p).length ? 2.5 : 0) + (s.players[p === 0 ? 1 : 0].magnet ? 2 : 0);
 
 /** Their hand soaks up a bomb, so it hurts most once they have spent it. */
 const soak = (s: State, p: PlayerId): number => 0.8 * s.players[p === 0 ? 1 : 0].hand.length;
@@ -119,7 +140,13 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
       // It lands next turn, after they've had a chance to send it back.
       if (c.kind === 'bomb') return 0.6 * blast(s, [m.uid]) - spent - 0.35 * c.recovery;
       if (id === 'wind-up' && !bombsInHand(s, p).length && !armed(s, p).length) return 0.5 - spent;
+      const size = grabSize(id, true);
+      if (size) {
+        const hit = grabHit(s, p, size);
+        return (hit >= foe.mettle ? 40 : 0) + 1.2 * hit ** w.big + 0.8 * (opsWorth(d.resolve) - size) - spent - 0.35 * c.recovery;
+      }
       const ops = d.resolve ?? [];
+      if (ops.some((o) => o.op === 'nextGrab')) return P.stood && grabNext(s, p) ? 16 : -1;
       const setup = ops.some((o) => o.op === 'next');
       if (setup && (!P.stood || bestFollowUp(s, p, P.memory.length, w) <= 0)) return -1;
       // Set-up cards go before the attack they help.
@@ -154,6 +181,10 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
           const all = blast(s, [...bombsOf(s, p, p === 0 ? 1 : 0).map((b) => b.uid), ...thrown]);
           return (all - 2.5 * foe.hand.length >= foe.mettle ? 30 : 0) + all ** w.big * 0.8 - soak(s, p) - 0.6 * m.memory.length - thrown.length * w.spend - (P.stood ? 2 : 0);
         }
+        case 'tidal-breaker': {
+          const hit = grabHit(s, p, grabSize(m.id, false));
+          return (hit >= foe.mettle ? 40 : 0) + 1.2 * hit ** w.big - 0.9 * m.memory.length;
+        }
         case 'hook-throw': return hookWorth(s, p) - w.spend;
         case 'sanzu-crossing':
         case 'hand-cannon': return directWorth(s, p, m.id);
@@ -171,7 +202,7 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
 /** What this attack does beyond damage if any of it gets through. */
 function hitExtras(s: State): number {
   const c = s.combat!;
-  const sent = c.isBomb ? 0 : passable(s, c.attacker).length ? 2.5 : 0;
+  const sent = (s.players[c.attacker === 0 ? 1 : 0].magnet ? 2.5 : 0) + (c.isBomb ? 0 : passable(s, c.attacker).length ? 2.5 : 0);
   if (c.isSuper) return sent;
   const d = cardDef(c.src);
   return sent + (c.undertow ? 0.6 : 0) + opsWorth(d.onHit) + opsWorth(c.adapt === null ? undefined : d.adapt?.[c.adapt]?.onHit);
@@ -191,7 +222,7 @@ export function blocks(s: State, p: PlayerId, w: Lean): { m: Extract<Move, { t: 
       const def = uids.reduce((x, u) => x + cardData(idOf(s, u)).def, 0);
       const through = Math.max(0, atk - def);
       // Tatami cards in the wall are there to block.
-      const cost = uids.reduce((x, u) => x + (P.hand.includes(u) ? w.card + 0.16 * value(s, u, w) : 1), 0);
+      const cost = uids.reduce((x, u) => x + (P.hand.includes(u) ? w.card + 0.16 * value(s, u, w) + 0.6 * heldBack(s, u) : 1), 0);
       const pain = w.pain * through + (through ? extras : 0) + (through >= P.mettle ? 500 + through : 0);
       out.push({ m: { t: 'block', uids }, v: -pain - cost - 0.05 * Math.max(0, def - atk) });
     }
@@ -203,11 +234,34 @@ export function blocks(s: State, p: PlayerId, w: Lean): { m: Extract<Move, { t: 
 const bonusOf = (s: State, o: Op): number =>
   (o.op === 'attackBonus' ? (o.atk ?? 0) : o.op === 'when' && (o.cond === 'undertow' ? s.combat?.undertow : o.cond === 'bomb' && s.combat?.isBomb) ? o.then.reduce((n, x) => n + bonusOf(s, x), 0) : 0);
 
+/** What stopping something on the stack is worth. */
+function counterWorth(s: State, p: PlayerId, what: 'action' | 'arc', w: Lean): number {
+  const t = counterTargets(s, p, what).at(-1);
+  if (!t || t.p === p) return 0;
+  if (t.kind === 'reaction') {
+    // Stopping their counter saves the Grab under it. Otherwise it takes back a guard.
+    const saved = s.stack.find((i) => i.id === t.target);
+    return saved?.p === p ? 1 + Math.max(2.5, 1.2 * grabDamage(s, saved)) : 3;
+  }
+  const hit = grabDamage(s, t);
+  if (hit) return 1 + w.pain * hit + (hit >= s.players[p].mettle ? 500 : 0);
+  return t.src === 'magnetize' ? 4 : 3.5;
+}
+
 /** Would this card stop the attack outright? */
 function stops(s: State, id: string): boolean {
   const c = s.combat;
   if (!c || !cardDef(id).resolve?.some((o) => o.op === 'counterAttack')) return false;
   return c.from !== 'wall' && (c.isSuper || !cardDef(c.src).cantCounter);
+}
+
+/** Extra DEF a guard would have once it's paid for. */
+function liveDef(s: State, p: PlayerId, id: string, m: Extract<Move, { t: 'play' }>): number {
+  const extra = cardDef(id).def;
+  if (!extra) return 0;
+  const players = [...s.players] as State['players'];
+  players[p] = { ...players[p], hand: players[p].hand.filter((u) => u !== m.uid && !m.pitch.includes(u)) };
+  return extra({ s: { ...s, players }, p });
 }
 
 /** Reactions, for either side of an exchange. Passing is worth 0. */
@@ -226,7 +280,11 @@ export function answers(s: State, p: PlayerId, m: Move, w: Lean): number {
   const cards = m.t === 'memory' ? m.pitch.length : m.pitch.length + (m.from === 'hand' ? 1 : 0.6);
   const mine = s.active === p;
   const spent = cards * (mine ? w.spend : w.card);
-  if (d.counters) return opsWorth(ops) + 1 - spent;
+  const counters = m.t === 'memory' ? d.memory!.counters : d.counters;
+  if (counters) {
+    const worth = counterWorth(s, p, counters, w);
+    return worth ? worth + opsWorth(ops.filter((o) => o.op !== 'counter')) - spent : -1;
+  }
   if (!s.combat) return -1;
   const through = Math.max(0, currentAtk(s) - currentDef(s));
   if (s.combat.attacker === p) {
@@ -239,7 +297,7 @@ export function answers(s: State, p: PlayerId, m: Move, w: Lean): number {
   if (cardData(id).kind !== 'defenceReaction' && m.t === 'play') return -1;
   const caught = m.t === 'play' && stops(s, id);
   const extra = (id === 'thorn-catch' && tethered(s, p) ? 3 : 0) + (id === 'hidden-blade' && m.t === 'play' && m.from === 'wall' ? 2 : 0) + (d.goesTo === 'wall' ? 1 : 0);
-  const def = caught ? through : m.t === 'play' ? cardData(id).def : opsWorth(ops);
+  const def = caught ? through : m.t === 'play' ? cardData(id).def + liveDef(s, p, id, m) : opsWorth(ops);
   const stopped = Math.min(def, through);
   const perfect = def >= through;
   const P = s.players[p];
@@ -258,6 +316,10 @@ export function picks(s: State, p: PlayerId, w: Lean): string[] {
   switch (d.key) {
     case 'adapt': return [currentAtk(s) >= 0 ? '0' : '1'];
     case 'null': return by(live).slice(0, 1);
+    case 'recall': return by((u) => value(s, u, w)).slice(0, d.min);
+    case 'arc': return d.options.slice(0, 1);
+    // A magnet is worth a Memory card unless there's no Grab to follow it.
+    case 'magnetize': return by((u) => -live(u) - 0.1 * value(s, u, w)).slice(0, 1);
     case 'burn': return by((u) => -live(u) - 0.1 * value(s, u, w)).filter((u) => !live(u)).slice(0, 1);
     case 'plant':
     case 'passBack': return by((u) => blast(s, [u])).slice(0, 1);

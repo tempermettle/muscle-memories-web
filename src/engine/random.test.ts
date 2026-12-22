@@ -23,7 +23,7 @@ describe('random duels', () => {
     const all = Object.keys(CARDS).flatMap((id) => (cardData(id).memoryAbility && CARDS[id]!.memory!.timing !== 'static' ? [id, `◆${id}`] : [id]));
     expect(all.filter((x) => !played.has(x))).toEqual([]);
     expect([...supers].sort()).toEqual([
-      'anchor', 'cyclone-cut', 'eye-of-the-storm', 'firestorm', 'gale-force', 'hand-cannon', 'hook-throw', 'refuel', 'remnant-edge', 'sanzu-crossing', 'shadowstep', 'short-fuse', 'swap-blades',
+      'anchor', 'cyclone-cut', 'eye-of-the-storm', 'firestorm', 'gale-force', 'hand-cannon', 'hook-throw', 'magnetize', 'refuel', 'remnant-edge', 'sanzu-crossing', 'shadowstep', 'short-fuse', 'swap-blades', 'tidal-breaker',
     ]);
   });
 });

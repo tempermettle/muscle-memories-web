@@ -31,7 +31,7 @@ async function step(page: Page, n: number, press: (sel: string) => Promise<void>
     if (await sheet.locator('.big-btn:not([disabled])').count()) await press('.sheet .big-btn');
     return;
   }
-  const title = await page.locator('.ab-title').textContent({ timeout: 2000 }).catch(() => '');
+  const title = await page.locator('.action-bar .ab-title').textContent({ timeout: 2000 }).catch(() => '');
   if (/Your turn|Go again/.test(title ?? '')) {
     for (const sel of [".side-me [data-nav='hand']:not(.off)", ".mine .tile.can", ".ability:not([aria-disabled='true'])"]) {
       if ((n + sel.length) % 5 !== 0 && (await page.locator(sel).count())) {
@@ -71,7 +71,7 @@ async function toMyTurn(page: Page) {
         setTimeout(() => click('.sheet .big-btn:not([disabled])'), 20);
         return false;
       }
-      if (document.querySelector('.ab-title')?.textContent === 'Your turn') return true;
+      if (document.querySelector('.action-bar .ab-title')?.textContent === 'Your turn') return true;
       click('.action-bar button');
       return false;
     });
@@ -90,7 +90,7 @@ test('a full duel with only a mouse', async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-for (const [name, hero, where] of [['Anne Kerr', 'anne-kerr', 'desktop'], ['Art Tillery', 'art-tillery', 'desktop'], ['Art Tillery', 'art-tillery', 'phone']] as const) test(`a full ${name} mirror on a ${where}`, async ({ page }, info) => {
+for (const [name, hero, where] of [['Anne Kerr', 'anne-kerr', 'desktop'], ['Art Tillery', 'art-tillery', 'desktop'], ['Art Tillery', 'art-tillery', 'phone'], ['Paul Ariety', 'paul-ariety', 'desktop'], ['Paul Ariety', 'paul-ariety', 'phone']] as const) test(`a full ${name} mirror on a ${where}`, async ({ page }, info) => {
   test.skip(info.project.name !== where);
   const errors = await open(page, 11, {}, [hero, hero], 'johnny');
   const press = (sel: string) => page.locator(sel).first().click({ timeout: 800, position: { x: 12, y: 20 } });
@@ -149,11 +149,11 @@ test('P sets nothing in the End step', async ({ page }, info) => {
   await open(page, 1, { windows: 'never' });
   await toMyTurn(page);
   await page.keyboard.press('Space');
-  await expect(page.locator('.ab-title')).toHaveText('Set a card?');
+  await expect(page.locator('.action-bar .ab-title')).toHaveText('Set a card?');
   await page.keyboard.press('Space'); // Nothing is picked, so there is nothing to confirm.
-  await expect(page.locator('.ab-title')).toHaveText('Set a card?');
+  await expect(page.locator('.action-bar .ab-title')).toHaveText('Set a card?');
   await page.keyboard.press('p');
-  await expect(page.locator('.ab-title')).not.toHaveText('Set a card?');
+  await expect(page.locator('.action-bar .ab-title')).not.toHaveText('Set a card?');
 });
 
 test('drag a card to the stage, with labels on the targets, and Escape cancels', async ({ page }, info) => {
@@ -178,7 +178,7 @@ test('drag a card to the stage, with labels on the targets, and Escape cancels',
   await page.mouse.up();
   await expect(page.locator('.drag-ghost')).toHaveCount(0);
   // Dropping picks the card and fills in how to pay, or plays it at once if it's free.
-  await expect(page.locator('.ab-title')).not.toHaveText('Your turn');
+  await expect(page.locator('.action-bar .ab-title')).not.toHaveText('Your turn');
 });
 
 test('a card you can\'t use says why', async ({ page }, info) => {
@@ -192,7 +192,7 @@ test('a card you can\'t use says why', async ({ page }, info) => {
 test('a refresh brings the duel back', async ({ page }) => {
   await open(page, 3, { windows: 'never' });
   await expect(main(page)).toBeVisible();
-  while (!/Your turn/.test((await page.locator('.ab-title').textContent()) ?? '')) await main(page).click();
+  while (!/Your turn/.test((await page.locator('.action-bar .ab-title').textContent()) ?? '')) await main(page).click();
   await main(page).click();
   await page.waitForTimeout(400);
   const look = () => page.evaluate(() => [...document.querySelectorAll('.portrait-hp, .pile-n, .zone-head b')].map((e) => e.textContent).join(','));

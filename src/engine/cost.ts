@@ -11,17 +11,16 @@ export interface Price { pips: Cost[]; less: number; pay: number }
 
 /**
  * What a card costs right now. Off-identity pips take any element, the added
- * pips can't be discounted, and a discount never takes an attack below 1.
+ * pips can't be discounted, and a discount never takes an attack below 1, or below `least`.
  */
-export function price(card: CardData, identity: Element[], less: number, more = 0): Price {
+export function price(card: CardData, identity: Element[], less: number, more = 0, least = card.kind === 'attack' ? 1 : 0): Price {
   const pips: Cost[] = card.startupPips.map((p) => {
     const el = elementOf(p);
     return { el: identity.includes(el) ? el : 'any', fixed: false };
   });
   for (let i = missingIcons(card, identity) + more; i > 0; i--) pips.push({ el: 'any', fixed: true });
   const removable = pips.filter((p) => !p.fixed).length;
-  const floor = card.kind === 'attack' ? 1 : 0;
-  const cut = Math.max(0, Math.min(less, removable, pips.length - floor));
+  const cut = Math.max(0, Math.min(less, removable, pips.length - least));
   return { pips, less: cut, pay: pips.length - cut };
 }
 

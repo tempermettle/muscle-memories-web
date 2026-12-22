@@ -14,7 +14,7 @@ export const freshNext = (): NextAttack => ({ atk: 0, less: 0, drawIfFull: 0, gu
 
 export function freshTurn(): TurnFlags {
   return {
-    attacks: 0, hit: false, next: freshNext(), chainLess: 0, noRecoveryLess: 0,
+    attacks: 0, hit: false, next: freshNext(), grab: { less: 0, more: 0 }, chainLess: 0, noRecoveryLess: 0,
     chainReady: false, shadowReady: false, galeForce: false, used: [], into: null, cheapLink: false, booms: 0, cantStand: false, guardBroke: false,
   };
 }
@@ -22,7 +22,7 @@ export function freshTurn(): TurnFlags {
 const cloneItem = (i: StackItem): StackItem => ({ ...i });
 const clonePlayer = (P: PlayerState): PlayerState => ({
   ...P, hand: [...P.hand], deck: [...P.deck], memory: [...P.memory], grave: [...P.grave], wall: P.wall.map((w) => ({ ...w })),
-  turn: { ...P.turn, next: { ...P.turn.next }, used: [...P.turn.used] },
+  turn: { ...P.turn, next: { ...P.turn.next }, grab: { ...P.turn.grab }, used: [...P.turn.used] },
 });
 
 /**
@@ -185,6 +185,13 @@ export function topToMemory(d: Draft, p: PlayerId, reason: string): boolean {
   return true;
 }
 
+/** The magnet comes off. `p` is the player who put it there. */
+export function dropMagnet(d: Draft, p: PlayerId): void {
+  if (!d.s.players[p].magnet) return;
+  d.s.players[p].magnet = false;
+  emit(d, p, { e: 'counters', what: 'magnet', n: 0 });
+}
+
 export function stand(d: Draft, p: PlayerId, reason: Extract<GameEvent, { e: 'stand' }>['reason']): void {
   const P = d.s.players[p];
   if (P.turn.cantStand && reason !== 'turn') return;
@@ -196,7 +203,6 @@ export function stand(d: Draft, p: PlayerId, reason: Extract<GameEvent, { e: 'st
 
 /* --------------------------------------------------------------- the stack */
 
-export const actionOnStack = (s: State): StackItem | null => s.stack.find((i) => i.kind === 'action') ?? null;
 export const attackOnStack = (s: State): StackItem | null =>
   s.combat ? (s.stack.find((i) => i.id === s.combat!.item) ?? null) : null;
 

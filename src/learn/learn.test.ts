@@ -46,6 +46,14 @@ describe('coach', () => {
     expect(warning(facing(['swoop'], 2).v, 1, { t: 'block', uids: [] })).toBeNull();
     expect(warning(facing(['anvil-guard'], 18).v, 1, { t: 'block', uids: [] })).toBeNull();
   });
+  it('warns before spending your only answer to a Grab while magnetized', () => {
+    const v = (hand: string[], magnet: boolean) => {
+      const t = new Table(['paul-ariety', A], { hand: ['static-cling', 'faraday-guard'], magnet, deck: ['tidewall'] }, { hand, deck }).play('static-cling');
+      return { v: viewFor(t.s, 1), one: { t: 'block' as const, uids: t.P(1).hand.slice(0, 1) } };
+    };
+    const at = (hand: string[], magnet: boolean) => { const x = v(hand, magnet); return warning(x.v, 1, x.one)?.rule ?? null; };
+    expect([at(['slip-wind', 'swoop'], true), at(['slip-wind', 'swoop'], false), at(['slip-wind', 'dead-weight'], true), at(['swoop', 'slip-wind'], true)]).toEqual(['lastAnswer', null, null, null]);
+  });
   it('warns before passing when a Defence Reaction would save you', () => {
     const { t } = facing(['anvil-guard', 'dead-weight'], 5);
     t.block().pass();

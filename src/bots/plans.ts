@@ -1,4 +1,5 @@
 import { cardData } from '../cards/library';
+import { cardDef } from '../cards/effects';
 import { blood, bombsOf, type Move, type PlayerId, type State } from '../engine';
 
 /** One of Johnny's combos: what he's building, and how he knows it landed. */
@@ -65,6 +66,19 @@ export const PLANS: Plan[] = [
       return Math.min(1, 0.4 * Math.min(2, held + 1.5 * bombsOf(s, p, p === 0 ? 1 : 0).length) + 0.07 * Math.min(3, P.memory.length));
     },
     landed: (before, _m, after, p) => before.active === p && after.turn === before.turn && before.players[p].turn.booms < 2 && after.players[p].turn.booms >= 2,
+  },
+  {
+    hero: 'paul-ariety',
+    name: 'Zero Distance',
+    piece: (id) => (cardDef(id).grab ? 1.6 : id === 'charge-field' ? 1 : id === 'static-cling' || id === 'surge-breaker' ? 0.6 : 0),
+    ready: (s, p) => {
+      const P = s.players[p];
+      const grab = [...P.hand, ...P.wall.map((w) => w.uid)].some((u) => cardDef(s.cards[u]!.id).grab) || P.memory.length >= 3;
+      return (P.magnet ? 0.6 : P.memory.length ? 0.2 : 0) + (grab ? 0.4 : 0);
+    },
+    // The magnet only comes off as they take damage when a Grab did it.
+    landed: (before, _m, after, p) => before.players[p].magnet && !after.players[p].magnet
+      && after.players[p === 0 ? 1 : 0].mettle < before.players[p === 0 ? 1 : 0].mettle,
   },
 ];
 

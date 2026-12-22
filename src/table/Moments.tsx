@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameEvent, PlayerId } from '../engine';
 import { momentOf, type Moment, type Teller } from './describe';
-import type { Hit } from './pieces';
+import type { Hit, Hurt } from './pieces';
 
 const CALLOUT_GAP = 1100;
 const SHOWN = 1500;
@@ -13,7 +13,7 @@ export function useMoments(history: GameEvent[][], t: Teller, me: PlayerId, spee
   const [callout, setCallout] = useState<(Extract<Moment, { kind: 'callout' }> & { id: number }) | null>(null);
   const [banner, setBanner] = useState<(Extract<Moment, { kind: 'banner' }> & { id: number }) | null>(null);
   const [hits, setHits] = useState<Hit[]>([]);
-  const [hurt, setHurt] = useState<[number, number]>([0, 0]);
+  const [hurt, setHurt] = useState<[Hurt, Hurt]>([{ n: 0, grab: false }, { n: 0, grab: false }]);
   const [toast, setToast] = useState<Toast | null>(null);
   const seen = useRef(history.length > 1 ? history.length : 0);
   const id = useRef(0);
@@ -43,7 +43,8 @@ export function useMoments(history: GameEvent[][], t: Teller, me: PlayerId, spee
     const fresh = events.flatMap((e) => (e.e === 'damage' ? [{ id: ++id.current, to: e.to, n: e.n }] : []));
     if (fresh.length) {
       setHits((h) => [...h, ...fresh]);
-      setHurt((h) => [h[0] + (fresh.some((x) => x.to === 0) ? 1 : 0), h[1] + (fresh.some((x) => x.to === 1) ? 1 : 0)]);
+      const after = (h: Hurt, p: PlayerId): Hurt => (fresh.some((x) => x.to === p) ? { n: h.n + 1, grab: events.some((e) => e.e === 'grab' && e.to === p) } : h);
+      setHurt((h) => [after(h[0], 0), after(h[1], 1)]);
       const ids = new Set(fresh.map((x) => x.id));
       later(() => setHits((h) => h.filter((x) => !ids.has(x.id))), 1300 * speed + 120 * fresh.length + 100);
     }

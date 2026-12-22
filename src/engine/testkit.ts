@@ -100,7 +100,7 @@ export class Table {
     while (this.s.decision && this.s.decision.kind !== 'main') {
       const k = this.s.decision.kind;
       if (k === 'endSet') this.do({ t: 'set', uid: null });
-      else if (k === 'choose') this.do({ t: 'choose', picks: [] });
+      else if (this.s.decision.kind === 'choose') this.do({ t: 'choose', picks: this.s.decision.options.slice(0, this.s.decision.min) });
       else this.pass();
     }
     return this;

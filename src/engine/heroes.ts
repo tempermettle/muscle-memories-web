@@ -12,15 +12,18 @@ export interface AbilityDef {
    * action: rests you and goes on the stack.
    * attack: a super that attacks.
    * instant: your turn, any time.
+   * end: offered in your End step, and goes on the stack.
    * reaction: answers something on the stack, on either turn.
    */
-  how: 'free' | 'action' | 'attack' | 'instant' | 'reaction';
+  how: 'free' | 'action' | 'attack' | 'instant' | 'reaction' | 'end';
   /** An Instant that also works on the other player's turn. */
   anyTurn?: true;
   /** Only the hero's full version has it. */
   only?: FormatId;
   /** A reaction only the defender can use against an attack. */
   defence?: true;
+  /** It is a Grab. */
+  grab?: true;
   oncePerTurn?: true;
   /** Hand cards it costs: one card of any of these elements. */
   pitch?: Element[];
@@ -55,6 +58,17 @@ const cantStand = (s: State, p: PlayerId): string | null => {
 };
 
 export const ABILITIES: AbilityDef[] = [
+  {
+    id: 'magnetize', hero: 'paul-ariety', name: 'Magnetize', how: 'end', isSuper: false,
+    memory: () => 1, vent: noVent,
+    blocked: (s, p) => (s.players[p].magnet ? 'they are already magnetized' : null),
+    ops: [{ op: 'damage', to: 'opp', n: 1 }, { op: 'magnetize' }],
+  },
+  {
+    id: 'tidal-breaker', hero: 'paul-ariety', name: 'Tidal Breaker', how: 'action', isSuper: true, grab: true,
+    memory: superPrice, vent: noVent, blocked: () => null,
+    ops: [{ op: 'grab', n: 6 }],
+  },
   {
     id: 'short-fuse', hero: 'art-tillery', name: 'Short Fuse', how: 'free', isSuper: false, oncePerTurn: true,
     // Pilot Light's ◆ Static pays for it.

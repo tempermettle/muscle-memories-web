@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cardData } from '../cards/library';
 import {
-  abilityDef, atkParts, blockLimit, currentAtk, currentDef, defParts, withBlockers, type GameEvent, type PlayerId, type StackItem, type Uid, type View,
+  abilityDef, atkParts, blockLimit, currentAtk, currentDef, defParts, grabParts, grabSize, isGrab, withBlockers, type GameEvent, type PlayerId, type StackItem, type Uid, type View,
 } from '../engine';
 import { CardFace } from '../ui/CardFace';
 import { DropZone } from './drag';
@@ -23,6 +23,7 @@ function lastResult(events: GameEvent[], t: Teller): { cls: string; badge: strin
     const e = events[i]!;
     if (e.e === 'turnStart') return null;
     if (e.e === 'counter') return { cls: 'countered', badge: 'Countered', text: `${t.src(e.by)} stops ${t.src(e.target.src)}`, key: i };
+    if (e.e === 'grab') return { cls: 'hit', badge: 'Grabbed', text: `${t.src(e.src)}: ${e.n} damage`, key: i };
     if (e.e === 'resolve' && e.item.kind === 'attack') {
       const badge = { hit: 'Hit', blocked: 'Blocked', full: 'Fully blocked', done: '' }[e.outcome];
       const text = e.outcome === 'full' ? `${t.src(e.item.src)}: ${e.atk} ATK against ${e.def} DEF` : `${t.src(e.item.src)}: ${e.damage} damage${e.def ? ` gets through ${e.def} DEF` : ''}`;
@@ -30,6 +31,19 @@ function lastResult(events: GameEvent[], t: Teller): { cls: string; badge: strin
     }
   }
   return null;
+}
+
+/** A Grab has no DEF to beat, so it shows one number. */
+function GrabMath({ v, item, t }: { v: View; item: StackItem; t: Teller }) {
+  const ps = grabParts(v, item.p, grabSize(item.src, item.uid !== null), item.more ?? 0);
+  const n = ps.reduce((x, y) => x + y.n, 0);
+  return (
+    <>
+      <div className="xc-nums" aria-label={`Grab for ${n}`}><span className="xc-atk">{n}</span></div>
+      <div className="xc-labels"><span>{parts(ps, t)}</span></div>
+      <div className="xc-flags"><span className="pill warn">Only a Reaction stops it</span></div>
+    </>
+  );
 }
 
 export function Exchange({ v, me, t, events, blocking, planned }: {
@@ -64,7 +78,7 @@ export function Exchange({ v, me, t, events, blocking, planned }: {
                   <span className="pill">{through ? `Hits for ${through} now` : 'Fully blocked now'}</span>
                 </div>
               </>
-            ) : <div className="ab-title">{t.src(main.src)}</div>}
+            ) : <><div className="ab-title">{t.src(main.src)}</div>{isGrab(main) && <GrabMath v={v} item={main} t={t} />}</>}
             {c && c.blockers.length > 0 && <div className="xc-blockers">Blocking: {c.blockers.map((b) => cardData(v.cards[b.uid]!.id).name).join(', ')}</div>}
             {stack.length > 1 && (
               <ol className="stack-list" aria-label="The stack, next to resolve first">

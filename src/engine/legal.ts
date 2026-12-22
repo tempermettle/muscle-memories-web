@@ -1,6 +1,7 @@
 import { DATA, cardData, heroData } from '../cards/library';
 import { cardDef } from '../cards/effects';
-import { actionOnStack, activeArena, attackOnStack, cardOf, other, wallRoom } from './core';
+import { counterTargets } from './grabs';
+import { activeArena, attackOnStack, cardOf, other, wallRoom } from './core';
 import { canStick } from './bombs';
 import { blockPool } from './combat';
 import { combinations, memorySuggestion, paysFor, pitchOptions, price, total, type Price } from './cost';
@@ -16,7 +17,11 @@ const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 export function playPrice(s: State, p: PlayerId, card: CardData): Price {
   const t = s.players[p].turn;
   const less = (card.kind === 'attack' ? t.next.less : 0) + (card.recovery === 0 ? t.noRecoveryLess : 0);
-  return price(card, heroData(s.players[p].hero).elements, less);
+  const identity = heroData(s.players[p].hero).elements;
+  if (cardDef(card.id).grab) return price(card, identity, less + t.grab.less, 0, 1);
+  const c = s.combat;
+  const answering = c && !c.isSuper && c.attacker !== p && ['reaction', 'attackReaction', 'defenceReaction'].includes(card.kind);
+  return price(card, identity, less, answering ? (cardDef(c.src).answerMore ?? 0) : 0);
 }
 
 const flatPrice = (pitch: Element[]): Price =>
@@ -47,7 +52,7 @@ function pitchReason(s: State, p: PlayerId, cost: Price, except: Uid | null): Re
 
 /* ----------------------------------------------------------------- timing */
 
-function timing(s: State, p: PlayerId, kind: CardData['kind'], counters: boolean): Reason | null {
+function timing(s: State, p: PlayerId, kind: CardData['kind'], counters: 'action' | 'arc' | undefined): Reason | null {
   const dec = s.decision;
   if (!dec || dec.p !== p) return no('notYours', 'the other player is deciding');
   if (kind === 'instant') {
@@ -58,7 +63,10 @@ function timing(s: State, p: PlayerId, kind: CardData['kind'], counters: boolean
     return s.players[p].stood ? null : no('rested', 'your fighter is rested, so stand again first');
   }
   if (dec.kind !== 'respond') return no('timing', 'Reactions answer something on the stack');
-  if (kind === 'reaction') return counters && !actionOnStack(s) ? no('target', 'there is no Action to counter') : null;
+  if (kind === 'reaction') {
+    if (!counters || counterTargets(s, p, counters).length) return null;
+    return no('target', counters === 'arc' ? 'they have no Action or Reaction on the stack to counter' : 'there is no Action to counter');
+  }
   if (!attackOnStack(s)) return no('timing', 'it can only answer an attack');
   const attacking = s.combat!.attacker === p;
   if (kind === 'attackReaction') return attacking ? null : no('role', 'only the attacker can play it');
@@ -89,15 +97,15 @@ export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' |
     const m = def.memory;
     if (!m) return no('noAbility', 'it has no ◆ ability');
     if (m.timing === 'static') return no('static', "it works by itself for as long as it's in your Memory");
-    const kind = m.timing === 'instant' ? 'instant' : m.timing === 'attack' ? 'attackReaction' : 'defenceReaction';
-    const t = timing(s, p, kind, false);
+    const kind = m.timing === 'instant' ? 'instant' : m.timing === 'attack' ? 'attackReaction' : m.timing === 'reaction' ? 'reaction' : 'defenceReaction';
+    const t = timing(s, p, kind, m.counters);
     if (t) return t;
     const barred = m.timing === 'defence' && RULINGS.noDefenceStopsMemoryAbilities ? noDefence(s) : null;
     if (barred) return barred;
     const b = m.blocked?.({ s, p });
     return b ? no('useless', b) : pitchReason(s, p, flatPrice(m.pitch), null);
   }
-  const t = timing(s, p, card.kind, def.counters !== undefined);
+  const t = timing(s, p, card.kind, def.counters);
   if (t) return t;
   const barred = card.kind === 'defenceReaction' ? noDefence(s) : card.kind === 'attack' || card.kind === 'action' || card.kind === 'bomb' ? promised(s, p, uid) : null;
   if (barred) return barred;
@@ -121,11 +129,12 @@ export function explainAbility(s: State, p: PlayerId, id: string): Reason | null
   if (!abilitiesOf(s, p).includes(a)) return no('notYours', "it isn't one of your abilities");
   const dec = s.decision;
   if (!dec || dec.p !== p) return no('notYours', 'the other player is deciding');
+  if (a.how === 'end') return no('timing', a.blocked(s, p) ?? "you'll be asked in your End step");
   if (s.active !== p && a.how !== 'reaction' && !a.anyTurn) return no('timing', "it's used on your own turn");
   if (a.how === 'reaction') {
     if (dec.kind !== 'respond') return no('timing', a.defence ? 'it answers an attack on you' : 'it answers something on the stack');
     if (a.defence) {
-      const t = timing(s, p, 'defenceReaction', false) ?? noDefence(s);
+      const t = timing(s, p, 'defenceReaction', undefined) ?? noDefence(s);
       if (t) return t;
     }
   } else if (a.how === 'instant') {

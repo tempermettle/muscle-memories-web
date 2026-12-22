@@ -47,6 +47,12 @@
 .portrait-face .hurt-ring { position: absolute; inset: -4px; border-radius: 50%; border: 4px solid color-mix(in srgb, var(--fire) 60%, transparent); opacity: 0; }
 .portrait-face.hurt { animation: hurt var(--t-hurt) ease-in-out; }
 .portrait-face.hurt .hurt-ring { animation: hurt-ring var(--t-hurt) ease-in-out; }
+/* A Grab pulls you in before it hurts, so it never looks like an attack. */
+.side-opp { --toward: 1; }
+.side-me { --toward: -1; }
+.portrait-face.pulled { transform: translateY(calc(var(--toward) * 4px)); }
+.portrait-face.grabbed { animation: grabbed var(--t-grab) ease-in-out; }
+.portrait-face.grabbed .hurt-ring { animation: hurt-ring var(--t-hurt) ease-in-out calc(var(--t-grab) * .4); }
 .portrait-hp { position: relative; font: 400 38px/1 var(--serif); animation: hp-pop var(--t-hp) ease-out; }
 .portrait-hp-label { position: absolute; bottom: 15px; font-size: 9px; letter-spacing: .12em; color: var(--muted); }
 .floater { position: absolute; top: 10%; left: 50%; z-index: 3; font: 400 34px/1 var(--serif); color: var(--fire); text-shadow: 0 1px 0 var(--paper), 0 0 12px var(--paper); pointer-events: none; animation: float-up var(--t-float) ease-out both; animation-delay: calc(var(--i) * var(--t-float-gap)); }
@@ -60,7 +66,9 @@
 .stand.up i { background: var(--go); border-color: var(--go); box-shadow: 0 0 0 3px color-mix(in srgb, var(--go) 25%, transparent); }
 .counters { display: flex; flex-wrap: wrap; gap: 4px; }
 .tether { position: absolute; right: -8px; bottom: -4px; z-index: 2; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--side-me); border: 2px solid var(--paper); box-shadow: var(--shadow); animation: snap var(--t-snap) ease-out; }
+.tether.magnet { right: auto; left: -14px; bottom: -8px; }
 .tether svg { width: 18px; height: 18px; fill: none; stroke: var(--paper); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.tether.magnet svg { stroke-width: 4.6; stroke-linecap: butt; }
 .counters .pill { animation: phase-in var(--t-phase) ease-out; }
 .blood i { display: inline-block; width: 8px; height: 8px; margin-left: 3px; border-radius: 50%; border: 1px solid var(--fire); }
 .blood i.on { background: var(--fire); }
@@ -311,6 +319,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .side-opp .fan { grid-area: fan; --card-w: 30px; min-height: 0; padding: 2px 0 0; }
   .portrait-face { width: 58px; height: 58px; }
   .portrait-face::before { inset: 4px; }
+  .tether { width: 25px; height: 25px; } .tether svg { width: 14px; height: 14px; }
   .portrait-hp { font-size: 26px; margin-top: -8px; } .portrait-hp-label { bottom: 11px; font-size: 7.5px; letter-spacing: .04em; }
 .portrait-sub { display: none; }
   .pile { width: 40px; height: 46px; } .pile-n { font-size: 18px; } .pile-label { font-size: 8px; }

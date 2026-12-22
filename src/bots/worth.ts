@@ -38,6 +38,11 @@ const OPS: Record<Op['op'], (o: Op) => number> = {
   throwBombs: () => 3.5,
   lightAll: () => 4,
   lookHand: () => 0.3,
+  grab: (o) => (o as { n: number }).n + 0.8 * opsWorth((o as { then?: Op[] }).then),
+  nextGrab: (o) => 0.5 * ((o as { more?: number }).more ?? 0) + 0.7 * ((o as { less?: number }).less ?? 0),
+  magnetize: () => 2.5,
+  recall: (o) => 0.9 * (o as { n: number }).n,
+  cantStand: () => 1.8,
   keepOneMemory: () => -1.5,
   memoryToDeck: () => 0,
 };
@@ -50,9 +55,9 @@ export function swing(s: State, p: PlayerId, id: string): number {
   const c = cardData(id);
   const def = cardDef(id);
   const P = s.players[p];
-  // Some bonuses count this attack too, so look as if it had been declared.
+  // Some bonuses count this attack, or your hand, so look as if it had been declared and paid for.
   const players = [...s.players] as State['players'];
-  players[p] = { ...P, turn: { ...P.turn, attacks: P.turn.attacks + 1 } };
+  players[p] = { ...P, hand: P.hand.slice(1 + c.startup), turn: { ...P.turn, attacks: P.turn.attacks + 1 } };
   const own = def.atk?.({ s: { ...s, players }, p }) ?? 0;
   const adapt = Math.max(0, ...(def.adapt ?? []).map((o) => o.atk ?? 0));
   return (c.atk ?? 0) + own + adapt + P.turn.next.atk + (P.blade ? 1 : 0) + (c.recovery ? bloodBonus(blood(s, p)) : 0);
@@ -65,6 +70,7 @@ export function keep(id: string): number {
   if (c.kind === 'attack' || c.kind === 'bomb') return (c.atk ?? 0) + 0.6 * opsWorth(d.onHit) + (d.undertow ? 0.3 : 0) + (d.goesTo === 'wall' ? 1.2 : 0) + 0.8 * opsWorth(d.onConnect) + opsWorth(d.onPlay) - 0.6 * c.startup - 0.3 * c.recovery;
   if (c.kind === 'defenceReaction') return c.def + (d.goesTo === 'wall' ? 1 : 0) + 0.7 * opsWorth(d.resolve) + 0.4 * opsWorth(d.perfectGuard);
   if (c.kind === 'instant') return 2.6 + opsWorth(d.resolve) - 0.8 * c.startup;
+  if (d.grab) return opsWorth(d.resolve) - 0.6 * c.startup - 0.3 * c.recovery + 1.5; // The magnet makes them bigger than they look.
   return c.kind === 'attackReaction' ? 3.4 : c.def; // Reactions that find no Action are blockers.
 }
 

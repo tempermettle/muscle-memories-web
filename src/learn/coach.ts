@@ -1,11 +1,12 @@
 import { cardData } from '../cards/library';
+import { cardDef } from '../cards/effects';
 import {
   abilitiesOf, apply, blockPool, chainLinkPrice, currentAtk, currentDef, explain, explainAbility, explainChainLink, legalMoves, opsOf, withBlockers, type Move, type PlayerId, type State, type View,
 } from '../engine';
 import { readStore, writeStore } from '../table/settings';
 
 /** Things worth pointing out during a duel. Each goes quiet once you've used it right twice, and comes back if you slip twice. */
-export type Rule = 'chainLink' | 'standAgain' | 'answer' | 'diamond' | 'set' | 'wholeHand' | 'lethal';
+export type Rule = 'chainLink' | 'standAgain' | 'answer' | 'diamond' | 'set' | 'wholeHand' | 'lethal' | 'lastAnswer';
 type Marks = Partial<Record<Rule, { right: number; wrong: number }>>;
 
 const KEY = 'mm.coach';
@@ -70,6 +71,11 @@ export const letGo = (m: Move): boolean => m.t === 'endTurn' || m.t === 'pass' |
 /** A costly choice worth a second look, or null. */
 export function warning(s: View, me: PlayerId, m: Move): Tip | null {
   const P = s.players[me];
+  const spent = m.t === 'block' ? m.uids : 'pitch' in m ? (m.pitch ?? []) : [];
+  const answers = [...P.hand, ...P.wall.map((w) => w.uid)].filter((u) => cardDef(s.cards[u]!.id).counters);
+  /** Magnetized, and about to use up the last card that could stop a Grab. */
+  const last = s.players[me === 0 ? 1 : 0].magnet && answers.length > 0 && answers.every((u) => spent.includes(u)) ? answers[0]! : null;
+  const keepIt = (): Tip => ({ rule: 'lastAnswer', text: `You're magnetized, and ${nameOf(s, last!)} is your only way to stop a Grab. Keep it if you can.` });
   const defs = (us: string[]) => us.reduce((n, u) => n + cardData(s.cards[u]!.id).def, 0);
   if (m.t === 'block' && s.decision?.kind === 'block') {
     // Some attacks grow with the number of blockers, so ask the engine about each set.
@@ -81,7 +87,10 @@ export function warning(s: View, me: PlayerId, m: Move): Tip | null {
     const hand = m.uids.filter((u) => P.hand.includes(u));
     const spare = hand.length > 1 && hand.length === P.hand.length ? hand.find((u) => through(m.uids.filter((x) => x !== u)) <= Math.max(0, through(m.uids))) : undefined;
     if (spare) return { rule: 'wholeHand', text: `That empties your hand, and it works just as well without ${nameOf(s, spare)}.` };
+    // Living through this attack comes first.
+    if (last && through(m.uids.filter((u) => !answers.includes(u))) < P.mettle) return keepIt();
   }
+  if (last && m.t !== 'block') return keepIt();
   if (m.t === 'pass' && s.decision?.kind === 'respond' && s.combat && s.combat.attacker !== me) {
     const coming = (x: State) => currentAtk(x) - currentDef(x) - x.stack.filter((i) => i.as === 'defenceReaction').reduce((n, i) => n + cardData(i.src).def, 0);
     if (coming(s) < P.mettle) return null;

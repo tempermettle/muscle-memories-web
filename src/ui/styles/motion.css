@@ -16,6 +16,7 @@
   --t-snap: calc(var(--speed) * 420ms);
   --t-fuse: calc(var(--speed) * 380ms);
   --t-boom: calc(var(--speed) * 620ms);
+  --t-grab: calc(var(--speed) * 640ms);
   --t-hp: calc(var(--speed) * 350ms);
   --t-callout: calc(var(--speed) * 1500ms);
   --t-banner: calc(var(--speed) * 1500ms);
@@ -47,6 +48,10 @@
   to { opacity: 0; transform: translate(-50%, -46px) scale(1); }
 }
 @keyframes hurt { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+@keyframes grabbed {
+  32%, 46% { transform: translateY(calc(var(--toward) * 24px)) scale(.97); }
+  60% { transform: translateX(-4px); } 73% { transform: translateX(4px); } 86% { transform: translateX(-3px); }
+}
 @keyframes hurt-ring { 0% { opacity: 0; } 20% { opacity: 1; } 40%, to { opacity: 0; } }
 @keyframes hp-pop { 0% { transform: scale(1.35); } }
 @keyframes snap { 0% { opacity: 0; transform: translateY(-46px) scale(1.35) rotate(-24deg); } 45% { opacity: 1; transform: scale(1.35); } 70% { transform: scale(.94); } }

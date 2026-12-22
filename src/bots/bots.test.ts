@@ -151,7 +151,7 @@ describe('duels end', () => {
 
 describe("Johnny's plans", () => {
   it('has one for every hero that can be played', () => {
-    for (const h of [A, D, 'anne-kerr', 'art-tillery']) expect(planFor(h)?.name).toBeTruthy();
+    for (const h of [A, D, 'anne-kerr', 'art-tillery', 'paul-ariety']) expect(planFor(h)?.name).toBeTruthy();
     for (const p of PLANS) expect(DATA.heroes.some((h) => h.id === p.hero)).toBe(true);
   });
   it('knows On the Hook landed when Full Draw hits a tethered fighter after a cheap Chain Link', () => {
@@ -186,6 +186,29 @@ describe("Johnny's plans", () => {
       const t = new Table([D, 'art-tillery'], { hand: ['spark-strike', 'clotting-guard', 'flash-step'], deck: ['hunger'] }, { wall: ['updraft'], bombs: [{ id: 'powder-keg' }], deck: ['flare-strike'] }).play('spark-strike').resolve();
       t.do(think(viewFor(t.s, 0), b, 4).move);
       expect(t.s.bombs[0]!.wall, b).toBe(1);
+    }
+  });
+  it('knows Zero Distance landed when a Grab lands on a magnetized fighter', () => {
+    const plan = planFor('paul-ariety')!;
+    const run = (magnet: boolean) => {
+      const t = new Table(['paul-ariety', D], { hand: ['coil-slam', 'charge-cycle', 'faraday-guard'], magnet, deck: ['shock-strike'] }, { deck: ['hunger'] }).play('coil-slam');
+      let landed = false;
+      while (t.s.decision!.kind === 'respond') {
+        const before = t.s;
+        t.pass();
+        landed ||= plan.landed(before, { t: 'pass' }, t.s, 0);
+      }
+      return landed;
+    };
+    expect([run(true), run(false)]).toEqual([true, false]);
+  });
+  it('counters a deadly Grab, and grabs for the win', () => {
+    for (const b of BOTS) {
+      const them = new Table(['paul-ariety', D], { hand: ['magnetar-drop', 'coil-slam', 'charge-cycle', 'faraday-guard'], magnet: true, memory: ['tidewall'], deck: ['shock-strike'] }, { hand: ['flash-step', 'clotting-guard', 'fade-out'], mettle: 10, deck: ['hunger'] }).play('magnetar-drop').pass();
+      expect(them.do(think(viewFor(them.s, 1), b, 4).move).s.stack.at(-1)?.src, b).toBe('flash-step');
+      const us = new Table(['paul-ariety', D], { hand: ['coil-slam', 'charge-cycle', 'faraday-guard'], magnet: true, deck: ['shock-strike'] }, { hand: ['clotting-guard'], mettle: 9, deck: ['hunger'] });
+      for (let i = 0; i < 8 && !us.s.result && us.s.turn === 3; i++) us.do(us.who === 0 ? think(viewFor(us.s, 0), b, i).move : { t: 'pass' });
+      expect(us.s.result?.winner, b).toBe(0);
     }
   });
   it('knows Blood Rage landed when a sword hits at 4 Blood', () => {

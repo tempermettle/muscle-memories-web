@@ -5,7 +5,7 @@ import type { Settings } from './settings';
 
 /** Does this Instant do anything besides set up a turn you aren't taking yet? */
 function worksNow(ops: readonly { op: string }[] | undefined): boolean {
-  return (ops ?? []).some((o) => o.op !== 'next' && o.op !== 'tether');
+  return (ops ?? []).some((o) => o.op !== 'next' && o.op !== 'nextGrab' && o.op !== 'tether');
 }
 
 /** Is this play worth stopping for on someone else's time? */

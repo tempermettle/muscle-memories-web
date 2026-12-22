@@ -38,6 +38,9 @@ const PROMPTS: Record<ChoiceKey, (n: string) => string> = {
   throwBombs: (n) => `Pick ${n} to throw. Bombs stick to their wall, and you pay nothing.`,
   bombOrder: () => 'More than one bomb is going off. Pick the next one.',
   lookHand: () => 'These are the cards in their hand.',
+  recall: (n) => `Recall: pick ${n} from your Memory to take back into your hand.`,
+  arc: () => 'Pick what to counter.',
+  magnetize: () => 'You may put a Memory card under your deck to magnetize them. It deals damage and makes your next Grab much bigger. They can counter it with a Reaction.',
   null: () => "Pick a card in their Memory to destroy.",
   handToWall: (n) => `Pick ${n} to put face down into your wall.`,
   handToMemory: (n) => `Pick ${n} to put into your Memory.`,
@@ -69,6 +72,16 @@ export function ChoiceSheet({ v, d, t, onDone, onHover }: {
       </Sheet>
     );
   }
+  if (d.key === 'arc') {
+    return (
+      <Sheet title={title} foot={table}>
+        <p>{PROMPTS.arc('')}</p>
+        <div className="sheet-options">
+          {d.options.map((o) => <button key={o} onClick={() => onDone([o])}>{t.src(v.stack.find((i) => String(i.id) === o)!.src)}</button>)}
+        </div>
+      </Sheet>
+    );
+  }
   const tap = (u: Uid) => setPicks((p) => (p.includes(u) ? p.filter((x) => x !== u) : [...p, u].slice(-d.max)));
   const look = d.key === 'lookTop';
   const seen = d.max === 0; // Only being shown the cards.
@@ -82,7 +95,7 @@ export function ChoiceSheet({ v, d, t, onDone, onHover }: {
       {table}
       {look ? <><button onClick={() => onDone([...d.options])}>Put it on the bottom</button><button className="big-btn" onClick={() => onDone([])}>Keep it on top</button></> : seen ? <button className="big-btn" onClick={() => onDone([])}>Done</button> : <>
         <span className="dim">{picks.length} of {d.max} picked</span>
-        <button className="big-btn" disabled={picks.length < d.min} onClick={() => onDone(picks)}>{picks.length ? 'Done' : d.min ? 'Pick a card' : 'Pick none'}</button>
+        <button className="big-btn" disabled={picks.length < d.min} onClick={() => onDone(picks)}>{picks.length ? 'Done' : d.min ? 'Pick a card' : d.key === 'magnetize' ? 'Not now' : 'Pick none'}</button>
       </>}
     </>}>
       <p>{PROMPTS[d.key](count)}</p>

@@ -67,9 +67,11 @@ export function FoeHand({ n, name }: { n: number; name: string }) {
 /* ------------------------------------------------------------- portraits */
 
 export interface Hit { id: number; to: PlayerId; n: number }
+/** How often a fighter has been hurt, and whether a Grab did it last. */
+export interface Hurt { n: number; grab: boolean }
 
 export function Portrait({ v, p, pilot, toAct, hits, hurt, onHero }: {
-  v: View; p: PlayerId; pilot?: string; toAct: boolean; hits: Hit[]; hurt: number; onHero: () => void;
+  v: View; p: PlayerId; pilot?: string; toAct: boolean; hits: Hit[]; hurt: Hurt; onHero: () => void;
 }) {
   const P = v.players[p];
   const hero = heroData(P.hero);
@@ -77,14 +79,15 @@ export function Portrait({ v, p, pilot, toAct, hits, hurt, onHero }: {
   const active = v.active === p && !v.result;
   const b = blood(v, p);
   const waiting = P.turn.next;
-  const hooked = v.players[p === 0 ? 1 : 0].tether;
+  const { tether: hooked, magnet: pulled } = v.players[p === 0 ? 1 : 0];
   return (
     <div className={`portrait${active ? ' is-active' : ''}${toAct ? ' to-act' : ''}`}>
-      <div key={hurt} className={`portrait-face${hurt ? ' hurt' : ''}`} style={{ '--hp': Math.max(0, Math.min(1, P.mettle / max)) } as CSSProperties} role="img" aria-label={`${hero.name}: ${Math.max(0, P.mettle)} of ${max} Mettle`}>
+      <div key={hurt.n} className={`portrait-face${hurt.n ? (hurt.grab ? ' grabbed' : ' hurt') : ''}${pulled ? ' pulled' : ''}`} style={{ '--hp': Math.max(0, Math.min(1, P.mettle / max)) } as CSSProperties} role="img" aria-label={`${hero.name}: ${Math.max(0, P.mettle)} of ${max} Mettle`}>
         <span className="turn-ring" /><span className="hurt-ring" />
         <span key={P.mettle} className="portrait-hp">{Math.max(0, P.mettle)}</span>
         <span className="portrait-hp-label">METTLE</span>
         {hooked && <span className="tether" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2v11a4 4 0 1 1-8 0l3 2" /><circle cx="12" cy="3" r="1.6" /></svg></span>}
+        {pulled && <span className="tether magnet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 14.5V11a6 6 0 0 1 12 0v3.5M6 17.5V21M18 17.5V21" /></svg></span>}
         {hits.map((h, i) => <span key={h.id} className="floater" style={{ '--i': i } as CSSProperties}>−{h.n}</span>)}
       </div>
       <div className="portrait-meta">
@@ -103,6 +106,9 @@ export function Portrait({ v, p, pilot, toAct, hits, hurt, onHero }: {
           {inBloodRage(v, p) && <span className="pill rage">Blood Rage</span>}
           {P.hero === 'arielle-salt' && !v.gearOff[p] && <span key={String(P.blade)} className="pill">{P.blade ? '⚔ Blades +1' : 'No blades'}</span>}
           {hooked && <span className="pill hooked" title="Chain Links cost 1 less for both fighters while this lasts.">Tethered</span>}
+          {pulled && <span className="pill hooked" title="The next Grab on this fighter hits much harder. A hit on the other fighter shakes the magnet off.">Magnetized</span>}
+          {P.turn.grab.more > 0 && <span className="pill">Next Grab +{P.turn.grab.more}</span>}
+          {P.turn.grab.less > 0 && <span className="pill">Next Grab costs {P.turn.grab.less} less</span>}
           {P.turn.galeForce && <span className="pill">Free Anchor</span>}
           {waiting.atk > 0 && <span className="pill">Next attack +{waiting.atk}</span>}
           {waiting.less > 0 && <span className="pill">Next attack costs {waiting.less} less</span>}
@@ -132,7 +138,7 @@ export function Abilities({ v, me, armed, onPick }: { v: View; me: PlayerId; arm
       {abilitiesOf(v, me).map((a) => {
         const why = explainAbility(v, me, a.id);
         const vent = a.vent(v, me);
-        const price = [a.pitch ? 'pitch 1' : '', a.memory(v, me) ? `${a.memory(v, me)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : a.how === 'reaction' ? 'Reaction' : ''].filter(Boolean).join(', ') || 'free';
+        const price = [a.pitch ? 'pitch 1' : '', a.memory(v, me) ? `${a.memory(v, me)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : a.how === 'reaction' ? 'Reaction' : a.how === 'end' ? 'End step' : ''].filter(Boolean).join(', ') || 'free';
         return (
           <button key={a.id} className={`ability${a.isSuper ? ' super' : ''}${armed === a.id ? ' armed' : ''}`} aria-disabled={why !== null} title={why ? `Why not: ${why.text}` : undefined} onClick={() => onPick(a.id)}>
             {a.name}<span className="price">{price}</span>

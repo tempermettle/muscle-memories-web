@@ -1,5 +1,6 @@
 export { apply, IllegalMove, newDuel, replay, type Applied } from './engine';
 export { armed, bombsInHand, bombsOf, passable, plantable } from './bombs';
+export { counterTargets, grabDamage, grabParts, grabSize, isGrab } from './grabs';
 export { ownerOf, wallLimit } from './core';
 export { abilityPitch, canCallIt, chainLinkPrice, check, explain, explainAbility, explainChainLink, legalMoves, playPrice, suggestPlay } from './legal';
 export { atkParts, blockLimit, blockPool, currentAtk, currentDef, defParts, withBlockers } from './combat';

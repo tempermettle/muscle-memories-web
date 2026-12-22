@@ -21,4 +21,6 @@ export const RULINGS = {
   noDefenceStopsMemoryAbilities: true,
   /** Plant and pass back follow a fighter's attack, not a bomb's. */
   bombHitsMoveBombs: false,
+  /** Tidal Breaker is a Grab you play, so it uses up a Charge Field or a Static Cling discount. */
+  superGrabsCount: true,
 } as const;

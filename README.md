@@ -6,7 +6,7 @@ This is the web version: learn the game, build a deck and play a full duel again
 
 ![The duel table](docs/screenshot.png)
 
-**In progress.** Hands-on lessons take you from your first hit to beating a bot, and you can play full duels as Arielle Salt, Drew Blood, Anne Kerr or Art Tillery against three bots: Timmy, Johnny and Spike. Three more heroes and the deckbuilder are still to come.
+**In progress.** Hands-on lessons take you from your first hit to beating a bot, and you can play full duels as Arielle Salt, Drew Blood, Anne Kerr, Art Tillery or Paul Ariety against three bots: Timmy, Johnny and Spike. Two more heroes and the deckbuilder are still to come.
 
 ## Run it
 

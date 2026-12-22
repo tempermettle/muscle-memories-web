@@ -37,7 +37,7 @@ const HERO: [string, string, string][] = [
   ['Gas', 'arielle-salt', 'Gas is'], ['Vent', 'arielle-salt', 'Gas is'], ['Anchor', 'arielle-salt', 'Gas is'], ['Blades', 'arielle-salt', 'Blades:'], ['Refuel', 'arielle-salt', 'Action - Refuel'],
   ['Cyclone Cut', 'arielle-salt', 'Super: Cyclone'], ['Gale Force', 'arielle-salt', 'Super: Gale'],
   ['Rise', 'brie-auche', 'Rise -'], ['Leaven', 'brie-auche', 'Leaven:'],
-  ['Magnetize', 'paul-ariety', 'Magnetize -'],
+  ['Magnetize', 'paul-ariety', 'Magnetize -'], ['Tidal Breaker', 'paul-ariety', 'Super: Tidal'],
   ['Case Swap', 'cass-cade', 'Case Swap'],
 ];
 

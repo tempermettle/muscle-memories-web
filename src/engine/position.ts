@@ -14,6 +14,8 @@ export interface Side {
   mettle?: number;
   blade?: boolean;
   tether?: boolean;
+  /** Your magnet is on them. */
+  magnet?: boolean;
 }
 
 /**
@@ -44,6 +46,7 @@ export function position(cfg: Omit<DuelConfig, 'decks'>, sides: [Side, Side], ac
     P.mettle = side.mettle ?? P.mettle;
     P.blade = side.blade ?? P.blade;
     P.tether = side.tether ?? false;
+    P.magnet = side.magnet ?? false;
     P.stood = p === active;
   });
   // Turn 3, so nothing about the first turn applies.

@@ -72,3 +72,21 @@ Questions the printed rules don't settle, and what the app does for now. Values 
 | Does "the first attack you declared" on Flare Strike count bombs? | No. |
 | Which of Firestorm's bombs go off? | Every live bomb of his in their wall, whatever its fuse. |
 | Can Eye of the Storm answer a passed-back bomb? | Yes. It is an attack on him. |
+
+## Paul Ariety
+
+| Question | What the app does |
+| --- | --- |
+| Is Tidal Breaker a "Grab you play"? | Yes, so it uses up a Charge Field bonus or a Static Cling discount. The discount does nothing for it, because it has no Startup. |
+| Can the 6 extra from a magnet, and Charge Field, both apply? | Yes. They add up. |
+| Does a Grab that does no damage remove the magnet? | Only if it was countered. |
+| Is Magnetize an Action? | A Reaction can counter it like one, but Power Station doesn't count it, and it doesn't rest him. |
+| When in the End step is Magnetize offered? | First, before setting a card and drawing up. |
+| Does a bomb that hits Paul knock his magnet off? | Yes. It is an attack of theirs that hit him. |
+| Which attack bonuses apply to a Grab? | None. It isn't an attack. |
+| Does Shock Strike make ◆ Reactions cost more? | No. They have no Startup, only a card to pitch. |
+| Can Arc counter your own cards? | No. |
+| Can Arc counter an attack? | No. |
+| What if Arc has two things it could counter? | You pick as you play it. |
+| When is Flowing counted? | Live for an attack, and as it resolves for Tidewall, after costs are paid. |
+| Does countering a hero move count for Charged Cage? | No. It says a card. |

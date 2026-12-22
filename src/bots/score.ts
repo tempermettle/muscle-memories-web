@@ -40,6 +40,8 @@ function side(s: State, p: PlayerId, e: Eyes): number {
     if (!s.gearOff[p]) v += Math.min(2, P.wall.filter((w) => cardData(idOf(s, w.uid)).kind === 'bomb').length);
   }
   if (P.tether) v += 0.3;
+  // The next Grab will hit much harder, unless they shake it off first.
+  if (P.magnet) v += 2.4;
   // Tatami cards can still block.
   v += 0.5 * P.wall.filter((w) => w.guard).length;
   return v + 0.6 * P.nextTurnAtk;

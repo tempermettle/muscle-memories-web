@@ -91,7 +91,7 @@ async function finishLesson(page: Page, l: Lesson) {
           if ((await page.locator('.coach p').textContent({ timeout: 300 }).catch(() => null)) !== key) break;
           if (sheet && todo[0] && 'choose' in todo[0]) { await act(page, todo.shift()!); continue; }
           if (sheet) { await page.locator('.sheet .big-btn, .sheet-cards button').first().click(); continue; }
-          const title = await page.locator('.ab-title').textContent();
+          const title = await page.locator('.action-bar .ab-title').textContent();
           const next = todo[0];
           const mine = /Your turn|Go again|^Block|^Set/.test(title ?? '');
           const answering = /^Add to|^Answer/.test(title ?? '');
@@ -153,7 +153,7 @@ async function playOut(page: Page, end: RegExp) {
     }
     if (await page.locator('.ab-tip').count()) met.add('tip');
     // The other side can answer at once, so a second click could land on the next decision.
-    const title = (await page.locator('.ab-title').textContent({ timeout: 500 }).catch(() => null)) ?? '';
+    const title = (await page.locator('.action-bar .ab-title').textContent({ timeout: 500 }).catch(() => null)) ?? '';
     const attack = page.locator(".side-me [data-nav='hand']:not(.off)[aria-label*='Attack Action']");
     if (/^(Set|Add to|Answer)/.test(title)) await page.keyboard.press('p');
     else if (title === 'Your turn' && (await attack.count())) {

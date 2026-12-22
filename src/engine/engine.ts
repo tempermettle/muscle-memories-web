@@ -3,9 +3,10 @@ import { cardDef } from '../cards/effects';
 import { afterConnect, canStick, goOff, stick, tick, bombsOf } from './bombs';
 import { blockLimit, blockPool, currentAtk, currentDef, defender } from './combat';
 import {
-  activeArena, cardOf, cloneState, damage, decideByMettle, draw, emit, freshNext, freshTurn, moveCard, other, queue, shuffle,
+  activeArena, dropMagnet, topToMemory, cardOf, cloneState, damage, decideByMettle, draw, emit, freshNext, freshTurn, moveCard, other, queue, shuffle,
   stand, wallRoom, type Draft,
 } from './core';
+import { counterTargets } from './grabs';
 import { abilityDef, blood, has, inBloodRage, opsOf } from './heroes';
 import { canSet, check } from './legal';
 import { choose, runChosen, runOp } from './ops';
@@ -38,7 +39,7 @@ export function newDuel(cfg: DuelConfig): Applied {
     return {
       hero: hero.id, list, mettle: cfg.mettle?.[p] ?? stats.mettle, grasp: stats.grasp, wallSize: stats.wall, stood: true,
       hand: [], deck, memory: [], grave: [], wall: [], blade: hero.id === 'arielle-salt' && !cfg.gearOff?.[p],
-      tether: false, nextTurnAtk: 0, turn: freshTurn(),
+      tether: false, magnet: false, nextTurnAtk: 0, turn: freshTurn(),
     };
   };
   const players: State['players'] = [player(0), player(1)];
@@ -100,13 +101,14 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       const card = cardOf(s, m.uid);
       const def = cardDef(card.id);
       const kind = card.kind === 'attack' ? 'attack' : card.kind === 'action' || card.kind === 'bomb' ? 'action' : card.kind === 'instant' ? 'instant' : 'reaction';
-      const target = def.counters ? (s.stack.find((i) => i.kind === 'action')?.id ?? null) : null;
-      const item: StackItem = { id: s.nextItem++, kind, as: card.kind, p, uid: m.uid, src: card.id, from: m.from, target };
+      const target = def.counters ? (counterTargets(s, p, def.counters).at(-1)?.id ?? null) : null;
+      const item: StackItem = { id: s.nextItem++, kind, as: card.kind, p, uid: m.uid, src: card.id, from: m.from, target, ...(def.grab && { more: P.turn.grab.more }) };
       moveCard(d, m.uid, m.from, 'stack', { reason: 'play' });
       announce(d, item);
       pay(d, p, m.pitch, m.memory);
       P.turn.shadowReady = false;
       if (card.recovery === 0) P.turn.noRecoveryLess = 0;
+      if (def.grab) P.turn.grab = { less: 0, more: 0 };
       if (kind === 'attack') {
         declare(d, item, { baseAtk: card.atk ?? 0, recovery: card.recovery, isSuper: false, guardCrush: def.guardCrush ? [def.guardCrush] : [], undertow: def.undertow ?? false });
         queue(d, ...(def.adapt ? [stepOf({ op: 'adapt' }, p, card.id)] : []), ...ops(def.onPlay, p, card.id), stepOf({ op: 'askBlock' }, other(p)));
@@ -120,7 +122,7 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       const mem = cardDef(id).memory!;
       const item: StackItem = {
         id: s.nextItem++, kind: mem.timing === 'instant' ? 'instant' : 'reaction', as: 'memory', p, uid: m.uid, src: id,
-        from: 'memory', target: null,
+        from: 'memory', target: mem.counters ? (counterTargets(s, p, mem.counters).at(-1)?.id ?? null) : null,
       };
       pay(d, p, m.pitch, []);
       moveCard(d, m.uid, 'memory', 'stack', { reason: 'memoryAbility' });
@@ -145,8 +147,9 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       }
       const item: StackItem = {
         id: s.nextItem++, kind: a.how === 'attack' ? 'attack' : a.how === 'reaction' ? 'reaction' : 'action', as: a.isSuper ? 'super' : 'ability', p, uid: null,
-        src: a.id, from: 'hero', target: null,
+        src: a.id, from: 'hero', target: null, ...(a.grab && RULINGS.superGrabsCount && { more: P.turn.grab.more }),
       };
+      if (a.grab && RULINGS.superGrabsCount) P.turn.grab = { less: 0, more: 0 };
       announce(d, item);
       if (a.attack) {
         declare(d, item, {
@@ -232,6 +235,10 @@ function place(d: Draft, item: StackItem, p: PlayerId, dec: NonNullable<State['d
   }
   s.priority = { p: other(p), passes: 0 };
   queue(d, stepOf({ op: 'askRespond' }, other(p)));
+  // Arc can have more than one thing to hit. The latest is the usual one, so it's listed first.
+  const arc = item.as === 'memory' ? cardDef(item.src).memory!.counters : item.uid ? cardDef(item.src).counters : undefined;
+  const hits = arc === 'arc' ? counterTargets(s, p, arc).reverse() : [];
+  if (hits.length > 1) s.decision = { kind: 'choose', p, key: 'arc', src: `${item.src}:${item.id}`, options: hits.map((i) => String(i.id)), min: 1, max: 1 };
 }
 
 function declare(d: Draft, item: StackItem, a: Pick<Combat, 'baseAtk' | 'recovery' | 'isSuper' | 'guardCrush' | 'undertow'>): void {
@@ -353,6 +360,9 @@ function exec(d: Draft, t: Task): void {
       finishItem(d, s.resolving!);
       return;
     case 'heroEnd':
+      if (has(s, p, 'paul-ariety') && !s.players[p].magnet && s.players[p].memory.length) {
+        s.decision = { kind: 'choose', p, key: 'magnetize', src: 'magnetize', options: [...s.players[p].memory], min: 0, max: 1 };
+      }
       if (inBloodRage(s, p)) queue(d, { op: 'memoryToDeck', max: 2, p, src: 'blood-rage' });
       return;
     case 'askEndSet':
@@ -421,7 +431,7 @@ function resolveItem(d: Draft, item: StackItem): void {
   if (item.target !== null && !s.stack.some((i) => i.id === item.target)) emit(d, p, { e: 'fizzle', item });
   if (item.as === 'defenceReaction' && s.combat) {
     const less = s.combat.isSuper ? 0 : (cardDef(s.combat.src).guardLess ?? 0);
-    s.combat.guards.push({ src, p, n: Math.max(0, cardData(src).def - less) });
+    s.combat.guards.push({ src, p, n: Math.max(0, cardData(src).def + (def.def?.({ s, p }) ?? 0) - less) });
   }
   queue(d, ...ops(item.as === 'memory' ? def.memory!.ops : def.resolve, p, src), stepOf({ op: 'finishItem' }, p));
 }
@@ -441,7 +451,10 @@ function strike(d: Draft, item: StackItem): void {
     P.turn.chainReady = !(full && !c.isSuper && cardDef(item.src).poke);
     P.turn.shadowReady = !c.isSuper && c.recovery === 0;
   }
-  if (!full) P.turn.hit = true;
+  if (!full) {
+    P.turn.hit = true;
+    dropMagnet(d, other(p)); // Hitting whoever magnetized you shakes it off.
+  }
   damage(d, other(p), dealt, item.src, p);
   if (s.result) return;
   if (full && !c.isBomb && has(s, p, 'arielle-salt') && P.blade) {
@@ -495,6 +508,8 @@ function finishItem(d: Draft, item: StackItem): void {
   if (item.uid && item.as !== 'memory') T.shadowReady = cardData(item.src).recovery === 0;
   if (item.as === 'bomb' && canStick(s, other(item.p))) stick(d, item.uid!, 'stack', other(item.p), 'throw');
   else if (item.uid) leaveStack(d, item);
+  // Magnetize can be answered like an Action, but it isn't one.
+  if (item.kind === 'action' && item.src !== 'magnetize' && activeArena(s) === 'power-station') topToMemory(d, item.p, 'power-station');
   emit(d, item.p, { e: 'resolve', item, outcome: 'done', atk: 0, def: 0, damage: 0 });
   s.resolving = null;
 }

@@ -1,11 +1,12 @@
 import { cardData } from '../cards/library';
 import { armed, bombsInHand, bombsOf, canStick, launch, moveBomb, passable, plantable, stick, tick } from './bombs';
 import {
-  activeArena, attackOnStack, damage, draw, emit, moveCard, other, queue, random, stand, topOfDeck, topToMemory, wallRoom,
+  activeArena, dropMagnet, attackOnStack, damage, draw, emit, moveCard, other, queue, random, stand, topOfDeck, topToMemory, wallRoom,
   type Draft,
 } from './core';
 import { cardDef } from '../cards/effects';
 import { abilityDef } from './heroes';
+import { grabParts, isGrab } from './grabs';
 import { RULINGS } from './rulings';
 import type { ChoiceKey, Op, PlayerId, StackItem, Task, Uid } from './types';
 
@@ -35,12 +36,15 @@ function counterItem(d: Draft, target: StackItem, p: PlayerId, src: string): voi
   s.stack = s.stack.filter((i) => i !== target);
   emit(d, p, { e: 'counter', target, by: src });
   if (target.uid) moveCard(d, target.uid, 'stack', 'grave', { reason: 'countered' });
+  if (isGrab(target)) dropMagnet(d, target.p);
   if (s.combat?.item === target.id) {
     // A countered attack never connects, and its blockers go back.
     for (const b of s.combat.blockers) returnBlocker(d, b, 'countered');
     s.combat = null;
     if (activeArena(s) === 'sanzu-riverbank') draw(d, p, 1, 'sanzu-riverbank');
   }
+  // Hero moves aren't cards.
+  if (target.uid && activeArena(s) === 'charged-cage') damage(d, other(p), 1, 'charged-cage', p);
 }
 
 /** Run one step of a card or hero effect. */
@@ -143,7 +147,7 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
       choose(d, p, src, 'swapHand', P.hand, 0, Math.min(t.n, P.memory.length));
       return;
     case 'when': {
-      const yes = t.cond === 'tethered' ? P.tether : t.cond === 'sprung' ? s.resolving?.from === 'wall' : t.cond === 'bomb' ? Boolean(s.combat?.isBomb) : Boolean(s.combat?.undertow);
+      const yes = t.cond === 'tethered' ? P.tether : t.cond === 'sprung' ? s.resolving?.from === 'wall' : t.cond === 'grip' ? Boolean(s.combat?.blockers.some((b) => b.from === 'hand')) : t.cond === 'bomb' ? Boolean(s.combat?.isBomb) : Boolean(s.combat?.undertow);
       if (yes) queue(d, ...t.then.map((o) => ({ ...o, p, src })));
       return;
     }
@@ -175,6 +179,28 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
     case 'lookHand':
       // Nothing to pick: it only shows you the cards.
       if (s.players[foe].hand.length) s.decision = { kind: 'choose', p, key: 'lookHand', src, options: [...s.players[foe].hand], min: 0, max: 0 };
+      return;
+    case 'grab': {
+      const n = grabParts(s, p, t.n, s.resolving?.more ?? 0).reduce((x, y) => x + y.n, 0);
+      emit(d, p, { e: 'grab', to: foe, n, src });
+      dropMagnet(d, p); // Before the damage, so a knockout takes it off too.
+      if (damage(d, foe, n, src, p) && !s.result) queue(d, ...(t.then ?? []).map((o) => ({ ...o, p, src })));
+      return;
+    }
+    case 'nextGrab':
+      P.turn.grab.less += t.less ?? 0;
+      P.turn.grab.more += t.more ?? 0;
+      return;
+    case 'magnetize':
+      if (P.magnet) return;
+      P.magnet = true;
+      emit(d, p, { e: 'counters', what: 'magnet', n: 1 });
+      return;
+    case 'recall':
+      choose(d, p, src, 'recall', P.memory, t.n, t.n);
+      return;
+    case 'cantStand':
+      s.players[foe].turn.cantStand = true;
       return;
     case 'keepOneMemory':
       if (P.memory.length > 1) choose(d, p, src, 'keepOneMemory', P.memory, 1, 1);
@@ -227,6 +253,24 @@ export function runChosen(d: Draft, t: Extract<Task, { op: 'chosen' }>): void {
       c.blockers = c.blockers.filter((b) => picks.includes(b.uid));
       emit(d, p, { e: 'trim', uids: back.map((b) => b.uid) });
       for (const b of back) returnBlocker(d, b, 'guardCrush');
+      return;
+    }
+    case 'recall':
+      for (const u of picks) moveCard(d, u, 'memory', 'hand', { reason: 'recall' });
+      return;
+    case 'arc': {
+      const item = s.stack.find((i) => i.id === Number(src.split(':')[1]));
+      if (item) item.target = Number(picks[0]);
+      return;
+    }
+    case 'magnetize': {
+      if (!picks.length) return;
+      for (const u of picks) moveCard(d, u, 'memory', 'deck', { reason: 'magnetize' });
+      const item: StackItem = { id: s.nextItem++, kind: 'action', as: 'ability', p, uid: null, src: 'magnetize', from: 'hero', target: null };
+      emit(d, p, { e: 'ability', id: 'magnetize' });
+      emit(d, p, { e: 'declare', item, sprung: false });
+      s.stack.push(item);
+      queue(d, { op: 'openRespond', p, src: '' });
       return;
     }
     case 'burn':

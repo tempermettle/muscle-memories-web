@@ -552,6 +552,73 @@ export const LESSONS: Lesson[] = [
       },
     ],
   },
+  {
+    id: 'paul', section: 'heroes', hero: 'paul-ariety', title: 'Paul Ariety', why: 'They can block a punch. They can’t block being picked up.',
+    recap: 'Attack to empty their hand, Magnetize in your End step, then Grab. A Reaction is the only thing that stops a Grab, so bring one of your own.',
+    needs: { 'shock-strike.atk': 7, 'shock-strike.startup': 2, 'coil-slam.startup': 2, 'magnetar-drop.recovery': 2, super: 3 }, windows: 'smart',
+    scenes: [
+      {
+        gear: true, heroes: ['paul-ariety', 'arielle-salt'],
+        you: { hand: ['shock-strike', 'faraday-guard', 'charge-cycle', 'coil-slam'], deck: ['polar-palm', 'breaker-lariat', 'static-cling', 'tidewall', 'low-tide', 'breakwater'] },
+        them: { mettle: 17, deck: ['swoop', 'flyby', 'plunge', 'hilt-bash', 'gale-strike', 'iron-strike'] },
+        steps: [
+          { say: 'You are Paul. Coil Slam is a Grab: an Action that deals its damage straight to them. It can’t be blocked, and only a Reaction can stop it.', point: 'card:coil-slam' },
+          { ask: 'Set it up first. Attack with Shock Strike, and pitch Faraday Guard and Charge Cycle.', until: { when: 'attackDone', by: 'you' }, point: 'card:shock-strike', only: true },
+          { ask: 'Now end your turn.', until: { when: 'endTurn' }, point: 'bar', only: true },
+          {
+            ask: 'This is Magnetize. Put a Memory card under your deck to hurt them a little and stick a magnet on them.', until: { when: 'ability', id: 'magnetize' },
+            fail: [{ on: { when: 'choose' }, text: 'You kept your Memory, so they aren’t magnetized. Pick a card when you’re asked.' }],
+          },
+          { ask: 'Your next Grab will hit far harder. They end their turn without hitting you, so the magnet stays. Finish it with Coil Slam.', until: { when: 'win' }, point: 'theirMettle', fail: [{ on: { when: 'endTurn' }, text: 'They were right there. Play Coil Slam while they’re magnetized.' }] },
+        ],
+        solve: [{ play: 'shock-strike', pitch: ['faraday-guard', 'charge-cycle'] }, { end: true }, { choose: ['faraday-guard'] }, { play: 'coil-slam' }],
+      },
+      {
+        gear: true, heroes: ['paul-ariety', 'arielle-salt'],
+        you: { hand: ['charge-field'], memory: ['tidewall', 'low-tide', 'breakwater'], magnet: true, deck: ['polar-palm', 'static-cling'] },
+        them: { mettle: 14, deck: ['swoop'] },
+        steps: [
+          { say: 'His big turn. Tidal Breaker costs {super} Memory, and it’s a Grab too, so the magnet makes it bigger.', point: 'abilities' },
+          {
+            ask: 'It’s just short of enough. Charge Field is an Instant that adds to your next Grab, so play it first. Then use Tidal Breaker.', until: { when: 'win' }, point: 'card:charge-field',
+            fail: [{ on: { when: 'endTurn' }, text: 'So close. Play Charge Field before Tidal Breaker, not after.' }],
+          },
+        ],
+        solve: [{ play: 'charge-field' }, { super: 'tidal-breaker' }],
+      },
+      {
+        gear: true, heroes: ['paul-ariety', 'arielle-salt'],
+        you: { hand: ['coil-slam', 'surge-breaker', 'faraday-guard', 'charge-cycle', 'static-cling'], magnet: true, deck: ['tidewall', 'low-tide'] },
+        them: { mettle: 9, hand: ['slip-wind', 'swoop'], deck: ['flyby'] },
+        script: { respond: [{ play: 'slip-wind' }] },
+        steps: [
+          { say: 'They have cards in hand this time, and one of them could be a Reaction. You have Surge Breaker. It has Arc: it counters an Action or another Reaction.', point: 'card:surge-breaker' },
+          { ask: 'Play Coil Slam, but don’t pitch Surge Breaker.', until: { when: 'play', card: 'coil-slam' }, point: 'card:coil-slam', only: true },
+          {
+            ask: 'If they try to counter your Grab, answer with Surge Breaker.', until: { when: 'win' }, point: 'exchange',
+            fail: [{ on: { when: 'endTurn' }, text: 'They stopped it, and the magnet came off with it. Answer their Reaction with Surge Breaker.' }],
+          },
+        ],
+        solve: [{ play: 'coil-slam', pitch: ['faraday-guard', 'charge-cycle'] }, { play: 'surge-breaker', pitch: ['static-cling'] }],
+      },
+      {
+        gear: true, turn: 'them', heroes: ['arielle-salt', 'paul-ariety'],
+        you: { mettle: 10, hand: ['slip-wind', 'swoop', 'tailspin'], wall: ['whetstone'], deck: ['plunge', 'hilt-bash', 'flyby'] },
+        them: { hand: ['magnetar-drop', 'faraday-guard', 'charge-cycle', 'coil-slam'], magnet: true, deck: ['tidewall', 'low-tide', 'breakwater', 'shock-strike', 'static-cling'] },
+        script: { main: [{ play: 'magnetar-drop' }] },
+        steps: [
+          { say: 'Now you’re facing him, and you’re magnetized. A big Grab is coming, and no block will help.', point: 'yourMettle' },
+          {
+            ask: 'Slip Wind counters an Action, and a Grab is an Action. This is what it was waiting for. Pitch a card and answer.', until: { when: 'answer', card: 'slip-wind' }, point: 'card:slip-wind',
+            fail: [{ on: { when: 'lose' }, text: 'That Grab was too big to take. Answer it with Slip Wind.' }],
+          },
+          { ask: 'The Grab is gone, and it took the magnet with it. It’s about to be your turn.', until: { when: 'yourTurn' }, point: 'yourMettle' },
+          { say: 'Hitting Paul with an attack shakes the magnet off too. Until then, keep a Reaction back, and don’t block with your last one.' },
+        ],
+        solve: [{ play: 'slip-wind' }],
+      },
+    ],
+  },
 ];
 
 export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id);
