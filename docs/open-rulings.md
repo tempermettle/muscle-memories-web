@@ -36,3 +36,21 @@ Questions the printed rules don't settle, and what the app does for now. Values 
 | Which Vented cards go under the deck first? | In the order you pick them. |
 | Does an attack still have its blades if it is fully blocked? | Yes. The counter comes off after that attack. |
 | Can Refuel be used with a full wall? | Yes, if it would bring your blades back. |
+
+## Anne Kerr
+
+| Question | What the app does |
+| --- | --- |
+| Skim makes a Chain Link "into this" cheaper. How do you say where you're going? | You name the Skim card as you pay. It must be your next attack or Action, though your opponent isn't shown which card it is. You can only name one you could still pay for. |
+| In a mirror, do two tethers make Chain Links 2 cheaper? | No. They cost 1 less. |
+| Can you tether someone who is already tethered? | It does nothing, and Hook Throw can't be used just to repeat it. |
+| When does "if this attack is blocked by 2 or more cards" count? | Live, so cards that stop blocking stop counting. |
+| Can Thorn Catch counter a super attack? | Yes. It has no Grab and doesn't come from a wall. |
+| If Thorn Catch can't counter, does it still do damage? | Yes, if the attacker is tethered. |
+| Does "Defence Reactions can't be played" stop a ◆ Reaction (defence)? | Yes. |
+| Can a Tatami card in the wall be played again? | Yes, like any other wall card, and it counts as Sprung. If it blocks, it goes to the graveyard. |
+| Where does a Tatami blocker go if its attack is countered? | Back to the wall, ready to block again. If there's no room, to your hand. |
+| Does a Tatami card need an empty place in the wall? | Yes. With no room it goes to the graveyard. |
+| Undertow says "the defender does this instead". Whose deck? | The defender's own, into their own Memory. |
+| Can you Swap no cards? | Yes. "Up to" includes none. |
+| Does Sanzu Riverbank draw for countering an Action? | No, only an attack. |

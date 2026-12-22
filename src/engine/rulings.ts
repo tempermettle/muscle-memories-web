@@ -13,4 +13,10 @@ export const RULINGS = {
   lateGuardCrushReturnsExtras: true,
   /** In Nostalgia only a draw from an empty deck ends the duel. */
   onlyDrawsEndNostalgia: true,
+  /** In a mirror both fighters can be tethered. Chain Links still cost only 1 less. */
+  tethersStack: false,
+  /** A Tatami blocker goes back to the wall, not to hand, when its block is undone. */
+  tatamiReturnsToWall: true,
+  /** "Defence Reactions can't be played" also stops a ◆ Reaction (defence). */
+  noDefenceStopsMemoryAbilities: true,
 } as const;

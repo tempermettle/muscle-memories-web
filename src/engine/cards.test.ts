@@ -8,6 +8,7 @@ import type { DuelConfig } from './types';
 
 const A = 'arielle-salt';
 const D = 'drew-blood';
+const N = 'anne-kerr';
 // Plain fuel: cards to pitch and cards to sit in a deck.
 const air = ['slip-wind', 'tailspin', 'lift-off'];
 const earth = ['anvil-guard', 'whetstone', 'dead-weight'];
@@ -28,8 +29,8 @@ describe('card data', () => {
       expect(def.text, c.name).toEqual([...c.text, ...(c.memoryAbility ? [c.memoryAbility] : [])]);
     }
   });
-  it('builds every card in both decks of both heroes', () => {
-    for (const h of DATA.heroes.filter((x) => x.id === A || x.id === D)) {
+  it('builds every card in both decks of every finished hero', () => {
+    for (const h of DATA.heroes.filter((x) => [A, D, N].includes(x.id))) {
       for (const [id] of [...h.memento.deck, ...h.nostalgia.deck]) expect(CARDS[id], id).toBeDefined();
     }
   });

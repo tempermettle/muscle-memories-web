@@ -22,14 +22,24 @@ export interface CardDef {
   /** Extra ATK, worked out live. */
   atk?: (c: Ctx) => number;
   guardCrush?: number;
+  /** Guard Crush it only sometimes has, worked out live. */
+  guardCrushIf?: (c: Ctx) => number | null;
+  /** You can Chain Link after it only if it hit. */
+  poke?: true;
+  /** A Chain Link into it costs 1 less. */
+  skim?: true;
+  undertow?: true;
+  cantCounter?: true;
+  /** Defence Reactions can't answer it. */
+  noDefence?: true;
   onPlay?: Op[];
   adapt?: [AdaptOption, AdaptOption];
   onConnect?: Op[];
   onHit?: Op[];
   /** When this attack is fully blocked. */
   onFull?: Op[];
-  /** Where the attack goes once it has resolved. */
-  goesTo?: 'memory';
+  /** Where it goes once it has resolved. In the wall it sits face up and can block once (Tatami). */
+  goesTo?: 'memory' | 'wall';
   /** What a Reaction or Instant does as it resolves. */
   resolve?: Op[];
   /** Counters a non-attack Action. */

@@ -18,7 +18,7 @@ function audit(s: State, size: number): void {
       if (s.cards[u]!.owner !== p) throw new Error(`${u} is in the wrong player's zone`);
       see(u);
     }
-    if (P.wall.length > P.wallSize) throw new Error('The wall is over its limit');
+    if (P.wall.length > P.wallSize + (s.arena.includes('tatami-room') ? 1 : 0)) throw new Error('The wall is over its limit');
     if (!s.result && P.mettle <= 0) throw new Error('A fighter at 0 is still playing');
   }
   for (const i of s.stack) if (i.uid) see(i.uid);
@@ -60,4 +60,5 @@ export function randomDuel(cfg: DuelConfig): Run {
 
 export const matchups: [string, string][] = [
   ['arielle-salt', 'arielle-salt'], ['drew-blood', 'drew-blood'], ['arielle-salt', 'drew-blood'], ['drew-blood', 'arielle-salt'],
+  ['anne-kerr', 'drew-blood'], ['arielle-salt', 'anne-kerr'], ['anne-kerr', 'anne-kerr'],
 ];

@@ -42,10 +42,10 @@ async function act(page: Page, a: Act) {
     }
     await confirm(page).click();
   } else if ('block' in a) {
-    for (const id of a.block) await tap(page, card(page, id));
+    for (const id of a.block) await tap(page, (await card(page, id).count()) ? card(page, id) : card(page, id, 'wall'));
     await confirm(page).click();
   } else if ('chain' in a) {
-    await page.locator('.action-bar button', { hasText: 'Chain Link' }).click();
+    await page.locator('.action-bar button', { hasText: a.into ? /^Into/ : 'Chain Link' }).click();
     await confirm(page).click();
   } else if ('end' in a) await page.getByRole('button', { name: 'End turn' }).click();
   else if ('set' in a) {
@@ -54,6 +54,8 @@ async function act(page: Page, a: Act) {
   } else if ('ability' in a || 'super' in a) {
     const name = ('ability' in a ? a.ability : a.super).replace(/-/g, ' ');
     await page.locator('.ability', { hasText: new RegExp(name, 'i') }).click();
+    const pitch = 'ability' in a ? a.pitch?.[0] : undefined;
+    if (pitch && !(await page.locator(`.card-btn.pitch[data-card='${pitch}']`).count())) await tap(page, card(page, pitch));
     const want = a.wall ?? [];
     for (let n = 0; n < 6; n++) {
       const on = page.locator(".mine [data-nav='wall'].paying");

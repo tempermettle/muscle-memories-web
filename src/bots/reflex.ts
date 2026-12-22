@@ -1,8 +1,8 @@
 import { cardDef } from '../cards/effects';
 import { cardData } from '../cards/library';
 import {
-  abilityDef, apply, blockLimit, blood, chainLinkPrice, currentAtk, currentDef, explain, legalMoves, playPrice,
-  type Move, type PlayerId, type State, type Uid,
+  abilityDef, apply, blockLimit, blockPool, blood, chainLinkPrice, currentAtk, currentDef, explain, legalMoves, opsOf, playPrice, tethered, wallLimit, withBlockers,
+  type Move, type Op, type PlayerId, type State, type Uid,
 } from '../engine';
 import { combinations, memorySuggestion, pitchOptions } from '../engine/cost';
 import { abilitySwing, idOf, keep, opsWorth, swing } from './worth';
@@ -40,7 +40,7 @@ export function payWell(s: State, p: PlayerId, m: Move, w: Lean): Move {
 /** Hand cards you set are replaced when you draw up, so each one is a card gained. */
 const refuelWorth = (s: State, p: PlayerId): number => {
   const P = s.players[p];
-  return 2.1 * Math.min(2, P.wallSize - P.wall.length, P.hand.length) + (P.blade ? 0 : 1.6);
+  return 2.1 * Math.min(2, wallLimit(s, p) - P.wall.length, P.hand.length) + (P.blade ? 0 : 1.6);
 };
 
 /** Will this player get another attack this turn? If so, cheap attacks first leave cards for it. */
@@ -49,11 +49,13 @@ function goesAgain(s: State, p: PlayerId): boolean {
   if (P.turn.cantStand) return false;
   if (P.hero === 'arielle-salt' && !s.gearOff[p] && (P.wall.length > 0 || P.turn.galeForce)) return true;
   if (P.hero === 'drew-blood' && !s.gearOff[p] && blood(s, p) < 3) return true;
+  // Her Chain Links are cheap, and what she pitches for the first attack helps pay for the next.
+  if (P.hero === 'anne-kerr' && !s.gearOff[p] && P.hand.length >= 4) return P.memory.length + 1 >= chainLinkPrice(s, p);
   return P.memory.length >= chainLinkPrice(s, p) + 1;
 }
 
 /** The best swing you'd have if you were standing with this much Memory. */
-function bestFollowUp(s: State, p: PlayerId, memoryLeft: number, w: Lean): number {
+function bestFollowUp(s: State, p: PlayerId, memoryLeft: number, w: Lean, only?: Uid): number {
   const P = s.players[p];
   const players = [...s.players] as State['players'];
   players[p] = { ...P, stood: true, memory: P.memory.slice(Math.max(0, P.memory.length - memoryLeft)) };
@@ -62,11 +64,31 @@ function bestFollowUp(s: State, p: PlayerId, memoryLeft: number, w: Lean): numbe
   let best = refuels ? refuelWorth(s, p) : 0;
   const see = (u: Uid, from: 'hand' | 'wall') => {
     const c = cardData(idOf(t, u));
+    if (only && u !== only) return;
     if (c.kind === 'attack' && !explain(t, p, u, from)) best = Math.max(best, swing(t, p, c.id) + 0.5 * opsWorth(cardDef(c.id).onHit) - w.spend * (1 + c.startup));
   };
   P.hand.forEach((u) => see(u, 'hand'));
   P.wall.forEach((x) => see(x.uid, 'wall'));
   return best;
+}
+
+/** A tether pays off through a cheaper Chain Link, or a card that wants one. */
+function hookWorth(s: State, p: PlayerId): number {
+  const P = s.players[p];
+  const cards = [...P.hand, ...P.wall.map((x) => x.uid)].map((u) => idOf(s, u));
+  const draw = cards.includes('full-draw') && P.hand.length >= 5 ? 4 : 0;
+  const links = P.hand.length >= 4 && P.memory.length + 2 >= chainLinkPrice(s, p) - 1 ? 1.5 : 0;
+  return (P.stood ? 0.3 : 0) + draw + links + (cards.includes('ankle-cutter') ? 0.8 : 0) + (cards.includes('thorn-catch') ? 0.7 : 0);
+}
+
+/** Damage nobody can block, for Memory that could have bought another attack. */
+function directWorth(s: State, p: PlayerId, id: string): number {
+  const n = opsWorth(opsOf(s, abilityDef(id)));
+  if (s.players[p === 0 ? 1 : 0].mettle <= n) return 60;
+  // The same Memory could stand her up for a whole attack, so only spend what she can spare.
+  const cost = abilityDef(id).memory(s);
+  const spare = s.players[p].memory.length - cost >= chainLinkPrice(s, p);
+  return n - (spare ? 0.6 : 1.3) * cost;
 }
 
 /** How much this player likes a move in their main phase. Ending the turn is worth 0. */
@@ -93,9 +115,11 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
     case 'memory': {
       const ops = cardDef(idOf(s, m.uid)).memory!.ops;
       if (ops.some((o) => o.op === 'next')) return P.stood && bestFollowUp(s, p, P.memory.length, w) > 0 ? 15 : -1;
+      // A tether thrown on their turn is gone before you can use it.
+      if (ops.some((o) => o.op === 'tether')) return s.active === p ? hookWorth(s, p) - 0.5 - w.spend * m.pitch.length : -1;
       return opsWorth(ops) - 0.5 - w.spend * m.pitch.length;
     }
-    case 'chainLink': return bestFollowUp(s, p, P.memory.length - chainLinkPrice(s, p), w) - 0.55 * m.memory.length;
+    case 'chainLink': return bestFollowUp(s, p, P.memory.length - m.memory.length, w, m.into) - 0.55 * m.memory.length;
     case 'ability':
     case 'super': {
       const a = abilityDef(m.id);
@@ -107,9 +131,12 @@ export function likes(s: State, p: PlayerId, m: Move, w: Lean): number {
         case 'shadowstep': return Math.max(blood(s, p) < 3 ? 0.6 : -1, bestFollowUp(s, p, P.memory.length, w) - (blood(s, p) >= 3 ? 1 : 0));
         case 'anchor': return bestFollowUp(s, p, P.memory.length, w) - 1.1 * m.wall.length;
         case 'refuel': return goesAgain(s, p) && bestFollowUp(s, p, P.memory.length, w) > refuelWorth(s, p) + 1 ? 0.2 : refuelWorth(s, p);
+        case 'hook-throw': return hookWorth(s, p) - w.spend;
+        case 'sanzu-crossing':
+        case 'hand-cannon': return directWorth(s, p, m.id);
         case 'swap-blades': return P.stood && P.wall.length >= 3 ? 9 : -1;
         case 'gale-force': return P.wall.length < 2 && P.hand.length >= 4 && P.stood ? 12 : -1;
-        default: return opsWorth(a.ops) - 0.6 * m.memory.length;
+        default: return opsWorth(opsOf(s, a)) - 0.6 * m.memory.length;
       }
     }
     default: return 0;
@@ -123,21 +150,24 @@ function hitExtras(s: State): number {
   const c = s.combat!;
   if (c.isSuper) return 0;
   const d = cardDef(c.src);
-  return opsWorth(d.onHit) + opsWorth(c.adapt === null ? undefined : d.adapt?.[c.adapt]?.onHit);
+  return (c.undertow ? 0.6 : 0) + opsWorth(d.onHit) + opsWorth(c.adapt === null ? undefined : d.adapt?.[c.adapt]?.onHit);
 }
 
 /** Every distinct block, best first for this player. */
 export function blocks(s: State, p: PlayerId, w: Lean): { m: Extract<Move, { t: 'block' }>; v: number }[] {
   const P = s.players[p];
-  const atk = currentAtk(s);
-  const limit = Math.min(blockLimit(s), P.hand.length, 6);
+  const pool = blockPool(s, p);
+  const limit = Math.min(blockLimit(s), pool.length, 6);
   const extras = hitExtras(s);
   const out: { m: Extract<Move, { t: 'block' }>; v: number }[] = [];
   for (let n = 0; n <= limit; n++) {
-    for (const uids of combinations(P.hand, n)) {
+    for (const uids of combinations(pool, n)) {
+      // Some attacks grow with the number of blockers.
+      const atk = currentAtk(withBlockers(s, uids));
       const def = uids.reduce((x, u) => x + cardData(idOf(s, u)).def, 0);
       const through = Math.max(0, atk - def);
-      const cost = uids.reduce((x, u) => x + w.card + 0.16 * value(s, u, w), 0);
+      // Tatami cards in the wall are there to block.
+      const cost = uids.reduce((x, u) => x + (P.hand.includes(u) ? w.card + 0.16 * value(s, u, w) : 1), 0);
       const pain = w.pain * through + (through ? extras : 0) + (through >= P.mettle ? 500 + through : 0);
       out.push({ m: { t: 'block', uids }, v: -pain - cost - 0.05 * Math.max(0, def - atk) });
     }
@@ -145,8 +175,20 @@ export function blocks(s: State, p: PlayerId, w: Lean): { m: Extract<Move, { t: 
   return out.sort((a, b) => b.v - a.v);
 }
 
+/** ATK this step would add right now. */
+const bonusOf = (s: State, o: Op): number =>
+  (o.op === 'attackBonus' ? (o.atk ?? 0) : o.op === 'when' && o.cond === 'undertow' && s.combat?.undertow ? o.then.reduce((n, x) => n + bonusOf(s, x), 0) : 0);
+
+/** Would this card stop the attack outright? */
+function stops(s: State, id: string): boolean {
+  const c = s.combat;
+  if (!c || !cardDef(id).resolve?.some((o) => o.op === 'counterAttack')) return false;
+  return c.from !== 'wall' && (c.isSuper || !cardDef(c.src).cantCounter);
+}
+
 /** Reactions, for either side of an exchange. Passing is worth 0. */
 export function answers(s: State, p: PlayerId, m: Move, w: Lean): number {
+  if (m.t === 'super') return directWorth(s, p, m.id);
   if (m.t !== 'play' && m.t !== 'memory') return -1;
   const id = idOf(s, m.uid);
   const d = cardDef(id);
@@ -158,18 +200,20 @@ export function answers(s: State, p: PlayerId, m: Move, w: Lean): number {
   if (!s.combat) return -1;
   const through = Math.max(0, currentAtk(s) - currentDef(s));
   if (s.combat.attacker === p) {
-    const more = ops.reduce((n, o) => n + (o.op === 'attackBonus' ? (o.atk ?? 0) : 0), 0);
+    const more = ops.reduce((n, o) => n + bonusOf(s, o), 0);
     if (!more) return -1;
     const gain = Math.max(0, currentAtk(s) + more - currentDef(s)) - through;
     const foe = s.players[p === 0 ? 1 : 0];
     return gain + (through === 0 && gain > 0 ? hitExtras(s) : 0) + (through < foe.mettle && through + gain >= foe.mettle ? 50 : 0) - spent;
   }
   if (cardData(id).kind !== 'defenceReaction' && m.t === 'play') return -1;
-  const def = m.t === 'play' ? cardData(id).def : opsWorth(ops);
+  const caught = m.t === 'play' && stops(s, id);
+  const extra = (id === 'thorn-catch' && tethered(s, p) ? 3 : 0) + (id === 'hidden-blade' && m.t === 'play' && m.from === 'wall' ? 2 : 0) + (d.goesTo === 'wall' ? 1 : 0);
+  const def = caught ? through : m.t === 'play' ? cardData(id).def : opsWorth(ops);
   const stopped = Math.min(def, through);
   const perfect = def >= through;
   const P = s.players[p];
-  return w.pain * stopped + (perfect && through ? hitExtras(s) : 0) + (perfect ? opsWorth(d.perfectGuard) : 0)
+  return extra + (caught ? 0.8 * s.combat.blockers.length : 0) + w.pain * stopped + (perfect && through ? hitExtras(s) : 0) + (perfect ? opsWorth(d.perfectGuard) : 0)
     + (through >= P.mettle && through > 0 ? 500 : 0) - spent;
 }
 
@@ -195,6 +239,17 @@ export function picks(s: State, p: PlayerId, w: Lean): string[] {
     case 'blockerBonus': return d.options.slice(0, 1);
     case 'keepBlockers': return by((u) => cardData(idOf(s, u)).def).slice(0, d.min);
     case 'keepOneMemory': return by(live).slice(0, 1);
+    case 'either': {
+      // Claw: tether them, unless they already are.
+      const good = (d.either ?? []).map((o) => (o.ops.some((x) => x.op === 'tether') && tethered(s, p) ? -1 : opsWorth(o.ops)));
+      return [String(good.indexOf(Math.max(...good)))];
+    }
+    case 'swapHand': {
+      // Trade your worst hand cards for Memory cards that beat them.
+      const mem = [...P.memory].map((u) => value(s, u, w)).sort((a, b) => b - a);
+      return by((u) => -value(s, u, w)).slice(0, d.max).filter((u, i) => (mem[i] ?? 0) > value(s, u, w) + 1);
+    }
+    case 'swapMemory': return by((u) => value(s, u, w)).slice(0, d.min);
     case 'memoryToDeck': {
       // Blood Rage hurts every turn and locks your Reactions, so come out of it if you can.
       const out = P.memory.length - 3;

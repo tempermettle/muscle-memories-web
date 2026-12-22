@@ -83,6 +83,7 @@ describe('getting it wrong asks for a retry', () => {
     ['read-the-table', 0, [{ play: 'hilt-bash' }]],
     ['the-stack', 2, [{ block: ['ground-brace'] }]],
     ['arielle', 2, [{ super: 'cyclone-cut' }]],
+    ['anne', 0, [{ ability: 'hook-throw', pitch: ['sidestep'] }, { play: 'sleeve-blade', pitch: ['tatami-screen'] }, { chain: true }, { end: true }]],
   ] as [string, number, Act[]][])('%s', (id, i, acts) => {
     const [l, sc] = scene(id, i);
     const r = play(l, sc, acts);

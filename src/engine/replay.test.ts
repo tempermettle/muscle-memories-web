@@ -13,7 +13,7 @@ const D = 'drew-blood';
 
 describe('random duels, other decks', () => {
   it('plays Nostalgia decks too', () => {
-    for (let i = 0; i < 60; i++) randomDuel({ seed: i + 1, format: 'nostalgia', heroes: matchups[i % 4]! });
+    for (let i = 0; i < 60; i++) randomDuel({ seed: i + 1, format: 'nostalgia', heroes: matchups[i % matchups.length]! });
   });
 
   it('plays off-identity decks', () => {
@@ -49,7 +49,7 @@ describe('random duels, other decks', () => {
 describe('hidden information', () => {
   it('a view holds no hidden card, no seed and no deck list of theirs, and still knows your moves', () => {
     for (let i = 0; i < 12; i++) {
-      const cfg: DuelConfig = { seed: 300 + i, format: 'memento', heroes: matchups[i % 4]! };
+      const cfg: DuelConfig = { seed: 300 + i, format: 'memento', heroes: matchups[i % matchups.length]! };
       const { moves } = randomDuel(cfg);
       let s = newDuel(cfg).state;
       for (const m of moves) {

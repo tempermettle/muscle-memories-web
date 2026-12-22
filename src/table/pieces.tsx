@@ -77,12 +77,14 @@ export function Portrait({ v, p, pilot, toAct, hits, hurt, onHero }: {
   const active = v.active === p && !v.result;
   const b = blood(v, p);
   const waiting = P.turn.next;
+  const hooked = v.players[p === 0 ? 1 : 0].tether;
   return (
     <div className={`portrait${active ? ' is-active' : ''}${toAct ? ' to-act' : ''}`}>
       <div key={hurt} className={`portrait-face${hurt ? ' hurt' : ''}`} style={{ '--hp': Math.max(0, Math.min(1, P.mettle / max)) } as CSSProperties} role="img" aria-label={`${hero.name}: ${Math.max(0, P.mettle)} of ${max} Mettle`}>
         <span className="turn-ring" /><span className="hurt-ring" />
         <span key={P.mettle} className="portrait-hp">{Math.max(0, P.mettle)}</span>
         <span className="portrait-hp-label">METTLE</span>
+        {hooked && <span className="tether" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2v11a4 4 0 1 1-8 0l3 2" /><circle cx="12" cy="3" r="1.6" /></svg></span>}
         {hits.map((h, i) => <span key={h.id} className="floater" style={{ '--i': i } as CSSProperties}>−{h.n}</span>)}
       </div>
       <div className="portrait-meta">
@@ -100,9 +102,12 @@ export function Portrait({ v, p, pilot, toAct, hits, hurt, onHero }: {
           )}
           {inBloodRage(v, p) && <span className="pill rage">Blood Rage</span>}
           {P.hero === 'arielle-salt' && !v.gearOff[p] && <span key={String(P.blade)} className="pill">{P.blade ? '⚔ Blades +1' : 'No blades'}</span>}
+          {hooked && <span className="pill hooked" title="Chain Links cost 1 less for both fighters while this lasts.">Tethered</span>}
           {P.turn.galeForce && <span className="pill">Free Anchor</span>}
           {waiting.atk > 0 && <span className="pill">Next attack +{waiting.atk}</span>}
           {waiting.less > 0 && <span className="pill">Next attack costs {waiting.less} less</span>}
+          {waiting.guardCrush > 0 && <span className="pill">Next attack: Guard Crush {waiting.guardCrush}</span>}
+          {waiting.undertow && <span className="pill">Next attack: Undertow</span>}
           {P.nextTurnAtk > 0 && <span className="pill">Next turn: +{P.nextTurnAtk}</span>}
           {P.turn.chainLess > 0 && <span className="pill">Chain Link costs {P.turn.chainLess} less</span>}
         </span>
@@ -127,7 +132,7 @@ export function Abilities({ v, me, armed, onPick }: { v: View; me: PlayerId; arm
       {abilitiesOf(v, me).map((a) => {
         const why = explainAbility(v, me, a.id);
         const vent = a.vent(v, me);
-        const price = [a.memory(v) ? `${a.memory(v)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : ''].filter(Boolean).join(', ') || 'free';
+        const price = [a.pitch ? 'pitch 1' : '', a.memory(v) ? `${a.memory(v)} Memory` : '', vent.min ? `Vent ${vent.min}` : '', a.id === 'shadowstep' ? 'deck top' : '', a.how === 'action' ? 'Action' : a.how === 'reaction' ? 'Reaction' : ''].filter(Boolean).join(', ') || 'free';
         return (
           <button key={a.id} className={`ability${a.isSuper ? ' super' : ''}${armed === a.id ? ' armed' : ''}`} aria-disabled={why !== null} title={why ? `Why not: ${why.text}` : undefined} onClick={() => onPick(a.id)}>
             {a.name}<span className="price">{price}</span>
@@ -140,8 +145,8 @@ export function Abilities({ v, me, armed, onPick }: { v: View; me: PlayerId; arm
 
 /* ----------------------------------------------------------- wall and Memory */
 
-export function Tile({ v, uid, from, faceUp, mark = {}, onPick, onHover, can, draggable = false }: {
-  v: View; uid: Uid; from: 'wall' | 'memory'; faceUp: boolean; mark?: Mark; onPick?: () => void; onHover?: Hover; can?: boolean; draggable?: boolean;
+export function Tile({ v, uid, from, faceUp, guard = false, mark = {}, onPick, onHover, can, draggable = false }: {
+  v: View; uid: Uid; from: 'wall' | 'memory'; faceUp: boolean; guard?: boolean; mark?: Mark; onPick?: () => void; onHover?: Hover; can?: boolean; draggable?: boolean;
 }) {
   const { lifted, props } = useDrag(draggable ? { uid, from } : null);
   if (isHidden(uid)) return <div className="tile down" role="img" aria-label="A face-down card" />;
@@ -149,12 +154,12 @@ export function Tile({ v, uid, from, faceUp, mark = {}, onPick, onHover, can, dr
   return (
     <button
       type="button" className={`tile${mark.selected ? ' paying' : can ? ' can' : ''}${lifted ? ' dragging-src' : ''}`} data-nav={from} data-uid={uid} data-card={c.id}
-      style={{ '--el': elementColour(c.element) } as CSSProperties} aria-label={`${cardLabel(c)}${can ? ', can be used now' : ''}`} aria-pressed={Boolean(mark.selected)}
+      style={{ '--el': elementColour(c.element) } as CSSProperties} aria-label={`${cardLabel(c)}${guard ? ', can block once from the wall' : ''}${can ? ', can be used now' : ''}`} aria-pressed={Boolean(mark.selected)}
       onClick={onPick} {...props}
       onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(c.id)} onPointerLeave={() => onHover?.(null)}
       onFocus={(e) => e.currentTarget.matches(':focus-visible') && onHover?.(c.id)} onBlur={() => onHover?.(null)}
     >
-      <span className="tile-top"><ElementIcon el={c.element} />{c.memoryAbility && from === 'memory' && <span className="live">◆</span>}{from === 'wall' && faceUp && <span style={{ fontSize: 9 }}>face up</span>}</span>
+      <span className="tile-top"><ElementIcon el={c.element} />{c.memoryAbility && from === 'memory' && <span className="live">◆</span>}{from === 'wall' && faceUp && <span style={{ fontSize: 9 }}>{guard ? 'can block' : 'face up'}</span>}</span>
       <span className="tile-name">{c.name}</span>
       {(mark.tag || can) && <span className="tile-tag">{mark.tag ?? 'USE'}</span>}
     </button>

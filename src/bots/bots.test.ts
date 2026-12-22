@@ -16,7 +16,7 @@ const D = 'drew-blood';
 /** Positions from the middle of random duels, one every few moves. */
 function* moments(duels: number, every: number, keep: (s: State) => boolean): Generator<State> {
   for (let i = 0; i < duels; i++) {
-    const cfg = { seed: 700 + i, format: 'memento' as const, heroes: matchups[i % 4]!, arena: i % 2 === 0 };
+    const cfg = { seed: 700 + i, format: 'memento' as const, heroes: matchups[i % matchups.length]!, arena: i % 2 === 0 };
     const { moves } = randomDuel(cfg);
     let s = newDuel(cfg).state;
     let n = 0;
@@ -140,10 +140,33 @@ describe('habits', () => {
   });
 });
 
+describe('duels end', () => {
+  it("Arielle doesn't Refuel for nothing while Anchor is free", () => {
+    let s = newDuel({ seed: 9003, format: 'memento', heroes: [A, D], first: 1 }).state;
+    for (let k = 0; !s.result && k < 600; k++) s = apply(s, think(viewFor(s, s.decision!.p), 'spike', 93 + k * 977).move).state;
+    expect(s.result).not.toBeNull();
+  }, 20000);
+});
+
 describe("Johnny's plans", () => {
   it('has one for every hero that can be played', () => {
-    for (const h of [A, D]) expect(planFor(h)?.name).toBeTruthy();
+    for (const h of [A, D, 'anne-kerr']) expect(planFor(h)?.name).toBeTruthy();
     for (const p of PLANS) expect(DATA.heroes.some((h) => h.id === p.hero)).toBe(true);
+  });
+  it('knows On the Hook landed when Full Draw hits a tethered fighter after a cheap Chain Link', () => {
+    const plan = planFor('anne-kerr')!;
+    const run = (tether: boolean) => {
+      const t = new Table(['anne-kerr', D], { hand: ['sleeve-blade', 'sidestep', 'full-draw', 'hidden-blade', 'tatami-screen', 'gust-strike'], memory: ['door-kick', 'long-sweep', 'iron-fan'], tether, deck: ['gust-strike'] }, { deck: ['hunger'] });
+      t.play('sleeve-blade', 'hand', { pitch: ['sidestep'] }).resolve().chainLink().play('full-draw');
+      let landed = false;
+      while (t.s.combat && !t.s.result) {
+        const before = t.s;
+        t.do({ t: 'pass' });
+        landed ||= plan.landed(before, { t: 'pass' }, t.s, 0);
+      }
+      return landed;
+    };
+    expect([run(true), run(false)]).toEqual([true, false]);
   });
   it('knows Blood Rage landed when a sword hits at 4 Blood', () => {
     const plan = planFor(D)!;

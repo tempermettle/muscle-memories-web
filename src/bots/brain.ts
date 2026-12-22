@@ -98,6 +98,8 @@ function options(s: State, me: PlayerId, lean: Lean, most: number): Option[] {
   for (const m of legalMoves(s, me)) {
     if (m.t === 'callIt') continue;
     if (d.kind === 'main') add(payWell(s, me, m, lean), m.t === 'endTurn' ? 60 : likes(s, me, m, lean));
+    // Refuel for nothing, with free Anchors, could go round all day.
+    else if (d.kind === 'choose' && d.src === 'refuel' && d.max > 0 && m.t === 'choose' && !m.picks.length) continue;
     else if (d.kind === 'choose') add(m, 0);
     else if (d.kind === 'endSet') add(m, m.t === 'set' && m.uid ? 1 : 0);
     else add(payWell(s, me, m, lean), m.t === 'pass' ? 60 : answers(s, me, m, lean));

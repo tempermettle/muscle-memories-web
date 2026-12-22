@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cardData } from '../cards/library';
 import {
-  abilityDef, atkParts, blockLimit, currentAtk, currentDef, defParts, type GameEvent, type PlayerId, type StackItem, type Uid, type View,
+  abilityDef, atkParts, blockLimit, currentAtk, currentDef, defParts, withBlockers, type GameEvent, type PlayerId, type StackItem, type Uid, type View,
 } from '../engine';
 import { CardFace } from '../ui/CardFace';
 import { DropZone } from './drag';
@@ -40,7 +40,9 @@ export function Exchange({ v, me, t, events, blocking, planned }: {
   if (c || stack.length) {
     const main = v.stack.find((i) => i.kind !== 'reaction') ?? v.stack[0] ?? v.resolving;
     if (!main) return <div className="exchange" />;
-    const atk = currentAtk(v);
+    // Some attacks grow with the number of cards you block with, so count the ones you've picked.
+    const now = blocking.length ? withBlockers(v, blocking) : v;
+    const atk = currentAtk(now);
     const extra = blocking.reduce((n, u) => n + cardData(v.cards[u]!.id).def, 0);
     const def = currentDef(v) + extra;
     const through = Math.max(0, atk - def);
@@ -56,7 +58,7 @@ export function Exchange({ v, me, t, events, blocking, planned }: {
                 <div className="xc-nums" aria-label={`${atk} ATK against ${def} DEF`}>
                   <span className="xc-atk">{atk}</span><span className="xc-vs">vs</span><span className="xc-def">{def}</span>
                 </div>
-                <div className="xc-labels"><span>ATK: {parts(atkParts(v), t)}</span>{def > 0 && <span>DEF: {[parts(defParts(v), t), extra ? `chosen ${extra}` : ''].filter(Boolean).join(' + ')}</span>}</div>
+                <div className="xc-labels"><span>ATK: {parts(atkParts(now), t)}</span>{def > 0 && <span>DEF: {[parts(defParts(v), t), extra ? `chosen ${extra}` : ''].filter(Boolean).join(' + ')}</span>}</div>
                 <div className="xc-flags">
                   {limit !== Infinity && <span className="pill warn">Guard Crush: {limit === 1 ? '1 card' : `${limit} cards`} can block</span>}
                   <span className="pill">{through ? `Hits for ${through} now` : 'Fully blocked now'}</span>

@@ -65,7 +65,7 @@ export type Op =
   | { op: 'topToMemory' }
   | { op: 'wallToTheirDeck' }
   | { op: 'stand'; reason: StandReason }
-  | { op: 'next'; atk?: number; less?: number; drawIfFull?: number }
+  | { op: 'next'; atk?: number; less?: number; drawIfFull?: number; guardCrush?: number; undertow?: true }
   | { op: 'nextTurnAttack'; atk: number }
   | { op: 'chainLess'; n: number }
   | { op: 'noRecoveryLess'; n: number }
@@ -77,8 +77,17 @@ export type Op =
   | { op: 'blockerBonus'; def: number }
   | { op: 'addBlade' }
   | { op: 'counter' }
+  | { op: 'counterAttack'; notFromWall?: true }
+  | { op: 'tether' }
+  | { op: 'swap'; n: number }
+  | { op: 'when'; cond: Cond; then: Op[] }
+  | { op: 'either'; options: Either[] }
   | { op: 'keepOneMemory' }
   | { op: 'memoryToDeck'; max: number };
+
+/** Checked as the effect resolves. */
+export type Cond = 'tethered' | 'sprung' | 'undertow';
+export interface Either { label: string; ops: Op[] }
 
 export type StandReason = 'card' | 'chainLink' | 'teleport' | 'anchor' | 'shadowstep';
 
@@ -100,21 +109,23 @@ export type Step =
   | { op: 'strike' }
   | { op: 'finishAttack' }
   | { op: 'finishItem' }
-  | { op: 'chosen'; key: ChoiceKey; picks: string[] };
+  | { op: 'chosen'; key: ChoiceKey; picks: string[]; held?: Uid[]; either?: Either[] };
 
 /** `p` is the player the step belongs to: the effect's controller. */
 export type Task = (Op | Step) & { p: PlayerId; src: string };
 
 export type ChoiceKey =
   | 'adapt' | 'null' | 'handToWall' | 'handToMemory' | 'lookTop' | 'graveToDeck'
-  | 'blockerBonus' | 'keepBlockers' | 'keepOneMemory' | 'memoryToDeck';
+  | 'blockerBonus' | 'keepBlockers' | 'keepOneMemory' | 'memoryToDeck' | 'swapHand' | 'swapMemory' | 'either';
 
 /* ------------------------------------------------------------------ state */
 
 export interface CardInst { uid: Uid; id: string; owner: PlayerId }
-export interface WallSlot { uid: Uid; faceUp: boolean }
+/** `guard`: a Tatami card, which can block once from the wall. */
+export interface WallSlot { uid: Uid; faceUp: boolean; guard?: true }
 
-export interface NextAttack { atk: number; less: number; drawIfFull: number }
+/** `guardCrush` 0 means none. */
+export interface NextAttack { atk: number; less: number; drawIfFull: number; guardCrush: number; undertow: boolean }
 
 export interface TurnFlags {
   attacks: number;
@@ -128,6 +139,12 @@ export interface TurnFlags {
   /** The last card you played had no Recovery and connected or resolved. */
   shadowReady: boolean;
   galeForce: boolean;
+  /** Once-a-turn abilities already used, by id. */
+  used: string[];
+  /** The Skim card you paid less to Chain Link into. It has to come next. */
+  into: Uid | null;
+  /** You Chain Linked for less than the full price. */
+  cheapLink: boolean;
   cantStand: boolean;
   /** Their hand ran out while they defended this turn (arena only, once per turn). */
   guardBroke: boolean;
@@ -148,6 +165,8 @@ export interface PlayerState {
   grave: Uid[];
   wall: WallSlot[];
   blade: boolean;
+  /** Your tether is on the opponent. */
+  tether: boolean;
   /** Bonus waiting for the first attack of your next turn. */
   nextTurnAtk: number;
   turn: TurnFlags;
@@ -181,7 +200,8 @@ export interface Combat {
   guardCrush: number[];
   adapt: number | null;
   firstThisTurn: boolean;
-  blockers: { uid: Uid; bonus: number }[];
+  undertow: boolean;
+  blockers: { uid: Uid; bonus: number; from: 'hand' | 'wall' }[];
   guards: { src: string; p: PlayerId; n: number }[];
   drawIfFull: number;
 }
@@ -192,7 +212,7 @@ export type Decision =
   | { kind: 'respond'; p: PlayerId; to: number }
   | { kind: 'window'; p: PlayerId; at: 'start' | 'end' }
   | { kind: 'endSet'; p: PlayerId }
-  | { kind: 'choose'; p: PlayerId; key: ChoiceKey; src: string; options: string[]; min: number; max: number };
+  | { kind: 'choose'; p: PlayerId; key: ChoiceKey; src: string; options: string[]; min: number; max: number; held?: Uid[]; either?: Either[] };
 
 export interface Result { winner: PlayerId | null; reason: 'knockout' | 'deckOut' | 'calledIt' }
 
@@ -242,9 +262,10 @@ export interface Payment { pitch: Uid[]; memory: Uid[] }
 export type Move =
   | ({ t: 'play'; uid: Uid; from: 'hand' | 'wall' } & Payment)
   | { t: 'memory'; uid: Uid; pitch: Uid[] }
-  | { t: 'ability'; id: string; memory: Uid[]; wall: Uid[] }
-  | { t: 'super'; id: string; memory: Uid[]; wall: Uid[] }
-  | { t: 'chainLink'; memory: Uid[] }
+  | { t: 'ability'; id: string; memory: Uid[]; wall: Uid[]; pitch?: Uid[] }
+  | { t: 'super'; id: string; memory: Uid[]; wall: Uid[]; pitch?: Uid[] }
+  /** `into` names a Skim card, for a cheaper price. */
+  | { t: 'chainLink'; memory: Uid[]; into?: Uid }
   | { t: 'block'; uids: Uid[] }
   | { t: 'pass' }
   | { t: 'endTurn' }
@@ -276,7 +297,7 @@ export type EventBody =
   | { e: 'perfectGuard'; src: string }
   | { e: 'guardBreak'; arena: string }
   | { e: 'stand'; reason: StandReason | 'turn' }
-  | { e: 'counters'; what: 'blood' | 'blade'; n: number }
+  | { e: 'counters'; what: 'blood' | 'blade' | 'tether'; n: number }
   | { e: 'choice'; key: ChoiceKey; src: string; label: string }
   | { e: 'reshuffle'; n: number }
   | { e: 'trim'; uids: Uid[] }

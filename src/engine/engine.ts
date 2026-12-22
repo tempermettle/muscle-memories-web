@@ -1,12 +1,12 @@
-import { cardData, deckList, heroData } from '../cards/library';
+import { DATA, cardData, deckList, heroData } from '../cards/library';
 import { cardDef } from '../cards/effects';
-import { blockLimit, currentAtk, currentDef, defender } from './combat';
+import { blockLimit, blockPool, currentAtk, currentDef, defender } from './combat';
 import {
-  activeArena, cardOf, cloneState, damage, decideByMettle, draw, emit, freshTurn, moveCard, other, queue, shuffle,
-  stand, type Draft,
+  activeArena, cardOf, cloneState, damage, decideByMettle, draw, emit, freshNext, freshTurn, moveCard, other, queue, shuffle,
+  stand, wallRoom, type Draft,
 } from './core';
-import { abilityDef, blood, has, inBloodRage } from './heroes';
-import { canSet, chainLinkPrice, check } from './legal';
+import { abilityDef, blood, has, inBloodRage, opsOf } from './heroes';
+import { canSet, check } from './legal';
 import { choose, runChosen, runOp } from './ops';
 import { RULINGS } from './rulings';
 import type {
@@ -37,7 +37,7 @@ export function newDuel(cfg: DuelConfig): Applied {
     return {
       hero: hero.id, list, mettle: cfg.mettle?.[p] ?? stats.mettle, grasp: stats.grasp, wallSize: stats.wall, stood: true,
       hand: [], deck, memory: [], grave: [], wall: [], blade: hero.id === 'arielle-salt' && !cfg.gearOff?.[p],
-      nextTurnAtk: 0, turn: freshTurn(),
+      tether: false, nextTurnAtk: 0, turn: freshTurn(),
     };
   };
   const players: State['players'] = [player(0), player(1)];
@@ -107,7 +107,7 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       P.turn.shadowReady = false;
       if (card.recovery === 0) P.turn.noRecoveryLess = 0;
       if (kind === 'attack') {
-        declare(d, item, { baseAtk: card.atk ?? 0, recovery: card.recovery, isSuper: false, guardCrush: def.guardCrush ? [def.guardCrush] : [] });
+        declare(d, item, { baseAtk: card.atk ?? 0, recovery: card.recovery, isSuper: false, guardCrush: def.guardCrush ? [def.guardCrush] : [], undertow: def.undertow ?? false });
         queue(d, ...(def.adapt ? [stepOf({ op: 'adapt' }, p, card.id)] : []), ...ops(def.onPlay, p, card.id), stepOf({ op: 'askBlock' }, other(p)));
         return;
       }
@@ -131,43 +131,47 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
     case 'super': {
       const a = abilityDef(m.id);
       emit(d, p, a.isSuper ? { e: 'super', id: a.id } : { e: 'ability', id: a.id });
+      if (a.oncePerTurn) P.turn.used.push(a.id);
+      if (m.pitch?.length) pay(d, p, m.pitch, []);
       for (const u of m.memory) moveCard(d, u, 'memory', 'deck', { reason: 'super' });
       if (m.memory.length) emit(d, p, { e: 'pay', what: 'super', n: m.memory.length });
       for (const u of m.wall) moveCard(d, u, 'wall', 'deck', { reason: 'vent' });
       if (m.wall.length) emit(d, p, { e: 'pay', what: 'vent', n: m.wall.length });
       if (a.how === 'free' || a.how === 'instant') {
         if (a.id === 'gale-force') P.turn.galeForce = true;
-        queue(d, ...ops(a.ops, p, a.id), resume(p, dec));
+        queue(d, ...ops(opsOf(s, a), p, a.id), resume(p, dec));
         return;
       }
       const item: StackItem = {
-        id: s.nextItem++, kind: a.how === 'attack' ? 'attack' : 'action', as: a.isSuper ? 'super' : 'ability', p, uid: null,
+        id: s.nextItem++, kind: a.how === 'attack' ? 'attack' : a.how === 'reaction' ? 'reaction' : 'action', as: a.isSuper ? 'super' : 'ability', p, uid: null,
         src: a.id, from: 'hero', target: null,
       };
       announce(d, item);
       if (a.attack) {
         declare(d, item, {
           baseAtk: a.attack.atk, recovery: RULINGS.superAttacksCountAsRecovery ? m.memory.length : 0, isSuper: true,
-          guardCrush: [a.attack.guardCrush],
+          guardCrush: [a.attack.guardCrush], undertow: false,
         });
         const extra = m.wall.length * (a.attack.perVent ?? 0);
         if (extra) s.combat!.atkMods.push({ src: 'Vent', n: extra });
         queue(d, stepOf({ op: 'askBlock' }, other(p)));
         return;
       }
-      place(d, item, p, dec, a.ops);
+      place(d, item, p, dec, opsOf(s, a));
       return;
     }
     case 'chainLink':
-      emit(d, p, { e: 'pay', what: 'chainLink', n: chainLinkPrice(s, p) });
+      emit(d, p, { e: 'pay', what: 'chainLink', n: m.memory.length });
+      P.turn.cheapLink ||= m.memory.length < DATA.formats[s.format].chainLink;
+      P.turn.into = m.into ?? null;
       for (const u of m.memory) moveCard(d, u, 'memory', 'deck', { reason: 'chainLink' });
       P.turn.chainLess = 0;
       stand(d, p, 'chainLink');
       queue(d, stepOf({ op: 'askMain' }, p));
       return;
     case 'block': {
-      for (const u of m.uids) moveCard(d, u, 'hand', 'block', { reason: 'block' });
-      s.combat!.blockers = m.uids.map((uid) => ({ uid, bonus: 0 }));
+      s.combat!.blockers = m.uids.map((uid) => ({ uid, bonus: 0, from: P.hand.includes(uid) ? 'hand' : 'wall' }));
+      for (const b of s.combat!.blockers) moveCard(d, b.uid, b.from, 'block', { reason: 'block' });
       emit(d, p, { e: 'block', uids: m.uids, def: currentDef(s) });
       guardBreak(d);
       queue(d, stepOf({ op: 'openRespond' }, other(p)));
@@ -187,7 +191,7 @@ function play(d: Draft, p: PlayerId, m: Move, dec: NonNullable<State['decision']
       if (m.uid) moveCard(d, m.uid, 'hand', 'wall', { reason: 'set' });
       return;
     case 'choose':
-      if (dec.kind === 'choose') queue(d, stepOf({ op: 'chosen', key: dec.key, picks: m.picks }, p, dec.src));
+      if (dec.kind === 'choose') queue(d, stepOf({ op: 'chosen', key: dec.key, picks: m.picks, ...(dec.held && { held: dec.held }), ...(dec.either && { either: dec.either }) }, p, dec.src));
       return;
     case 'callIt':
       decideByMettle(d, 'calledIt', p);
@@ -221,6 +225,7 @@ function place(d: Draft, item: StackItem, p: PlayerId, dec: NonNullable<State['d
   if (item.kind === 'action') {
     s.players[p].stood = false;
     s.players[p].turn.chainReady = false;
+    s.players[p].turn.into = null;
     queue(d, stepOf({ op: 'openRespond' }, p));
     return;
   }
@@ -228,20 +233,23 @@ function place(d: Draft, item: StackItem, p: PlayerId, dec: NonNullable<State['d
   queue(d, stepOf({ op: 'askRespond' }, other(p)));
 }
 
-function declare(d: Draft, item: StackItem, a: Pick<Combat, 'baseAtk' | 'recovery' | 'isSuper' | 'guardCrush'>): void {
+function declare(d: Draft, item: StackItem, a: Pick<Combat, 'baseAtk' | 'recovery' | 'isSuper' | 'guardCrush' | 'undertow'>): void {
   const { s } = d;
   const T = s.players[item.p].turn;
   s.players[item.p].stood = false;
   T.chainReady = false;
   T.shadowReady = false;
   T.attacks += 1;
+  T.into = null;
   s.stack.push(item);
   s.combat = {
     item: item.id, attacker: item.p, src: item.src, from: item.from, ...a, adapt: null, blockers: [], guards: [],
     atkMods: T.next.atk ? [{ src: 'Set up earlier', n: T.next.atk }] : [],
     firstThisTurn: s.players[0].turn.attacks + s.players[1].turn.attacks === 1, drawIfFull: T.next.drawIfFull,
   };
-  T.next = { atk: 0, less: 0, drawIfFull: 0 };
+  if (T.next.guardCrush) s.combat.guardCrush.push(T.next.guardCrush);
+  s.combat.undertow ||= T.next.undertow;
+  T.next = freshNext();
 }
 
 /** Arena only: the defender's hand running out moves the arena on, once a turn. */
@@ -269,7 +277,6 @@ function run(d: Draft): void {
 function exec(d: Draft, t: Task): void {
   const { s } = d;
   const { p } = t;
-  const P = s.players[p];
   switch (t.op) {
     case 'turnStart':
       startTurn(d, p);
@@ -285,8 +292,9 @@ function exec(d: Draft, t: Task): void {
       s.decision = { kind: 'window', p, at: t.at };
       return;
     case 'askBlock': {
-      const limit = Math.min(blockLimit(s), P.hand.length);
-      if (P.hand.length) s.decision = { kind: 'block', p, limit };
+      const pool = blockPool(s, p).length;
+      const limit = Math.min(blockLimit(s), pool);
+      if (pool) s.decision = { kind: 'block', p, limit };
       else queue(d, stepOf({ op: 'openRespond' }, other(p)));
       return;
     }
@@ -363,6 +371,10 @@ function startTurn(d: Draft, p: PlayerId): void {
   P.turn.next.atk = P.nextTurnAtk;
   P.nextTurnAtk = 0;
   emit(d, p, { e: 'turnStart', turn: s.turn });
+  if (P.tether) {
+    P.tether = false;
+    emit(d, p, { e: 'counters', what: 'tether', n: 0 });
+  }
   stand(d, p, 'turn');
   if (inBloodRage(s, p)) damage(d, p, 2, 'blood-rage', p);
   if (activeArena(s) === 'rooftops' && !P.wall.length) draw(d, p, 1, 'rooftops');
@@ -391,7 +403,7 @@ function resolveItem(d: Draft, item: StackItem): void {
     return;
   }
   if (item.as === 'ability' || item.as === 'super') {
-    queue(d, ...ops(abilityDef(src).ops, p, src), stepOf({ op: 'finishItem' }, p));
+    queue(d, ...ops(opsOf(s, abilityDef(src)), p, src), stepOf({ op: 'finishItem' }, p));
     return;
   }
   const def = cardDef(src);
@@ -411,7 +423,7 @@ function strike(d: Draft, item: StackItem): void {
   const dealt = Math.max(0, atk - def);
   const full = dealt === 0;
   emit(d, p, { e: 'resolve', item, outcome: full ? 'full' : def > 0 ? 'blocked' : 'hit', atk, def, damage: dealt });
-  P.turn.chainReady = true;
+  P.turn.chainReady = !(full && !c.isSuper && cardDef(item.src).poke);
   P.turn.shadowReady = !c.isSuper && c.recovery === 0;
   if (!full) P.turn.hit = true;
   damage(d, other(p), dealt, item.src, p);
@@ -428,7 +440,8 @@ function strike(d: Draft, item: StackItem): void {
     else mine.push(...(card.onHit ?? []), ...((c.adapt === null ? undefined : card.adapt?.[c.adapt]?.onHit) ?? []));
   }
   if (full && c.drawIfFull) mine.push({ op: 'draw', n: c.drawIfFull });
-  const theirs: Task[] = [];
+  if (c.undertow && !full) mine.push({ op: 'topToMemory' });
+  const theirs: Task[] = full && c.undertow ? ops([{ op: 'topToMemory' }], other(p), item.src) : [];
   if (full) {
     for (const g of c.guards) {
       const perfect = cardDef(g.src).perfectGuard;
@@ -440,10 +453,18 @@ function strike(d: Draft, item: StackItem): void {
   queue(d, ...ops(mine, p, item.src), ...theirs);
 }
 
+/** A resolved card goes to the graveyard, unless it says otherwise. A ◆ used from Memory always does. */
+function leaveStack(d: Draft, item: StackItem): void {
+  const to = item.as === 'memory' ? 'grave' : (cardDef(item.src).goesTo ?? 'grave');
+  if (to !== 'wall') moveCard(d, item.uid!, 'stack', to, { reason: 'resolved' });
+  else if (wallRoom(d.s, item.p)) moveCard(d, item.uid!, 'stack', 'wall', { faceUp: true, guard: true, reason: 'tatami' });
+  else moveCard(d, item.uid!, 'stack', 'grave', { reason: 'resolved' });
+}
+
 function finishAttack(d: Draft, item: StackItem): void {
   const { s } = d;
   for (const b of s.combat!.blockers) moveCard(d, b.uid, 'block', 'grave', { reason: 'blocked' });
-  if (item.uid) moveCard(d, item.uid, 'stack', cardDef(item.src).goesTo ?? 'grave', { reason: 'resolved' });
+  if (item.uid) leaveStack(d, item);
   s.combat = null;
   s.resolving = null;
   if (!item.uid) queue(d, ...ops(abilityDef(item.src).attack?.after, item.p, item.src));
@@ -454,7 +475,7 @@ function finishItem(d: Draft, item: StackItem): void {
   const T = s.players[item.p].turn;
   if (item.kind === 'action') T.chainReady = true;
   if (item.uid && item.as !== 'memory') T.shadowReady = cardData(item.src).recovery === 0;
-  if (item.uid) moveCard(d, item.uid, 'stack', 'grave', { reason: 'resolved' });
+  if (item.uid) leaveStack(d, item);
   emit(d, item.p, { e: 'resolve', item, outcome: 'done', atk: 0, def: 0, damage: 0 });
   s.resolving = null;
 }

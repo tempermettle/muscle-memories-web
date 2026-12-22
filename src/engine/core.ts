@@ -1,6 +1,6 @@
 import { DATA, cardData } from '../cards/library';
 import type {
-  CardData, EventBody, GameEvent, PlayerId, PlayerState, Result, StackItem, State, Task, TurnFlags, Uid, Zone,
+  CardData, EventBody, GameEvent, NextAttack, PlayerId, PlayerState, Result, StackItem, State, Task, TurnFlags, Uid, Zone,
 } from './types';
 import { step } from './rng';
 import { RULINGS } from './rulings';
@@ -10,17 +10,19 @@ export interface Draft { s: State; ev: GameEvent[] }
 
 export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 
+export const freshNext = (): NextAttack => ({ atk: 0, less: 0, drawIfFull: 0, guardCrush: 0, undertow: false });
+
 export function freshTurn(): TurnFlags {
   return {
-    attacks: 0, hit: false, next: { atk: 0, less: 0, drawIfFull: 0 }, chainLess: 0, noRecoveryLess: 0,
-    chainReady: false, shadowReady: false, galeForce: false, cantStand: false, guardBroke: false,
+    attacks: 0, hit: false, next: freshNext(), chainLess: 0, noRecoveryLess: 0,
+    chainReady: false, shadowReady: false, galeForce: false, used: [], into: null, cheapLink: false, cantStand: false, guardBroke: false,
   };
 }
 
 const cloneItem = (i: StackItem): StackItem => ({ ...i });
 const clonePlayer = (P: PlayerState): PlayerState => ({
   ...P, hand: [...P.hand], deck: [...P.deck], memory: [...P.memory], grave: [...P.grave], wall: P.wall.map((w) => ({ ...w })),
-  turn: { ...P.turn, next: { ...P.turn.next } },
+  turn: { ...P.turn, next: { ...P.turn.next }, used: [...P.turn.used] },
 });
 
 /**
@@ -80,7 +82,7 @@ export function queue(d: Draft, ...tasks: Task[]): void {
 
 const isPublic = (z: Zone) => z === 'memory' || z === 'grave' || z === 'stack' || z === 'block';
 
-export interface MoveOptions { faceUp?: boolean; bottom?: boolean; reason: string }
+export interface MoveOptions { faceUp?: boolean; guard?: true; bottom?: boolean; reason: string }
 
 function take(P: PlayerState, uid: Uid, from: Zone): boolean {
   if (from === 'wall') {
@@ -102,7 +104,7 @@ export function moveCard(d: Draft, uid: Uid, from: Zone, to: Zone, o: MoveOption
   const P = d.s.players[owner];
   const wasUp = take(P, uid, from);
   const faceUp = to === 'wall' ? (o.faceUp ?? false) : isPublic(to);
-  if (to === 'wall') P.wall.push({ uid, faceUp });
+  if (to === 'wall') P.wall.push(o.guard ? { uid, faceUp, guard: true } : { uid, faceUp });
   else if (to === 'deck') {
     if (o.bottom === false) P.deck.unshift(uid);
     else P.deck.push(uid);
@@ -110,11 +112,11 @@ export function moveCard(d: Draft, uid: Uid, from: Zone, to: Zone, o: MoveOption
   emit(d, owner, { e: 'move', uid, owner, from, to, faceUp: wasUp || faceUp, reason: o.reason });
 }
 
-/** An arena can change how many cards a wall holds. Tatami Room and Crowded Kitchen arrive with their heroes. */
-export const wallLimit = (s: State, p: PlayerId): number => s.players[p].wallSize;
-export const wallRoom = (s: State, p: PlayerId): number => Math.max(0, wallLimit(s, p) - s.players[p].wall.length);
-
 export const activeArena = (s: State): string | null => (s.arenaOn ? (s.arena[0] ?? null) : null);
+
+/** An arena can change how many cards a wall holds. Crowded Kitchen arrives with its hero. */
+export const wallLimit = (s: State, p: PlayerId): number => s.players[p].wallSize + (activeArena(s) === 'tatami-room' ? 1 : 0);
+export const wallRoom = (s: State, p: PlayerId): number => Math.max(0, wallLimit(s, p) - s.players[p].wall.length);
 
 /* ------------------------------------------------------------ life and deck */
 

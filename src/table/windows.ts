@@ -1,16 +1,20 @@
 import { cardDef } from '../cards/effects';
 import { cardData } from '../cards/library';
-import { legalMoves, type Move, type PlayerId, type State } from '../engine';
+import { abilityDef, legalMoves, type Move, type PlayerId, type State } from '../engine';
 import type { Settings } from './settings';
 
-/** Does this Instant do anything besides set up an attack you can't make yet? */
+/** Does this Instant do anything besides set up a turn you aren't taking yet? */
 function worksNow(ops: readonly { op: string }[] | undefined): boolean {
-  return (ops ?? []).some((o) => o.op !== 'next');
+  return (ops ?? []).some((o) => o.op !== 'next' && o.op !== 'tether');
 }
 
 /** Is this play worth stopping for on someone else's time? */
 function matters(s: State, me: PlayerId, m: Move): boolean {
-  if (m.t === 'super') return false; // Hers and his are for your own turn, from the main phase.
+  if (m.t === 'super') {
+    // Most supers are for your own main phase. Some answer an attack, or wait for the end of their turn.
+    const a = abilityDef(m.id);
+    return a.how === 'reaction' || (a.anyTurn === true && s.decision?.kind === 'window' && s.decision.at === 'end' && s.active !== me);
+  }
   if (m.t !== 'play' && m.t !== 'memory') return false;
   const id = s.cards[m.uid]!.id;
   const reaction = m.t === 'memory' ? cardDef(id).memory!.timing !== 'instant' : cardData(id).kind !== 'instant';

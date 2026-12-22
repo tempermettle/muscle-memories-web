@@ -6,9 +6,10 @@ export type Act =
   | { play: string; from?: 'wall'; pitch?: string[] }
   | { block: string[] }
   | { memory: string; pitch?: string[] }
-  | { ability: string; wall?: string[] }
+  | { ability: string; wall?: string[]; pitch?: string[] }
   | { super: string; wall?: string[] }
-  | { chain: true }
+  /** `into` is a Skim card. */
+  | { chain: true; into?: string }
   | { set: string | null }
   | { choose: string[] }
   | { pass: true }
@@ -45,6 +46,8 @@ export type LessonStep =
 export interface Scene {
   you: Side;
   them: Side;
+  /** Who you and the partner play. Both play Arielle unless a primer says otherwise. */
+  heroes?: [string, string];
   /** Whose turn it starts on. */
   turn?: 'you' | 'them';
   /** Arielle's gas, blades and supers. Off until lesson 12. */
@@ -56,11 +59,13 @@ export interface Scene {
   solve: Act[];
 }
 
-export type Section = 'quick' | 'basics' | 'advanced';
+export type Section = 'quick' | 'basics' | 'advanced' | 'heroes';
 
 export interface Lesson {
   id: string;
   section: Section;
+  /** The hero a primer is about. */
+  hero?: string;
   title: string;
   /** Why it matters, in one line. */
   why: string;

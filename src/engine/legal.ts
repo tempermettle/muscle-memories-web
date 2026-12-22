@@ -1,8 +1,9 @@
 import { DATA, cardData, heroData } from '../cards/library';
 import { cardDef } from '../cards/effects';
 import { actionOnStack, activeArena, attackOnStack, cardOf, other, wallRoom } from './core';
+import { blockPool } from './combat';
 import { combinations, memorySuggestion, paysFor, pitchOptions, price, total, type Price } from './cost';
-import { abilitiesOf, abilityDef, inBloodRage, type AbilityDef } from './heroes';
+import { abilitiesOf, abilityDef, inBloodRage, tethered, type AbilityDef } from './heroes';
 import { RULINGS } from './rulings';
 import type { CardData, Element, Move, PlayerId, Reason, State, Uid } from './types';
 
@@ -20,9 +21,13 @@ export function playPrice(s: State, p: PlayerId, card: CardData): Price {
 const flatPrice = (pitch: Element[]): Price =>
   ({ pips: pitch.map((el) => ({ el, fixed: false })), less: 0, pay: pitch.length });
 
-export function chainLinkPrice(s: State, p: PlayerId): number {
+/** `into` is a Skim card the Chain Link leads into. */
+export function chainLinkPrice(s: State, p: PlayerId, into: Uid | null = null): number {
   let n = DATA.formats[s.format].chainLink - s.players[p].turn.chainLess;
   if (activeArena(s) === 'blood-moon-shrine' && s.players[p].memory.length >= 4) n -= 1;
+  const ties = Number(tethered(s, p)) + Number(tethered(s, other(p)));
+  n -= RULINGS.tethersStack ? ties : Math.min(1, ties);
+  if (into !== null && cardDef(cardOf(s, into).id).skim) n -= 1;
   return Math.max(RULINGS.chainLinkMinimum, n);
 }
 
@@ -61,6 +66,15 @@ function timing(s: State, p: PlayerId, kind: CardData['kind'], counters: boolean
 
 /* ---------------------------------------------------------------- reasons */
 
+/** You paid less to Chain Link into one card, so nothing else can rest you first. */
+function promised(s: State, p: PlayerId, uid: Uid | null): Reason | null {
+  const { into } = s.players[p].turn;
+  return into && into !== uid ? no('skim', `you Chain Linked into ${cardOf(s, into).name} for less, so it comes next`) : null;
+}
+/** Can the attack on the stack be answered with a Defence Reaction? */
+const noDefence = (s: State): Reason | null =>
+  (s.combat && !s.combat.isSuper && cardDef(s.combat.src).noDefence ? no('noDefence', "Defence Reactions can't answer this attack") : null);
+
 /** Why this card can't be used from this zone right now, or null if it can. */
 export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' | 'memory'): Reason | null {
   if (s.result) return no('over', 'the duel is over');
@@ -76,11 +90,15 @@ export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' |
     const kind = m.timing === 'instant' ? 'instant' : m.timing === 'attack' ? 'attackReaction' : 'defenceReaction';
     const t = timing(s, p, kind, false);
     if (t) return t;
+    const barred = m.timing === 'defence' && RULINGS.noDefenceStopsMemoryAbilities ? noDefence(s) : null;
+    if (barred) return barred;
     const b = m.blocked?.({ s, p });
     return b ? no('useless', b) : pitchReason(s, p, flatPrice(m.pitch), null);
   }
   const t = timing(s, p, card.kind, def.counters !== undefined);
   if (t) return t;
+  const barred = card.kind === 'defenceReaction' ? noDefence(s) : card.kind === 'attack' || card.kind === 'action' ? promised(s, p, uid) : null;
+  if (barred) return barred;
   if (card.recovery === 0 && inBloodRage(s, p)) return no('bloodRage', "in Blood Rage you can't play cards without Recovery");
   const cost = playPrice(s, p, card);
   const short = pitchReason(s, p, cost, zone === 'hand' ? uid : null);
@@ -89,6 +107,10 @@ export function explain(s: State, p: PlayerId, uid: Uid, zone: 'hand' | 'wall' |
   return missing > 0 ? no('recovery', `you need ${plural(missing, 'more card')} in Memory for its Recovery`) : null;
 }
 
+/** Hand cards that could pay for an ability. */
+export const abilityPitch = (s: State, p: PlayerId, a: AbilityDef): Uid[] =>
+  s.players[p].hand.filter((u) => cardOf(s, u).icons.some((e) => a.pitch?.includes(e)));
+
 /** Why a hero ability or super can't be used right now, or null if it can. */
 export function explainAbility(s: State, p: PlayerId, id: string): Reason | null {
   if (s.result) return no('over', 'the duel is over');
@@ -96,30 +118,44 @@ export function explainAbility(s: State, p: PlayerId, id: string): Reason | null
   if (!abilitiesOf(s, p).includes(a)) return no('notYours', "it isn't one of your abilities");
   const dec = s.decision;
   if (!dec || dec.p !== p) return no('notYours', 'the other player is deciding');
-  if (s.active !== p) return no('timing', "it's used on your own turn");
-  if (a.how === 'instant') {
-    if (dec.kind !== 'main' && dec.kind !== 'respond') return no('timing', 'finish this decision first');
+  if (s.active !== p && a.how !== 'reaction' && !a.anyTurn) return no('timing', "it's used on your own turn");
+  if (a.how === 'reaction') {
+    if (dec.kind !== 'respond') return no('timing', 'it answers something on the stack');
+  } else if (a.how === 'instant') {
+    if (dec.kind !== 'main' && dec.kind !== 'respond' && !(a.anyTurn && dec.kind === 'window')) return no('timing', 'finish this decision first');
   } else if (dec.kind !== 'main') return no('timing', 'it needs an empty stack');
   if ((a.how === 'action' || a.how === 'attack') && !s.players[p].stood) {
     return no('rested', 'your fighter is rested, so stand again first');
   }
+  const barred = a.how === 'action' || a.how === 'attack' ? promised(s, p, null) : null;
+  if (barred) return barred;
+  if (a.oncePerTurn && s.players[p].turn.used.includes(a.id)) return no('used', 'you already used it this turn');
   const b = a.blocked(s, p);
   if (b) return no('blocked', b);
+  if (a.pitch && !abilityPitch(s, p, a).length) return no('pitch', `you need a card to pitch: ${a.pitch.join(' or ')}`);
   const wall = a.vent(s, p).min - s.players[p].wall.length;
   if (wall > 0) return no('vent', `you need ${plural(wall, 'more card')} in your wall`);
   const mem = a.memory(s) - s.players[p].memory.length;
   return mem > 0 ? no('memory', `you need ${plural(mem, 'more card')} in Memory`) : null;
 }
 
-export function explainChainLink(s: State, p: PlayerId): Reason | null {
+export function explainChainLink(s: State, p: PlayerId, into: Uid | null = null): Reason | null {
   if (s.result) return no('over', 'the duel is over');
   if (s.decision?.kind !== 'main' || s.decision.p !== p) return no('timing', 'it needs your turn and an empty stack');
   const P = s.players[p];
   if (P.stood) return no('stood', 'you are already standing');
   if (P.turn.cantStand) return no('cantStand', "you can't stand this turn");
   if (!P.turn.chainReady) return no('chain', 'it follows an attack that connected or an Action that resolved');
-  const missing = chainLinkPrice(s, p) - P.memory.length;
-  return missing > 0 ? no('memory', `you need ${plural(missing, 'more card')} in Memory`) : null;
+  const cost = chainLinkPrice(s, p, into);
+  const missing = cost - P.memory.length;
+  if (missing > 0) return no('memory', `you need ${plural(missing, 'more card')} in Memory`);
+  if (into === null) return null;
+  const from = P.hand.includes(into) ? 'hand' : P.wall.some((w) => w.uid === into) ? 'wall' : null;
+  if (!from || !cardDef(cardOf(s, into).id).skim) return no('skim', "it doesn't have Skim");
+  // Only promise a card you could still pay for afterwards.
+  const players = [...s.players] as State['players'];
+  players[p] = { ...P, stood: true, memory: P.memory.slice(cost) };
+  return explain({ ...s, players }, p, into, from);
 }
 
 /* -------------------------------------------------------------- one move */
@@ -128,12 +164,14 @@ const distinct = (xs: string[]) => new Set(xs).size === xs.length;
 const within = (xs: string[], pool: string[]) => distinct(xs) && xs.every((x) => pool.includes(x));
 const badPayment = no('payment', "those cards don't pay the cost");
 
-function checkAbility(s: State, p: PlayerId, a: AbilityDef, m: { memory: Uid[]; wall: Uid[] }): Reason | null {
+function checkAbility(s: State, p: PlayerId, a: AbilityDef, m: { memory: Uid[]; wall: Uid[]; pitch?: Uid[] }): Reason | null {
   const r = explainAbility(s, p, a.id);
   if (r) return r;
   const P = s.players[p];
   const v = a.vent(s, p);
-  const ok = m.memory.length === a.memory(s) && within(m.memory, P.memory)
+  const pitch = m.pitch ?? [];
+  const pays = a.pitch ? pitch.length === 1 && within(pitch, abilityPitch(s, p, a)) : pitch.length === 0;
+  const ok = pays && m.memory.length === a.memory(s) && within(m.memory, P.memory)
     && m.wall.length >= v.min && m.wall.length <= v.max && within(m.wall, P.wall.map((w) => w.uid));
   return ok ? null : badPayment;
 }
@@ -166,14 +204,14 @@ export function check(s: State, m: Move): Reason | null {
       return a.isSuper === (m.t === 'super') ? checkAbility(s, p, a, m) : wrong;
     }
     case 'chainLink': {
-      const r = explainChainLink(s, p);
+      const r = explainChainLink(s, p, m.into ?? null);
       if (r) return r;
-      return m.memory.length === chainLinkPrice(s, p) && within(m.memory, P.memory) ? null : badPayment;
+      return m.memory.length === chainLinkPrice(s, p, m.into ?? null) && within(m.memory, P.memory) ? null : badPayment;
     }
     case 'block':
       if (dec.kind !== 'block') return wrong;
       if (m.uids.length > dec.limit) return no('guardCrush', `at most ${plural(dec.limit, 'card')} can block this`);
-      return within(m.uids, P.hand) ? null : wrong;
+      return within(m.uids, blockPool(s, p)) ? null : wrong;
     case 'pass':
       return dec.kind === 'respond' || dec.kind === 'window' ? null : wrong;
     case 'endTurn':
@@ -214,8 +252,9 @@ export function legalMoves(s: State, p: PlayerId): Move[] {
   if (dec.kind === 'block') {
     const out: Move[] = [];
     // A big hand has too many sets to list, and nobody needs more than 5 blockers.
-    const most = Math.min(dec.limit, P.hand.length, P.hand.length > 8 ? 5 : 8);
-    for (let n = 0; n <= most; n++) for (const uids of combinations(P.hand, n)) out.push({ t: 'block', uids });
+    const pool = blockPool(s, p);
+    const most = Math.min(dec.limit, pool.length, pool.length > 8 ? 5 : 8);
+    for (let n = 0; n <= most; n++) for (const uids of combinations(pool, n)) out.push({ t: 'block', uids });
     return out;
   }
   if (dec.kind === 'choose') {
@@ -239,10 +278,20 @@ export function legalMoves(s: State, p: PlayerId): Move[] {
     const v = a.vent(s, p);
     const wall = P.wall.map((w) => w.uid);
     const t = a.isSuper ? 'super' : 'ability';
+    if (a.pitch) {
+      const least = abilityPitch(s, p, a).reduce((x, u) => (total(s, [u]) < total(s, [x]) ? u : x));
+      out.push({ t, id: a.id, memory, wall: [], pitch: [least] });
+      continue;
+    }
     if (v.max === 1) for (const u of wall) out.push({ t, id: a.id, memory, wall: [u] });
     else for (let n = v.min; n <= v.max; n++) out.push({ t, id: a.id, memory, wall: wall.slice(0, n) });
   }
   if (!explainChainLink(s, p)) out.push({ t: 'chainLink', memory: memorySuggestion(s, P.memory, chainLinkPrice(s, p)) });
+  for (const into of [...P.hand, ...P.wall.map((w) => w.uid)]) {
+    if (!cardDef(cardOf(s, into).id).skim || explainChainLink(s, p, into)) continue;
+    const cost = chainLinkPrice(s, p, into);
+    if (cost < chainLinkPrice(s, p)) out.push({ t: 'chainLink', memory: memorySuggestion(s, P.memory, cost), into });
+  }
   if (dec.kind === 'main') {
     if (canCallIt(s)) out.push({ t: 'callIt' });
     out.push({ t: 'endTurn' });

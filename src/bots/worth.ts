@@ -11,7 +11,8 @@ const OPS: Record<Op['op'], (o: Op) => number> = {
   topToMemory: () => 0.6,
   wallToTheirDeck: () => 1.1,
   stand: () => 3,
-  next: (o) => 0.7 * ((o as { atk?: number }).atk ?? 0) + 0.6 * ((o as { less?: number }).less ?? 0),
+  next: (o) => 0.7 * ((o as { atk?: number }).atk ?? 0) + 0.6 * ((o as { less?: number }).less ?? 0)
+    + ((o as { guardCrush?: number }).guardCrush ? 1.2 : 0) + ((o as { undertow?: true }).undertow ? 0.5 : 0),
   nextTurnAttack: () => 1.2,
   chainLess: () => 0.5,
   noRecoveryLess: () => 0.6,
@@ -23,6 +24,12 @@ const OPS: Record<Op['op'], (o: Op) => number> = {
   blockerBonus: (o) => (o as { def: number }).def,
   addBlade: () => 1.4,
   counter: () => 2.5,
+  counterAttack: () => 5,
+  tether: () => 1.3,
+  swap: (o) => 0.3 * (o as { n: number }).n,
+  // Half the time the condition won't hold.
+  when: (o) => 0.5 * opsWorth((o as { then: Op[] }).then),
+  either: (o) => Math.max(...(o as { options: { ops: Op[] }[] }).options.map((x) => opsWorth(x.ops))),
   keepOneMemory: () => -1.5,
   memoryToDeck: () => 0,
 };
@@ -47,8 +54,8 @@ export function swing(s: State, p: PlayerId, id: string): number {
 export function keep(id: string): number {
   const c = cardData(id);
   const d = cardDef(id);
-  if (c.kind === 'attack') return (c.atk ?? 0) + 0.6 * opsWorth(d.onHit) + 0.8 * opsWorth(d.onConnect) + opsWorth(d.onPlay) - 0.6 * c.startup - 0.3 * c.recovery;
-  if (c.kind === 'defenceReaction') return c.def + 0.4 * opsWorth(d.perfectGuard);
+  if (c.kind === 'attack') return (c.atk ?? 0) + 0.6 * opsWorth(d.onHit) + (d.undertow ? 0.3 : 0) + (d.goesTo === 'wall' ? 1.2 : 0) + 0.8 * opsWorth(d.onConnect) + opsWorth(d.onPlay) - 0.6 * c.startup - 0.3 * c.recovery;
+  if (c.kind === 'defenceReaction') return c.def + (d.goesTo === 'wall' ? 1 : 0) + 0.7 * opsWorth(d.resolve) + 0.4 * opsWorth(d.perfectGuard);
   if (c.kind === 'instant') return 2.6 + opsWorth(d.resolve) - 0.8 * c.startup;
   return c.kind === 'attackReaction' ? 3.4 : c.def; // Reactions that find no Action are blockers.
 }

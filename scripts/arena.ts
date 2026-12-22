@@ -39,6 +39,7 @@ for (let i = 0; i < n; i++) {
     // Only what the habits read, and both players see these.
     events.push(...r.events.filter((e) => e.e === 'resolve' || e.e === 'respond'));
   }
+  if (!s.result) throw new Error(`${a} as ${heroA} against ${b} as ${heroB}, seed ${seed}: the duel never ended`);
   wins += s.result?.winner === 0 ? 1 : s.result?.winner === 1 ? 0 : 0.5;
   turns += s.turn;
   long = Math.max(long, s.turn);

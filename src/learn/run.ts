@@ -1,5 +1,5 @@
 import { cardData } from '../cards/library';
-import { suggestPlay, newDuel, position, type Applied, type Decision, type DuelConfig, type GameEvent, type Move, type PlayerId, type State, type Uid } from '../engine';
+import { blockPool, chainLinkPrice, suggestPlay, newDuel, position, type Applied, type Decision, type DuelConfig, type GameEvent, type Move, type PlayerId, type State, type Uid } from '../engine';
 import type { Act, Goal, Lesson, LessonStep, Scene } from './types';
 
 export const LEARNER = 'arielle-salt';
@@ -11,7 +11,7 @@ const THEM: PlayerId = 1;
 /** The learner and the partner play the same deck, so there is one set of cards to learn. */
 export function sceneStart(scene: Scene, seed = 7): Applied {
   const off = !scene.gear;
-  const cfg: Omit<DuelConfig, 'decks'> = { seed, format: 'memento', heroes: [LEARNER, LEARNER], gearOff: [off, off] };
+  const cfg: Omit<DuelConfig, 'decks'> = { seed, format: 'memento', heroes: scene.heroes ?? [LEARNER, LEARNER], gearOff: [off, off] };
   const side = (s: Scene['you']) => ({ blade: false, ...s });
   return { state: position(cfg, [side(scene.you), side(scene.them)], scene.turn === 'them' ? THEM : YOU), events: [] };
 }
@@ -44,11 +44,14 @@ export function toMove(s: State, a: Act): Move {
     const pitch = find(s, P.hand, a.pitch);
     return { ...m, pitch, memory: [...P.memory, ...pitch].slice(0, m.memory.length) };
   }
-  if ('block' in a) return { t: 'block', uids: find(s, P.hand, a.block) };
+  if ('block' in a) return { t: 'block', uids: find(s, blockPool(s, p), a.block) };
   if ('memory' in a) return { t: 'memory', uid: find(s, P.memory, [a.memory])[0]!, pitch: find(s, P.hand, a.pitch ?? []) };
-  if ('ability' in a) return { t: 'ability', id: a.ability, memory: [], wall: find(s, wall, a.wall ?? []) };
+  if ('ability' in a) return { t: 'ability', id: a.ability, memory: [], wall: find(s, wall, a.wall ?? []), ...(a.pitch && { pitch: find(s, P.hand, a.pitch) }) };
   if ('super' in a) return { t: 'super', id: a.super, memory: P.memory.slice(0, 3), wall: find(s, wall, a.wall ?? []) };
-  if ('chain' in a) return { t: 'chainLink', memory: P.memory.slice(0, 3) };
+  if ('chain' in a) {
+    const into = a.into ? find(s, [...P.hand, ...wall], [a.into])[0]! : null;
+    return { t: 'chainLink', memory: P.memory.slice(0, chainLinkPrice(s, p, into)), ...(into && { into }) };
+  }
   if ('set' in a) return { t: 'set', uid: a.set === null ? null : find(s, P.hand, [a.set])[0]! };
   if ('choose' in a) {
     const d = s.decision!;

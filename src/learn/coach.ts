@@ -1,6 +1,6 @@
 import { cardData } from '../cards/library';
 import {
-  abilitiesOf, apply, chainLinkPrice, currentAtk, currentDef, explain, explainAbility, explainChainLink, legalMoves, type Move, type PlayerId, type State, type View,
+  abilitiesOf, apply, blockPool, chainLinkPrice, currentAtk, currentDef, explain, explainAbility, explainChainLink, legalMoves, opsOf, withBlockers, type Move, type PlayerId, type State, type View,
 } from '../engine';
 import { readStore, writeStore } from '../table/settings';
 
@@ -44,7 +44,7 @@ export function tip(v: View, me: PlayerId): Tip | null {
     const swing = [...P.hand.map((u) => [u, 'hand'] as const), ...P.wall.map((w) => [w.uid, 'wall'] as const)]
       .some(([u, z]) => cardData(v.cards[u]!.id).kind === 'attack' && !explain(after, me, u, z));
     if (!swing) return null;
-    const free = abilitiesOf(v, me).find((a) => a.ops.some((o) => o.op === 'stand') && !explainAbility(v, me, a.id));
+    const free = abilitiesOf(v, me).find((a) => opsOf(v, a).some((o) => o.op === 'stand') && !explainAbility(v, me, a.id));
     if (free) return { rule: 'standAgain', text: `${free.name} would stand you up for another attack.` };
     return explainChainLink(v, me) ? null : { rule: 'chainLink', text: `You can Chain Link: pay ${chainLinkPrice(v, me)} Memory and attack again.` };
   }
@@ -72,13 +72,14 @@ export function warning(s: View, me: PlayerId, m: Move): Tip | null {
   const P = s.players[me];
   const defs = (us: string[]) => us.reduce((n, u) => n + cardData(s.cards[u]!.id).def, 0);
   if (m.t === 'block' && s.decision?.kind === 'block') {
-    const atk = currentAtk(s);
-    const through = atk - defs(m.uids);
-    if (through >= P.mettle) {
-      const best = [...P.hand].sort((a, b) => cardData(s.cards[b]!.id).def - cardData(s.cards[a]!.id).def).slice(0, s.decision.limit);
-      if (atk - defs(best) < P.mettle) return { rule: 'lethal', text: `This would knock you out, and you can stop enough of it. ${best.map((u) => nameOf(s, u)).join(', ')} would do it.` };
+    // Some attacks grow with the number of blockers, so ask the engine about each set.
+    const through = (us: string[]) => currentAtk(withBlockers(s, us)) - defs(us);
+    if (through(m.uids) >= P.mettle) {
+      const best = blockPool(s, me).sort((a, b) => cardData(s.cards[b]!.id).def - cardData(s.cards[a]!.id).def).slice(0, s.decision.limit);
+      if (through(best) < P.mettle) return { rule: 'lethal', text: `This would knock you out, and you can stop enough of it. ${best.map((u) => nameOf(s, u)).join(', ')} would do it.` };
     }
-    const spare = m.uids.length > 1 && m.uids.length === P.hand.length ? m.uids.find((u) => atk - defs(m.uids.filter((x) => x !== u)) <= Math.max(0, through)) : undefined;
+    const hand = m.uids.filter((u) => P.hand.includes(u));
+    const spare = hand.length > 1 && hand.length === P.hand.length ? hand.find((u) => through(m.uids.filter((x) => x !== u)) <= Math.max(0, through(m.uids))) : undefined;
     if (spare) return { rule: 'wholeHand', text: `That empties your hand, and it works just as well without ${nameOf(s, spare)}.` };
   }
   if (m.t === 'pass' && s.decision?.kind === 'respond' && s.combat && s.combat.attacker !== me) {

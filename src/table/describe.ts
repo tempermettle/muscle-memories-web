@@ -58,11 +58,15 @@ export class Teller {
       case 'stand':
         if (e.reason === 'turn') return null;
         return say(e.reason === 'chainLink' ? 'Chain Link' : 'Stand', `${this.does(p, 'stand')} and ${p === this.me ? 'go' : 'goes'} again.`);
-      case 'choice': return say('Adapt', `${this.src(e.src)}: ${e.label}.`);
+      case 'choice': return say(e.key === 'either' ? 'Choose' : 'Adapt', `${this.src(e.src)}: ${e.label}.`);
       case 'reshuffle': return say('Shuffle', `${this.does(p, 'shuffle')} ${p === this.me ? 'your' : 'their'} graveyard into a new deck.`);
       case 'trim': return say('Guard Crush', `${this.does(p, 'take')} back ${cards(e.uids)}.`);
       case 'counters':
         if (e.what === 'blade') return say('Blades', e.n ? `${this.does(p, 'get')} ${p === this.me ? 'your' : 'their'} blades back.` : `${this.does(p, 'lose')} ${p === this.me ? 'your' : 'their'} blades to a full block.`);
+        if (e.what === 'tether') {
+          const who = p === this.me ? this.who(p === 0 ? 1 : 0) : 'you';
+          return say('Tether', e.n ? `${this.does(p, 'tether')} ${who}.` : `${p === this.me ? 'Your' : this.whose(p)} tether lets go.`);
+        }
         return e.n === 4 ? say('Blood Rage', `${this.does(p, 'enter')} Blood Rage.`) : null;
       case 'move': return this.moveLine(e, say);
       case 'duelEnd': return {
@@ -82,6 +86,8 @@ export class Teller {
     if (e.reason === 'rattle') return say('Rattle', `${p === this.me ? name : 'A card'} is knocked from ${this.whose(p)} hand into ${their} wall.`);
     if (step === 'hand>wall') return say('Set', `${this.does(p, 'set')} ${p === this.me ? name : 'a card'} in ${their} wall.`);
     if (step === 'wall>deck' && e.reason !== 'vent') return say('Wall', `${p === this.me ? name : 'A card'} goes from ${this.whose(p)} wall to the bottom of ${their} deck.`);
+    if (e.reason === 'tatami') return say('Tatami', `${name} stays in ${this.whose(p)} wall, ready to block.`);
+    if (step === 'memory>hand' && e.reason === 'swap') return say('Swap', `${this.does(p, 'take')} ${name} from Memory.`);
     if (step === 'hand>memory' && e.reason !== 'pitch') return say('Memory', `${this.does(p, 'put')} ${name} into Memory.`);
     if (step === 'deck>memory') return say('Memory', `${name} goes from ${this.whose(p)} deck into Memory.`);
     if (step === 'deck>hand' && e.reason !== 'drawUp' && e.reason !== 'setup') return say('Draw', `${this.does(p, 'draw')} ${name}.`);

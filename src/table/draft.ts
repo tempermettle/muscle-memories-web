@@ -1,7 +1,7 @@
 import { cardDef } from '../cards/effects';
 import { cardData } from '../cards/library';
 import {
-  abilityDef, chainLinkPrice, legalMoves, playPrice, suggestPlay, type Move, type PlayerId, type State, type Uid,
+  abilityDef, abilityPitch, chainLinkPrice, legalMoves, playPrice, suggestPlay, type Move, type PlayerId, type State, type Uid,
 } from '../engine';
 import { memorySuggestion, pitchOptions } from '../engine/cost';
 
@@ -9,8 +9,9 @@ import { memorySuggestion, pitchOptions } from '../engine/cost';
 export type Draft =
   | { k: 'play'; uid: Uid; from: 'hand' | 'wall'; pitch: Uid[]; memory: Uid[] }
   | { k: 'memory'; uid: Uid; pitch: Uid[] }
-  | { k: 'ability'; id: string; memory: Uid[]; wall: Uid[] }
-  | { k: 'chain'; memory: Uid[] }
+  | { k: 'ability'; id: string; memory: Uid[]; wall: Uid[]; pitch: Uid[] }
+  /** `into` is a Skim card you're paying less to go into. */
+  | { k: 'chain'; memory: Uid[]; into: Uid | null }
   | { k: 'block'; uids: Uid[] }
   | { k: 'set'; uid: Uid | null };
 
@@ -20,8 +21,8 @@ export function moveOf(d: Draft): Move {
   switch (d.k) {
     case 'play': return { t: 'play', uid: d.uid, from: d.from, pitch: d.pitch, memory: d.memory };
     case 'memory': return { t: 'memory', uid: d.uid, pitch: d.pitch };
-    case 'ability': return { t: abilityDef(d.id).isSuper ? 'super' : 'ability', id: d.id, memory: d.memory, wall: d.wall };
-    case 'chain': return { t: 'chainLink', memory: d.memory };
+    case 'ability': return { t: abilityDef(d.id).isSuper ? 'super' : 'ability', id: d.id, memory: d.memory, wall: d.wall, ...(d.pitch.length > 0 && { pitch: d.pitch }) };
+    case 'chain': return { t: 'chainLink', memory: d.memory, ...(d.into && { into: d.into }) };
     case 'block': return { t: 'block', uids: d.uids };
     case 'set': return { t: 'set', uid: d.uid };
   }
@@ -38,13 +39,21 @@ export function startMemory(s: State, me: PlayerId, uid: Uid): Draft {
 export function startAbility(s: State, me: PlayerId, ability: string): Draft {
   const a = abilityDef(ability);
   const P = s.players[me];
+  const m = legalMoves(s, me).find((x) => (x.t === 'ability' || x.t === 'super') && x.id === ability);
   return {
     k: 'ability', id: ability, memory: memorySuggestion(s, P.memory, a.memory(s)),
     wall: P.wall.slice(0, a.vent(s, me).min).map((w) => w.uid),
+    pitch: m && 'pitch' in m ? (m.pitch ?? []) : [],
   };
 }
-export const startChain = (s: State, me: PlayerId): Draft =>
-  ({ k: 'chain', memory: memorySuggestion(s, s.players[me].memory, chainLinkPrice(s, me)) });
+export const startChain = (s: State, me: PlayerId, into: Uid | null = null): Draft =>
+  ({ k: 'chain', into, memory: memorySuggestion(s, s.players[me].memory, chainLinkPrice(s, me, into)) });
+
+/** Skim cards you could Chain Link into for less, one for each name. */
+export function skims(s: State, me: PlayerId): Uid[] {
+  const into = legalMoves(s, me).flatMap((m) => (m.t === 'chainLink' && m.into ? [m.into] : []));
+  return into.filter((u, i) => into.findIndex((x) => id(s, x) === id(s, u)) === i);
+}
 
 /** How many of each this draft needs. */
 export function needs(s: State, me: PlayerId, d: Draft): { pitch: number; memory: number; wall: { min: number; max: number } } {
@@ -56,9 +65,9 @@ export function needs(s: State, me: PlayerId, d: Draft): { pitch: number; memory
   if (d.k === 'memory') return { pitch: cardDef(id(s, d.uid)).memory!.pitch.length, memory: 0, wall };
   if (d.k === 'ability') {
     const a = abilityDef(d.id);
-    return { pitch: 0, memory: a.memory(s), wall: a.vent(s, me) };
+    return { pitch: a.pitch ? 1 : 0, memory: a.memory(s), wall: a.vent(s, me) };
   }
-  return { pitch: 0, memory: d.k === 'chain' ? chainLinkPrice(s, me) : 0, wall };
+  return { pitch: 0, memory: d.k === 'chain' ? chainLinkPrice(s, me, d.into) : 0, wall };
 }
 
 /** Does it need you to look at the payment, or can one tap do it? */
@@ -78,6 +87,7 @@ export function pitchable(s: State, me: PlayerId, d: Draft): Set<Uid> {
     const cost = { pips: pitch.map((el) => ({ el, fixed: false })), less: 0, pay: pitch.length };
     return new Set(pitch.length ? pitchOptions(s, me, cost, null).flat() : []);
   }
+  if (d.k === 'ability') return new Set(abilityPitch(s, me, abilityDef(d.id)));
   return new Set();
 }
 
@@ -87,9 +97,9 @@ export function toggle(list: Uid[], uid: Uid, max: number): Uid[] {
   return max <= 0 ? list : [...list, uid].slice(-max);
 }
 
-export function togglePitch(s: State, me: PlayerId, d: Extract<Draft, { k: 'play' | 'memory' }>, uid: Uid): Draft {
+export function togglePitch(s: State, me: PlayerId, d: Extract<Draft, { k: 'play' | 'memory' | 'ability' }>, uid: Uid): Draft {
   const pitch = toggle(d.pitch, uid, needs(s, me, d).pitch);
-  if (d.k === 'memory') return { ...d, pitch };
+  if (d.k !== 'play') return { ...d, pitch };
   // Keep the Recovery picks that still make sense, and fill the rest in.
   const pool = [...s.players[me].memory, ...pitch];
   const keep = d.memory.filter((u) => pool.includes(u));

@@ -47,20 +47,24 @@ export class Table {
     const p = this.who;
     return this.do({ t: 'memory', uid: this.uid(p, 'memory', id), pitch: pitch.map((c) => this.uid(p, 'hand', c)) });
   }
-  ability(id: string, wall: string[] = []): this {
-    return this.do({ t: 'ability', id, memory: [], wall: wall.map((c) => this.uid(this.who, 'wall', c)) });
+  ability(id: string, wall: string[] = [], pitch?: string): this {
+    return this.do({
+      t: 'ability', id, memory: [], wall: wall.map((c) => this.uid(this.who, 'wall', c)),
+      ...(pitch && { pitch: [this.uid(this.who, 'hand', pitch)] }),
+    });
   }
   super(id: string, wall: string[] = []): this {
     const p = this.who;
     return this.do({ t: 'super', id, memory: this.P(p).memory.slice(0, 3), wall: wall.map((c) => this.uid(p, 'wall', c)) });
   }
-  chainLink(): this {
+  chainLink(into?: string): this {
     const p = this.who;
-    return this.do({ t: 'chainLink', memory: this.P(p).memory.slice(0, chainLinkPrice(this.s, p)) });
+    const uid = into ? this.uid(p, this.ids(p, 'hand').includes(into) ? 'hand' : 'wall', into) : null;
+    return this.do({ t: 'chainLink', memory: this.P(p).memory.slice(0, chainLinkPrice(this.s, p, uid)), ...(uid && { into: uid }) });
   }
   block(...ids: string[]): this {
     const p = this.who;
-    return this.do({ t: 'block', uids: ids.map((c) => this.uid(p, 'hand', c)) });
+    return this.do({ t: 'block', uids: ids.map((c) => this.uid(p, this.ids(p, 'hand').includes(c) ? 'hand' : 'wall', c)) });
   }
   pass(): this { return this.do({ t: 'pass' }); }
   /** Both players pass, so the stack resolves. */

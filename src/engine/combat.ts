@@ -2,7 +2,7 @@ import { cardData } from '../cards/library';
 import { cardDef } from '../cards/effects';
 import { activeArena, cardOf, other } from './core';
 import { blood, bloodBonus, has } from './heroes';
-import type { State } from './types';
+import type { PlayerId, State, Uid } from './types';
 
 export interface Part { src: string; n: number }
 
@@ -44,8 +44,18 @@ export function blockLimit(s: State): number {
   const c = s.combat;
   if (!c) return 0;
   const limits = [...c.guardCrush];
+  const live = c.isSuper ? null : cardDef(c.src).guardCrushIf?.({ s, p: c.attacker });
+  if (live) limits.push(live);
   if (activeArena(s) === 'hollow-pass' && currentAtk(s) >= 9) limits.push(2);
   return limits.length ? Math.min(...limits) : Infinity;
 }
+
+/** Every card this player could block with: their hand, and Tatami cards in their wall. */
+export const blockPool = (s: State, p: PlayerId): Uid[] =>
+  [...s.players[p].hand, ...s.players[p].wall.filter((w) => w.guard).map((w) => w.uid)];
+
+/** The same moment with these cards blocking, to see what a block would do. */
+export const withBlockers = (s: State, uids: Uid[]): State =>
+  (s.combat ? { ...s, combat: { ...s.combat, blockers: uids.map((uid) => ({ uid, bonus: 0, from: 'hand' })) } } : s);
 
 export const defender = (s: State) => other(s.combat!.attacker);

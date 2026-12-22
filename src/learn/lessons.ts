@@ -359,6 +359,76 @@ export const LESSONS: Lesson[] = [
     needs: {}, windows: 'smart', teachesSet: true,
     duel: { hero: 'drew-blood', foe: 'johnny', gear: true, undo: false, coach: false },
   },
+
+  /* ----------------------------------------------------------------- heroes */
+  {
+    id: 'anne', section: 'heroes', hero: 'anne-kerr', title: 'Anne Kerr', why: 'Hook them, reel them in, and let go of a very big arrow.',
+    recap: 'Hook first, attack, then Chain Link for less. Save Full Draw for a tethered fighter, and keep a Tatami card standing in your wall.',
+    needs: { chainLink: 3, 'full-draw.atk': 8, 'sleeve-blade.atk': 6, 'gale-strike.atk': 7, 'swoop.atk': 5 }, windows: 'smart',
+    scenes: [
+      {
+        gear: true, heroes: ['anne-kerr', 'arielle-salt'],
+        you: { hand: ['sidestep', 'sleeve-blade', 'tatami-screen', 'hidden-blade', 'gust-strike', 'door-kick'], wall: ['full-draw'], deck: ['current-palm', 'long-sweep'] },
+        them: { deck: ['swoop'] },
+        steps: [
+          { say: 'You are Anne. Hook Throw pitches one Air or Water card and puts your tether on them. It costs no turn, so throw it first.', point: 'abilities' },
+          { ask: 'Tap Hook Throw. Pitch Sidestep for it.', until: { when: 'ability', id: 'hook-throw' }, point: 'abilities', only: true },
+          { say: 'Hooked. Until your next turn, Chain Links cost one Memory less. That goes for both of you.', point: 'theirSide' },
+          { ask: 'Attack with Sleeve Blade. Pitch Tatami Screen.', until: { when: 'attackDone', by: 'you' }, point: 'card:sleeve-blade', only: true },
+          { ask: 'Now Chain Link. It would usually cost {chainLink} Memory.', until: { when: 'chainLink' }, point: 'bar', only: true },
+          {
+            ask: 'Full Draw is waiting in your wall, and it hits far harder on a tethered fighter. Let go.', until: { when: 'win' }, point: 'card:full-draw',
+            fail: [{ on: { when: 'endTurn' }, text: 'Your arrow was drawn. Try Full Draw from your wall.' }, { on: { when: 'attackDone', by: 'you' }, text: 'Good hit, but Full Draw would have finished it.' }],
+          },
+        ],
+        solve: [
+          { ability: 'hook-throw', pitch: ['sidestep'] }, { play: 'sleeve-blade', pitch: ['tatami-screen'] }, { chain: true }, { play: 'full-draw', from: 'wall' },
+        ],
+      },
+      {
+        gear: true, heroes: ['anne-kerr', 'arielle-salt'],
+        you: { hand: ['sleeve-blade', 'sidestep', 'iron-fan', 'hidden-blade', 'tether-hook'], memory: ['gust-strike'], deck: ['current-palm', 'long-sweep'] },
+        them: { deck: ['swoop'] },
+        steps: [
+          { say: 'Two of her words shape a string. After a Poke, you can only Chain Link if it hit. A Chain Link into a Skim card costs one less.', point: 'hand' },
+          { ask: 'Poke with Sleeve Blade. Pitch Sidestep.', until: { when: 'attackDone', by: 'you' }, point: 'card:sleeve-blade', only: true },
+          { ask: 'You can’t afford a plain Chain Link, but Iron Fan has Skim. Chain Link into it.', until: { when: 'chainLink' }, point: 'bar', only: true },
+          { ask: 'Now play Iron Fan.', until: { when: 'attackDone', by: 'you' }, point: 'card:iron-fan', only: true },
+          { say: 'Iron Fan has Undertow: on hit, your top card goes into your Memory. If they block all of it, they get one instead.', point: 'yourMemory' },
+          { say: 'Two more to know. Claw lets you pick on hit: tether them, or give your next attack Undertow. Swap trades cards between your hand and your Memory.' },
+        ],
+        solve: [{ play: 'sleeve-blade', pitch: ['sidestep'] }, { chain: true, into: 'iron-fan' }, { play: 'iron-fan' }],
+      },
+      {
+        gear: true, heroes: ['anne-kerr', 'arielle-salt'], turn: 'them',
+        you: { hand: ['thorn-catch', 'pull-taut'], wall: [{ id: 'tatami-flip', faceUp: true, guard: true }], memory: ['gust-strike'], tether: true, deck: ['current-palm', 'long-sweep'] },
+        them: { mettle: 3, hand: ['gale-strike', 'slip-wind', 'tailspin'], deck: ['swoop'] },
+        script: { main: [{ play: 'gale-strike' }] },
+        steps: [
+          { say: 'She fights on their turn too. After a Tatami card resolves, it stands face up in your wall, and it can block once from there.', point: 'yourWall' },
+          { ask: 'Here comes an attack. Block with Tatami Flip from your wall.', until: { when: 'block' }, point: 'yourWall', only: true },
+          {
+            ask: 'Now answer with Thorn Catch. It counters attacks played from the hand, and it bites a tethered fighter.', until: { when: 'win' }, point: 'card:thorn-catch',
+            fail: [{ on: { when: 'attackDone', by: 'them' }, text: 'It got through. Answer with Thorn Catch before it lands.' }],
+          },
+        ],
+        solve: [{ block: ['tatami-flip'] }, { play: 'thorn-catch' }],
+      },
+      {
+        gear: true, heroes: ['arielle-salt', 'anne-kerr'],
+        you: { hand: ['swoop', 'slip-wind', 'gale-strike', 'tailspin', 'flyby'], memory: ['whetstone'], deck: ['plunge', 'hilt-bash'] },
+        them: { mettle: 12, tether: true, deck: ['door-kick'] },
+        steps: [
+          { say: 'Now you’re facing her, and you’re the one on the hook. Her tether makes your Chain Links cheaper too, so use it.', point: 'yourMettle' },
+          { ask: 'Attack with Swoop. Pitch Slip Wind.', until: { when: 'attackDone', by: 'you' }, point: 'card:swoop', only: true },
+          { ask: 'Chain Link on her line.', until: { when: 'chainLink' }, point: 'bar', only: true },
+          { ask: 'Finish it with Gale Strike.', until: { when: 'win' }, point: 'card:gale-strike', fail: [{ on: { when: 'endTurn' }, text: 'You had one more attack in you. Try Gale Strike.' }] },
+          { say: 'Two more ways to beat her. Fully block a Poke and her string stops there. And Thorn Catch can’t counter an attack that comes from your wall.' },
+        ],
+        solve: [{ play: 'swoop', pitch: ['slip-wind'] }, { chain: true }, { play: 'gale-strike' }],
+      },
+    ],
+  },
 ];
 
 export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id);

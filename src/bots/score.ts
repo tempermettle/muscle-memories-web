@@ -29,6 +29,11 @@ function side(s: State, p: PlayerId, e: Eyes): number {
   v += e.memory * Math.min(n, 6) + 0.15 * Math.max(0, n - 6);
   if (P.hero === 'arielle-salt' && !s.gearOff[p]) v += (P.blade ? 1.4 : 0) + 0.5 * P.wall.length;
   if (P.hero === 'drew-blood' && !s.gearOff[p]) v += n === 2 ? 0.4 : n === 3 ? 1.2 : n >= 4 ? 0.2 - 0.5 * (n - 4) : 0;
+  // Hers pays for Chain Links at a discount, so each one goes further.
+  if (P.hero === 'anne-kerr' && !s.gearOff[p]) v += 0.45 * Math.min(n, 5);
+  if (P.tether) v += 0.3;
+  // Tatami cards can still block.
+  v += 0.5 * P.wall.filter((w) => w.guard).length;
   return v + 0.6 * P.nextTurnAtk;
 }
 

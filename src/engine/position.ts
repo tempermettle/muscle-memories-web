@@ -8,9 +8,10 @@ export interface Side {
   memory?: string[];
   deck?: string[];
   grave?: string[];
-  wall?: (string | { id: string; faceUp: boolean })[];
+  wall?: (string | { id: string; faceUp: boolean; guard?: true })[];
   mettle?: number;
   blade?: boolean;
+  tether?: boolean;
 }
 
 /**
@@ -35,10 +36,11 @@ export function position(cfg: Omit<DuelConfig, 'decks'>, sides: [Side, Side], ac
     P.deck = zone(side.deck);
     P.grave = zone(side.grave);
     P.wall = (side.wall ?? []).map((w) =>
-      typeof w === 'string' ? { uid: make(w, p), faceUp: false } : { uid: make(w.id, p), faceUp: w.faceUp });
+      typeof w === 'string' ? { uid: make(w, p), faceUp: false } : { uid: make(w.id, p), faceUp: w.faceUp, ...(w.guard && { guard: w.guard }) });
     P.list = [...P.hand, ...P.memory, ...P.deck, ...P.grave, ...P.wall.map((w) => w.uid)].map((u) => cards[u]!.id);
     P.mettle = side.mettle ?? P.mettle;
     P.blade = side.blade ?? P.blade;
+    P.tether = side.tether ?? false;
     P.stood = p === active;
   });
   // Turn 3, so nothing about the first turn applies.

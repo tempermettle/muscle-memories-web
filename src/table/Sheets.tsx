@@ -28,6 +28,9 @@ export function Sheet({ title, onClose, children, foot }: { title: string; onClo
 
 const PROMPTS: Record<ChoiceKey, (n: string) => string> = {
   adapt: () => 'Pick one.',
+  either: () => 'Pick one.',
+  swapHand: (n) => `Swap: pick ${n} from your hand to trade for the same number from your Memory.`,
+  swapMemory: (n) => `Now pick ${n} from your Memory to take into your hand.`,
   null: () => "Pick a card in their Memory to destroy.",
   handToWall: (n) => `Pick ${n} to put face down into your wall.`,
   handToMemory: (n) => `Pick ${n} to put into your Memory.`,
@@ -48,12 +51,13 @@ export function ChoiceSheet({ v, d, t, onDone, onHover }: {
   const title = t.src(d.src);
   if (peek) return <button className="big-btn" style={{ position: 'fixed', right: 18, bottom: 18, zIndex: 66 }} onClick={() => setPeek(false)}>Back to {title}</button>;
   const table = <button onClick={() => { onHover(null); setPeek(true); }}>Look at the table</button>;
-  if (d.key === 'adapt') {
+  if (d.key === 'adapt' || d.key === 'either') {
+    const options = d.key === 'either' ? d.either! : cardDef(d.src).adapt!;
     return (
       <Sheet title={title} foot={table}>
         <p>{PROMPTS.adapt('')}</p>
         <div className="sheet-options">
-          {cardDef(d.src).adapt!.map((o, i) => <button key={i} onClick={() => onDone([String(i)])}>{o.label}</button>)}
+          {options.map((o, i) => <button key={i} onClick={() => onDone([String(i)])}>{o.label}</button>)}
         </div>
       </Sheet>
     );

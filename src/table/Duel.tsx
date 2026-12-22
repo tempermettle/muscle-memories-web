@@ -1,15 +1,15 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { arenaData, cardData, heroData } from '../cards/library';
 import {
-  abilitiesOf, abilityDef, canCallIt, chainLinkPrice, check, currentAtk, currentDef, explain, explainAbility, explainChainLink,
-  type Move, type PlayerId, type Reason, type Uid, type View,
+  abilitiesOf, abilityDef, blockPool, canCallIt, chainLinkPrice, check, currentAtk, currentDef, explain, explainAbility, explainChainLink,
+  opsOf, wallLimit, withBlockers, type Move, type PlayerId, type Reason, type Uid, type View,
 } from '../engine';
 import { isQuiet, letGo, readMarks, remember, tip, took, warning, type Rule, type Tip } from '../learn/coach';
 import { turningPoints } from '../learn/review';
 import { CardFace, Glossary, RulesText } from '../ui/CardFace';
 import { Teller } from './describe';
 import { DragLayer, DropZone, type Dragged, type DragRules, type Target } from './drag';
-import { isFree, moveOf, needs, pitchable, startAbility, startChain, startMemory, startPlay, toggle, togglePitch, type Draft } from './draft';
+import { isFree, moveOf, needs, pitchable, startAbility, skims, startChain, startMemory, startPlay, toggle, togglePitch, type Draft } from './draft';
 import { useMoments } from './Moments';
 import { Abilities, FoeHand, Hand, Piles, Portrait, Tile, Zone, type Mark } from './pieces';
 import { speedFactor, type Settings } from './settings';
@@ -34,11 +34,12 @@ const FOE: PlayerId = 1;
 function afterStanding(v: View): View | null {
   if (v.decision?.kind !== 'main' || v.decision.p !== ME || v.players[ME].stood) return null;
   const chain = !explainChainLink(v, ME);
-  const free = abilitiesOf(v, ME).some((a) => a.ops.some((o) => o.op === 'stand') && !explainAbility(v, ME, a.id));
-  if (!chain && !free) return null;
+  const into = chain ? null : (skims(v, ME)[0] ?? null);
+  const free = abilitiesOf(v, ME).some((a) => opsOf(v, a).some((o) => o.op === 'stand') && !explainAbility(v, ME, a.id));
+  if (!chain && !free && !into) return null;
   const P = v.players[ME];
-  const memory = free ? P.memory : P.memory.slice(chainLinkPrice(v, ME));
-  return { ...v, players: [{ ...P, stood: true, memory }, v.players[FOE]] };
+  const memory = free ? P.memory : P.memory.slice(chainLinkPrice(v, ME, into));
+  return { ...v, players: [{ ...P, stood: true, memory, turn: { ...P.turn, into: free ? null : into } }, v.players[FOE]] };
 }
 
 export function Duel({ match, foeName, settings, change, onLeave, onRematch, lesson, coach = settings.coach, noUndo = false, result }: {
@@ -109,14 +110,14 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   const P = v.players[ME];
   const F = v.players[FOE];
   const need = draft ? needs(v, ME, draft) : null;
-  const canPitch = useMemo(() => (draft?.k === 'play' || draft?.k === 'memory' ? pitchable(v, ME, draft) : new Set<Uid>()), [v, draft]);
+  const canPitch = useMemo(() => (draft?.k === 'play' || draft?.k === 'memory' || draft?.k === 'ability' ? pitchable(v, ME, draft) : new Set<Uid>()), [v, draft]);
 
   const tapHand = (uid: Uid) => {
     if (!dec) return say(v.result ? 'The duel is over.' : "It isn't your move yet.", true);
     if (draft?.k === 'block') return setDraft({ k: 'block', uids: toggle(draft.uids, uid, dec.kind === 'block' ? dec.limit : 0) });
     if (draft?.k === 'set') return setDraft({ k: 'set', uid: draft.uid === uid ? null : uid });
-    if ((draft?.k === 'play' || draft?.k === 'memory') && need!.pitch) {
-      if (draft.uid === uid) return setDraft(null);
+    if ((draft?.k === 'play' || draft?.k === 'memory' || draft?.k === 'ability') && need!.pitch) {
+      if (draft.k !== 'ability' && draft.uid === uid) return setDraft(null);
       if (canPitch.has(uid)) return setDraft(togglePitch(v, ME, draft, uid));
       return say(`Why not: ${cardData(v.cards[uid]!.id).name} can't pay for this. Cancel first to play it instead.`, true);
     }
@@ -132,7 +133,9 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     const r = explain(v, ME, uid, 'memory');
     return r ? (pin(c.id), why(r)) : plan(startMemory(v, ME, uid));
   };
+  const canGuard = (uid: Uid) => draft?.k === 'block' && P.wall.some((w) => w.uid === uid && w.guard);
   const tapWall = (uid: Uid) => {
+    if (canGuard(uid)) return tapHand(uid);
     if (draft?.k === 'ability' && need!.wall.max) return setDraft({ ...draft, wall: toggle(draft.wall, uid, need!.wall.max) });
     if (draft?.k === 'play' && draft.uid === uid) return setDraft(null);
     const r = explain(v, ME, uid, 'wall');
@@ -143,15 +146,15 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     const r = explainAbility(v, ME, id);
     return r ? why(r) : plan(startAbility(v, ME, id));
   };
-  const tapChain = () => {
-    const r = explainChainLink(v, ME);
-    return r ? why(r) : setDraft(startChain(v, ME));
+  const tapChain = (into: Uid | null) => {
+    const r = explainChainLink(v, ME, into);
+    return r ? why(r) : setDraft(startChain(v, ME, into));
   };
 
   const rules: DragRules = {
     label(c: Dragged, to: Target) {
       if (!dec) return null;
-      if (draft?.k === 'block') return c.from === 'hand' && to === 'stage' && !draft.uids.includes(c.uid) ? 'Block' : null;
+      if (draft?.k === 'block') return (c.from === 'hand' || canGuard(c.uid)) && to === 'stage' && !draft.uids.includes(c.uid) ? 'Block' : null;
       if (draft?.k === 'set') return c.from === 'hand' && to === 'wall' ? 'Set' : null;
       if (c.from === 'hand' && to === 'memory' && canPitch.has(c.uid) && draft && 'pitch' in draft && !draft.pitch.includes(c.uid)) return 'Pitch';
       if (to !== 'stage' || explain(v, ME, c.uid, c.from)) return null;
@@ -215,9 +218,10 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   } else if (!dec) {
     title = `${foe}'s ${v.active === FOE ? 'turn' : 'move'}`;
   } else if (draft?.k === 'block') {
-    const through = Math.max(0, currentAtk(v) - currentDef(v) - blocking.reduce((n, u) => n + cardData(v.cards[u]!.id).def, 0));
+    const through = Math.max(0, currentAtk(blocking.length ? withBlockers(v, blocking) : v) - currentDef(v) - blocking.reduce((n, u) => n + cardData(v.cards[u]!.id).def, 0));
     title = `Block ${t.src(v.combat!.src)}?`;
-    text = dec.kind === 'block' && dec.limit < P.hand.length ? `Guard Crush: at most ${dec.limit} of your cards can block.` : 'Tap hand cards to block with. They go to your graveyard.';
+    text = dec.kind === 'block' && dec.limit < blockPool(v, ME).length ? `Guard Crush: at most ${dec.limit} of your cards can block.`
+      : `Tap hand cards to block with${P.wall.some((w) => w.guard) ? ', or a Tatami card in your wall' : ''}. They go to your graveyard.`;
     primary = { label: through ? `Take ${through}` : 'Block all of it', act: () => commit(moveOf(draft)) };
   } else if (draft?.k === 'set') {
     title = 'Set a card?';
@@ -226,12 +230,13 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
     // Kept plain and out of End turn's way, so a double tap can't skip it.
     others.push({ label: "Don't set a card", act: () => commit({ t: 'set', uid: null }) });
   } else if (draft) {
-    const name = draft.k === 'chain' ? 'Chain Link' : draft.k === 'ability' ? abilityDef(draft.id).name : cardData(v.cards[(draft as { uid: Uid }).uid]!.id).name;
+    const name = draft.k === 'chain' ? `Chain Link${draft.into ? ` into ${cardData(v.cards[draft.into]!.id).name}` : ''}` : draft.k === 'ability' ? abilityDef(draft.id).name : cardData(v.cards[(draft as { uid: Uid }).uid]!.id).name;
     title = name;
     const n = need!;
     text = [
       n.pitch ? `Pitch ${n.pitch}: tap hand cards to change them.` : '', n.memory ? (draft.k === 'play' ? `Recovery ${n.memory}: goes from Memory under your deck. Tap Memory cards to change it.` : `Pay ${n.memory} Memory: tap Memory cards to change them.`) : '',
       n.wall.max ? (n.wall.min === n.wall.max ? `Vent ${n.wall.min}: tap a wall card.` : `Vent any number: tap wall cards for more ATK.`) : '',
+      draft.k === 'chain' && draft.into ? 'It has to be your next attack.' : '',
     ].filter(Boolean).join(' ') || 'Free to play.';
     const kind = draft.k === 'play' ? cardData(v.cards[draft.uid]!.id).kind : '';
     primary = { label: kind === 'attack' ? 'Attack' : draft.k === 'chain' ? 'Go again' : draft.k === 'play' ? 'Play it' : 'Use it', act: () => commit(moveOf(draft)) };
@@ -239,7 +244,11 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   } else if (dec.kind === 'main') {
     title = P.stood ? 'Your turn' : 'Go again?';
     text = P.stood ? 'Attack, play a card, or end your turn.' : 'You are rested. Stand to keep attacking, or end your turn.';
-    if (!P.stood) others.push({ label: `Chain Link (${chainLinkPrice(v, ME)} Memory)`, act: tapChain, off: Boolean(explainChainLink(v, ME)) });
+    if (P.turn.into) text = `You Chain Linked into ${cardData(v.cards[P.turn.into]!.id).name}, so play it next.`;
+    if (!P.stood) {
+      others.push({ label: `Chain Link (${chainLinkPrice(v, ME)} Memory)`, act: () => tapChain(null), off: Boolean(explainChainLink(v, ME)) });
+      for (const u of skims(v, ME)) others.push({ label: `Into ${cardData(v.cards[u]!.id).name} (${chainLinkPrice(v, ME, u)} Memory)`, act: () => tapChain(u) });
+    }
     if (canCallIt(v)) others.push({ label: 'Call it', act: () => commit({ t: 'callIt' }) });
     primary = { label: 'End turn', act: () => commit({ t: 'endTurn' }), end: true };
   } else if (dec.kind === 'respond') {
@@ -337,13 +346,13 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
         onPick={() => (mine ? tapMemory(u) : pin(v.cards[u]!.id))} draggable={mine && draggable(u, 'memory')} />
     );
     const wall = (
-      <Zone title="Wall" count={`${Q.wall.length}/${Q.wallSize}`} note={mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : 'only you see these') : 'face down'}>
+      <Zone title="Wall" count={`${Q.wall.length}/${wallLimit(v, p)}`} note={mine ? (P.hero === 'arielle-salt' && !v.gearOff[ME] ? 'your gas' : 'only you see these') : 'face down'}>
         {Q.wall.map((w, i) => (
-          <Tile key={mine ? w.uid : i} v={v} uid={w.uid} from="wall" faceUp={w.faceUp} onHover={setHover} onPick={() => (mine ? tapWall(w.uid) : pin(v.cards[w.uid]!.id))}
-            mark={mine && draft?.k === 'ability' && draft.wall.includes(w.uid) ? { selected: true, tag: 'VENT' } : {}}
+          <Tile key={mine ? w.uid : i} v={v} uid={w.uid} from="wall" faceUp={w.faceUp} guard={w.guard} onHover={setHover} onPick={() => (mine ? tapWall(w.uid) : pin(v.cards[w.uid]!.id))}
+            mark={mine && draft?.k === 'ability' && draft.wall.includes(w.uid) ? { selected: true, tag: 'VENT' } : mine && blocking.includes(w.uid) ? { selected: true, tag: 'BLOCK' } : mine && canGuard(w.uid) ? { tag: 'CAN BLOCK' } : {}}
             can={mine && !draft && Boolean(dec) && !explain(v, ME, w.uid, 'wall')} draggable={mine && draggable(w.uid, 'wall')} />
         ))}
-        {Array.from({ length: Q.wallSize - Q.wall.length }, (_, i) => <div key={`e${i}`} className="tile empty" />)}
+        {Array.from({ length: Math.max(0, wallLimit(v, p) - Q.wall.length) }, (_, i) => <div key={`e${i}`} className="tile empty" />)}
       </Zone>
     );
     const memory = (

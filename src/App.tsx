@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BOTS, botName, type BotId } from './bots/names';
-import { CARDS } from './cards/effects';
+import { isReady } from './cards/effects';
 import { DATA } from './cards/library';
 import { newDuel, type DuelConfig } from './engine';
 import { GlossaryList, GlossarySheet, LearnPage } from './learn/LearnPage';
@@ -14,7 +14,6 @@ import { Glossary } from './ui/CardFace';
 
 /** The hero everyone starts with. */
 const FIRST = 'arielle-salt';
-const isReady = (id: string): boolean => DATA.heroes.find((h) => h.id === id)!.memento.deck.every(([c]) => CARDS[c]);
 
 function useRoute(): [string, (to: string) => void] {
   const read = () => location.hash.replace(/^#\/?/, '');

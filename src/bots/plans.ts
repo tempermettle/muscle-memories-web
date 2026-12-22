@@ -38,6 +38,23 @@ export const PLANS: Plan[] = [
     landed: (before, m, _after, p) => m.t === 'play' && before.active === p && before.decision?.kind === 'main'
       && cardData(before.cards[m.uid]!.id).kind === 'attack' && before.players[p].turn.attacks === 2,
   },
+  {
+    hero: 'anne-kerr',
+    name: 'On the Hook',
+    piece: (id) => (id === 'full-draw' ? 2.5 : id === 'ankle-cutter' ? 1.2 : id === 'tatami-flip' || id === 'tether-hook' || id === 'claw-hook' ? 0.8 : 0),
+    ready: (s, p) => {
+      const P = s.players[p];
+      const bonus = [...P.hand, ...P.wall.map((w) => w.uid)].some((u) => ['full-draw', 'ankle-cutter'].includes(s.cards[u]!.id));
+      return (bonus ? 0.6 : 0.2) + (P.memory.length >= 2 ? 0.3 : 0) + (P.tether ? 0.1 : 0);
+    },
+    // A Tethered bonus: Full Draw's ATK or Ankle Cutter's Guard Crush.
+    landed: (before, _m, after, p) => {
+      const c = before.combat;
+      const P = before.players[p];
+      return c !== null && c.attacker === p && ['full-draw', 'ankle-cutter'].includes(c.src) && P.tether && P.turn.cheapLink
+        && after.players[p === 0 ? 1 : 0].mettle < before.players[p === 0 ? 1 : 0].mettle;
+    },
+  },
 ];
 
 export const planFor = (hero: string): Plan | null => PLANS.find((x) => x.hero === hero) ?? null;

@@ -1,6 +1,6 @@
 import { DATA } from '../cards/library';
 import { canTakeTop, wallLimit } from './core';
-import type { Op, PlayerId, State } from './types';
+import type { Element, FormatId, Op, PlayerId, State } from './types';
 
 export interface AbilityDef {
   id: string;
@@ -11,8 +11,16 @@ export interface AbilityDef {
    * action: rests you and goes on the stack.
    * attack: a super that attacks.
    * instant: your turn, any time.
+   * reaction: answers something on the stack, on either turn.
    */
-  how: 'free' | 'action' | 'attack' | 'instant';
+  how: 'free' | 'action' | 'attack' | 'instant' | 'reaction';
+  /** An Instant that also works on the other player's turn. */
+  anyTurn?: true;
+  /** Only the hero's full version has it. */
+  only?: FormatId;
+  oncePerTurn?: true;
+  /** Hand cards it costs: one card of any of these elements. */
+  pitch?: Element[];
   isSuper: boolean;
   /** Memory cards it costs. */
   memory: (s: State) => number;
@@ -20,11 +28,14 @@ export interface AbilityDef {
   vent: (s: State, p: PlayerId) => { min: number; max: number };
   /** Why it can't be used now, beyond its price and timing. */
   blocked: (s: State, p: PlayerId) => string | null;
-  ops: Op[];
+  ops: Op[] | ((s: State) => Op[]);
   attack?: { atk: number; guardCrush: number; perVent?: number; after?: Op[] };
 }
 
 export const has = (s: State, p: PlayerId, hero: string): boolean => s.players[p].hero === hero && !s.gearOff[p];
+
+/** Is this player's opponent tethered to them? */
+export const tethered = (s: State, p: PlayerId): boolean => s.players[p].tether;
 
 export const blood = (s: State, p: PlayerId): number => (has(s, p, 'drew-blood') ? s.players[p].memory.length : 0);
 export const inBloodRage = (s: State, p: PlayerId): boolean => blood(s, p) >= 4;
@@ -41,6 +52,22 @@ const cantStand = (s: State, p: PlayerId): string | null => {
 };
 
 export const ABILITIES: AbilityDef[] = [
+  {
+    id: 'hook-throw', hero: 'anne-kerr', name: 'Hook Throw', how: 'free', isSuper: false, oncePerTurn: true, pitch: ['Air', 'Water'],
+    memory: none, vent: noVent,
+    blocked: (s, p) => (tethered(s, p) ? 'they are already tethered' : null),
+    ops: [{ op: 'tether' }],
+  },
+  {
+    id: 'sanzu-crossing', hero: 'anne-kerr', name: 'Sanzu Crossing', how: 'reaction', isSuper: true,
+    memory: superPrice, vent: noVent, blocked: () => null,
+    ops: (s) => Array.from({ length: 3 }, () => ({ op: 'damage', to: 'opp', n: s.format === 'memento' ? 1 : 2 })),
+  },
+  {
+    id: 'hand-cannon', hero: 'anne-kerr', name: 'Hand Cannon', how: 'instant', isSuper: true, anyTurn: true, only: 'nostalgia',
+    memory: superPrice, vent: noVent, blocked: () => null,
+    ops: [{ op: 'damage', to: 'opp', n: 3 }],
+  },
   {
     id: 'shadowstep', hero: 'drew-blood', name: 'Shadowstep', how: 'free', isSuper: false,
     memory: none, vent: noVent,
@@ -104,4 +131,6 @@ export function abilityDef(id: string): AbilityDef {
 }
 
 export const abilitiesOf = (s: State, p: PlayerId): AbilityDef[] =>
-  s.gearOff[p] ? [] : ABILITIES.filter((a) => a.hero === s.players[p].hero);
+  s.gearOff[p] ? [] : ABILITIES.filter((a) => a.hero === s.players[p].hero && (!a.only || a.only === s.format));
+
+export const opsOf = (s: State, a: AbilityDef): Op[] => (typeof a.ops === 'function' ? a.ops(s) : a.ops);

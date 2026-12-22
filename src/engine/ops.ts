@@ -1,22 +1,44 @@
 import { cardData } from '../cards/library';
 import {
-  damage, draw, emit, moveCard, other, queue, random, stand, topOfDeck, topToMemory, wallRoom,
+  activeArena, attackOnStack, damage, draw, emit, moveCard, other, queue, random, stand, topOfDeck, topToMemory, wallRoom,
   type Draft,
 } from './core';
-import type { ChoiceKey, Op, PlayerId, Task } from './types';
+import { cardDef } from '../cards/effects';
+import { RULINGS } from './rulings';
+import type { ChoiceKey, Op, PlayerId, StackItem, Task, Uid } from './types';
 
 /** Ask a player to pick. With nothing to decide, the engine answers for them. */
-export function choose(d: Draft, p: PlayerId, src: string, key: ChoiceKey, from: readonly string[], min: number, max: number): void {
+export function choose(d: Draft, p: PlayerId, src: string, key: ChoiceKey, from: readonly string[], min: number, max: number, held?: Uid[]): void {
   // A copy: the zone it came from changes while the picks are carried out.
   const options = [...from];
   const most = Math.min(max, options.length);
   const least = Math.min(min, most);
   if (most === 0) return;
   if (least === most && options.length === most) {
-    queue(d, { op: 'chosen', key, picks: options, p, src });
+    queue(d, { op: 'chosen', key, picks: options, p, src, ...(held && { held }) });
     return;
   }
-  d.s.decision = { kind: 'choose', p, key, src, options, min: least, max: most };
+  d.s.decision = { kind: 'choose', p, key, src, options, min: least, max: most, ...(held && { held }) };
+}
+
+/** Blockers whose block was undone go back where they came from. */
+export function returnBlocker(d: Draft, b: { uid: Uid; from: 'hand' | 'wall' }, reason: string): void {
+  const home = b.from === 'wall' && RULINGS.tatamiReturnsToWall && wallRoom(d.s, d.s.cards[b.uid]!.owner) > 0;
+  if (home) moveCard(d, b.uid, 'block', 'wall', { faceUp: true, guard: true, reason });
+  else moveCard(d, b.uid, 'block', 'hand', { reason });
+}
+
+function counterItem(d: Draft, target: StackItem, p: PlayerId, src: string): void {
+  const { s } = d;
+  s.stack = s.stack.filter((i) => i !== target);
+  emit(d, p, { e: 'counter', target, by: src });
+  if (target.uid) moveCard(d, target.uid, 'stack', 'grave', { reason: 'countered' });
+  if (s.combat?.item === target.id) {
+    // A countered attack never connects, and its blockers go back.
+    for (const b of s.combat.blockers) returnBlocker(d, b, 'countered');
+    s.combat = null;
+    if (activeArena(s) === 'sanzu-riverbank') draw(d, p, 1, 'sanzu-riverbank');
+  }
 }
 
 /** Run one step of a card or hero effect. */
@@ -57,6 +79,8 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
       P.turn.next.atk += t.atk ?? 0;
       P.turn.next.less += t.less ?? 0;
       P.turn.next.drawIfFull += t.drawIfFull ?? 0;
+      if (t.guardCrush) P.turn.next.guardCrush = Math.min(P.turn.next.guardCrush || Infinity, t.guardCrush);
+      if (t.undertow) P.turn.next.undertow = true;
       return;
     case 'nextTurnAttack':
       P.nextTurnAtk += t.atk;
@@ -99,17 +123,31 @@ export function runOp(d: Draft, t: Op & { p: PlayerId; src: string }): void {
       return;
     case 'counter': {
       const target = s.stack.find((i) => i.id === s.resolving?.target);
-      if (!target) return;
-      s.stack = s.stack.filter((i) => i !== target);
-      emit(d, p, { e: 'counter', target, by: src });
-      if (target.uid) moveCard(d, target.uid, 'stack', 'grave', { reason: 'countered' });
-      if (s.combat?.item === target.id) {
-        // A countered attack never connects, and its blockers go back to hand.
-        for (const b of s.combat.blockers) moveCard(d, b.uid, 'block', 'hand', { reason: 'countered' });
-        s.combat = null;
-      }
+      if (target) counterItem(d, target, p, src);
       return;
     }
+    case 'counterAttack': {
+      const target = attackOnStack(s);
+      if (!target || (t.notFromWall && target.from === 'wall') || (!s.combat!.isSuper && cardDef(target.src).cantCounter)) return;
+      counterItem(d, target, p, src);
+      return;
+    }
+    case 'tether':
+      if (P.tether) return;
+      P.tether = true;
+      emit(d, p, { e: 'counters', what: 'tether', n: 1 });
+      return;
+    case 'swap':
+      choose(d, p, src, 'swapHand', P.hand, 0, Math.min(t.n, P.memory.length));
+      return;
+    case 'when': {
+      const yes = t.cond === 'tethered' ? P.tether : t.cond === 'sprung' ? s.resolving?.from === 'wall' : Boolean(s.combat?.undertow);
+      if (yes) queue(d, ...t.then.map((o) => ({ ...o, p, src })));
+      return;
+    }
+    case 'either':
+      s.decision = { kind: 'choose', p, key: 'either', src, options: t.options.map((_, i) => String(i)), min: 1, max: 1, either: t.options };
+      return;
     case 'keepOneMemory':
       if (P.memory.length > 1) choose(d, p, src, 'keepOneMemory', P.memory, 1, 1);
       return;
@@ -157,10 +195,23 @@ export function runChosen(d: Draft, t: Extract<Task, { op: 'chosen' }>): void {
     case 'keepBlockers': {
       const c = s.combat;
       if (!c) return;
-      const back = c.blockers.filter((b) => !picks.includes(b.uid)).map((b) => b.uid);
+      const back = c.blockers.filter((b) => !picks.includes(b.uid));
       c.blockers = c.blockers.filter((b) => picks.includes(b.uid));
-      emit(d, p, { e: 'trim', uids: back });
-      for (const u of back) moveCard(d, u, 'block', 'hand', { reason: 'guardCrush' });
+      emit(d, p, { e: 'trim', uids: back.map((b) => b.uid) });
+      for (const b of back) returnBlocker(d, b, 'guardCrush');
+      return;
+    }
+    case 'swapHand':
+      if (picks.length) choose(d, p, src, 'swapMemory', P.memory, picks.length, picks.length, picks);
+      return;
+    case 'swapMemory':
+      for (const u of t.held ?? []) moveCard(d, u, 'hand', 'memory', { reason: 'swap' });
+      for (const u of picks) moveCard(d, u, 'memory', 'hand', { reason: 'swap' });
+      return;
+    case 'either': {
+      const o = t.either![Number(picks[0])]!;
+      emit(d, p, { e: 'choice', key: 'either', src, label: o.label });
+      queue(d, ...o.ops.map((x) => ({ ...x, p, src })));
     }
   }
 }

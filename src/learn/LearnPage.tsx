@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { isReady } from '../cards/effects';
 import { DATA } from '../cards/library';
 import { Sheet } from '../table/Sheets';
 import { TERMS, termFor } from './glossary';
@@ -10,6 +11,7 @@ const SECTIONS: { id: Section; name: string; line: string }[] = [
   { id: 'quick', name: 'Quick guide', line: 'Five minutes, and you’ll know what this game is.' },
   { id: 'basics', name: 'Basics', line: 'Everything you need to beat a training dummy.' },
   { id: 'advanced', name: 'Advanced', line: 'Strings, answers, and what makes Arielle dangerous.' },
+  { id: 'heroes', name: 'Heroes', line: 'A short primer for each: how they win, and how to beat them.' },
 ];
 
 export function LearnPage({ go }: { go: (route: string) => void }) {
@@ -32,9 +34,9 @@ export function LearnPage({ go }: { go: (route: string) => void }) {
         </section>
       ))}
       <section>
-        <h2>Heroes</h2>
-        <p className="dim">A short primer for each of the others arrives with that hero.</p>
-        <ul className="lessons">{DATA.heroes.filter((h) => h.id !== 'arielle-salt').map((h) => <li key={h.id}><div className="soon"><b>{h.name}</b><small>{h.elements.join(' and ')} · {h.archetype}</small></div></li>)}</ul>
+        <h2>On the way</h2>
+        <p className="dim">These heroes bring their own primers when they arrive.</p>
+        <ul className="lessons">{DATA.heroes.filter((h) => !isReady(h.id)).map((h) => <li key={h.id}><div className="soon"><b>{h.name}</b><small>{h.elements.join(' and ')} · {h.archetype}</small></div></li>)}</ul>
       </section>
       <p><button onClick={() => go('glossary')}>Open the glossary</button></p>
     </main>

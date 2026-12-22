@@ -13,6 +13,7 @@
   --t-float: calc(var(--speed) * 1300ms);
   --t-float-gap: calc(var(--speed) * 120ms);
   --t-hurt: calc(var(--speed) * 400ms);
+  --t-snap: calc(var(--speed) * 420ms);
   --t-hp: calc(var(--speed) * 350ms);
   --t-callout: calc(var(--speed) * 1500ms);
   --t-banner: calc(var(--speed) * 1500ms);
@@ -46,6 +47,7 @@
 @keyframes hurt { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 @keyframes hurt-ring { 0% { opacity: 0; } 20% { opacity: 1; } 40%, to { opacity: 0; } }
 @keyframes hp-pop { 0% { transform: scale(1.35); } }
+@keyframes snap { 0% { opacity: 0; transform: translateY(-46px) scale(1.35) rotate(-24deg); } 45% { opacity: 1; transform: scale(1.35); } 70% { transform: scale(.94); } }
 @keyframes callout {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2) skew(-8deg); }
   14% { opacity: 1; transform: translate(-50%, -50%) scale(1) skew(-8deg); }

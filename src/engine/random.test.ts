@@ -9,7 +9,7 @@ describe('random duels', () => {
     const reasons: Record<string, number> = {};
     const supers = new Set<string>();
     for (let i = 0; i < 1000; i++) {
-      const heroes = matchups[i % 4]!;
+      const heroes = matchups[i % matchups.length]!;
       const { s, events } = randomDuel({ seed: i + 1, format: 'memento', heroes, arena: i % 3 === 0 });
       reasons[s.result!.reason] = (reasons[s.result!.reason] ?? 0) + 1;
       for (const e of events) {
@@ -20,6 +20,6 @@ describe('random duels', () => {
     console.log('endings', reasons);
     const all = Object.keys(CARDS).flatMap((id) => (cardData(id).memoryAbility ? [id, `◆${id}`] : [id]));
     expect(all.filter((x) => !played.has(x))).toEqual([]);
-    expect([...supers].sort()).toEqual(['anchor', 'cyclone-cut', 'gale-force', 'refuel', 'remnant-edge', 'shadowstep', 'swap-blades']);
+    expect([...supers].sort()).toEqual(['anchor', 'cyclone-cut', 'gale-force', 'hook-throw', 'refuel', 'remnant-edge', 'sanzu-crossing', 'shadowstep', 'swap-blades']);
   });
 });

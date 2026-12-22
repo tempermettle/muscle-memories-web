@@ -26,7 +26,10 @@ export function viewFor(s: State, viewer: PlayerId): View {
   const v = structuredClone({ ...s, cards: {} }) as State;
   for (const p of [0, 1] as PlayerId[]) {
     const P = v.players[p];
-    if (p === foe) P.list = [];
+    if (p === foe) {
+      P.list = [];
+      P.turn.into = null; // They paid for Skim, but the card is still in their hand.
+    }
     // Nobody knows the order of a deck, not even its owner.
     P.deck = P.deck.map(() => blank(p));
     P.hand = P.hand.map((u) => (p === foe ? blank(p) : show(u)));
@@ -39,7 +42,10 @@ export function viewFor(s: State, viewer: PlayerId): View {
   if (v.decision?.kind === 'choose') {
     // Your own choice shows you its cards, even the top of your deck. Theirs shows nothing.
     if (v.decision.p === viewer) v.decision.options.forEach((u) => s.cards[u] && show(u));
-    else v.decision.options = v.decision.options.map(() => HIDDEN);
+    else {
+      v.decision.options = v.decision.options.map(() => HIDDEN);
+      if (v.decision.held) v.decision.held = v.decision.held.map(() => HIDDEN);
+    }
   }
   // The steps still to come are public: they only name effects, never cards.
   return { ...v, cards, rng: 0, viewer };
