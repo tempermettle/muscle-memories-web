@@ -19,6 +19,12 @@ const WHERE: Record<Exclude<Spot, `card:${string}`>, string> = {
 };
 const query = (s: Spot): string => (s.startsWith('card:') ? `.side-me [data-card='${s.slice(5)}'], .mine [data-card='${s.slice(5)}']` : WHERE[s as keyof typeof WHERE]);
 
+/** Where the free part of the screen ends: at the pinned prompt and hand on a phone, or the bottom edge. */
+function floorFor(el?: Element | null): number {
+  const dock = document.querySelector('.dock');
+  return dock && !dock.contains(el ?? null) && getComputedStyle(dock).position === 'sticky' ? dock.getBoundingClientRect().top : innerHeight;
+}
+
 /** Follow something on the table, wherever the layout puts it. */
 function useSpot(spot: Spot | undefined, key: string): DOMRect | null {
   const [box, setBox] = useState<DOMRect | null>(null);
@@ -31,7 +37,7 @@ function useSpot(spot: Spot | undefined, key: string): DOMRect | null {
       // Bring it into view when it first shows up, and again when the layout moves it. Scrolling away yourself is fine.
       if (r && height !== document.documentElement.scrollHeight) {
         height = document.documentElement.scrollHeight;
-        if (r.top < 60 || r.bottom > innerHeight - 20) el!.scrollIntoView({ block: 'center', behavior: 'auto' });
+        if (r.top < 60 || r.bottom > floorFor(el) - 20) el!.scrollIntoView({ block: 'center', behavior: 'auto' });
       }
       setBox((b) => (r && b && Math.abs(b.x - r.x) + Math.abs(b.y - r.y) + Math.abs(b.width - r.width) + Math.abs(b.height - r.height) < 2 ? b : r));
     };
@@ -52,8 +58,11 @@ function CoachBox({ near, id, children }: { near: DOMRect | null; id: string; ch
     const { offsetWidth: w, offsetHeight: h } = el;
     const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
     if (!near) return setAt({ left: (innerWidth - w) / 2, top: innerHeight * 0.3 });
-    // On a phone the action bar sits right above your hand, so stay at the far end of the screen instead.
-    if (innerWidth < 640) return setAt({ left: 12, top: near.top + near.height / 2 > innerHeight * 0.45 ? 8 : innerHeight - h - 8 });
+    // On a phone, stay at the far end of the screen, and off your hand if there's room.
+    if (innerWidth < 640) {
+      const free = floorFor() - h - 8;
+      return setAt({ left: 12, top: near.top - 8 >= h + 8 || near.top + near.height / 2 > innerHeight * 0.45 ? 8 : free > near.bottom ? free : innerHeight - h - 8 });
+    }
     // Next to a card, clear the whole fan so no name is covered.
     const fan = document.querySelector('.side-me .dz-fan')?.getBoundingClientRect();
     const inFan = fan && near.left >= fan.left && near.top >= fan.top - 40 && near.right <= fan.right;

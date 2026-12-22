@@ -16,6 +16,9 @@
 .side-me { display: grid; grid-template-columns: 330px minmax(0, 1fr) minmax(260px, 310px); align-items: end; gap: 12px; }
 .me-left { display: flex; flex-direction: column; gap: 10px; }
 
+/* the prompt and hand, pinned to the bottom of a phone */
+.dock { display: contents; } .dock-score { display: none; }
+
 /* the fan */
 .fan { display: flex; justify-content: center; align-items: flex-end; min-height: calc(var(--card-w) * 1.43 + 16px); padding: 18px 40px 30px; min-width: 0; width: 100%; list-style: none; margin: 0; }
 .fan-slot { position: relative; flex: none; width: var(--card-w); z-index: var(--z, 1); margin-left: min(calc(var(--card-w) * -.3), calc((100% - var(--card-w) * var(--n, 1)) / max(1, var(--n, 1) - 1))); transform: translateY(calc(var(--abs) * var(--abs) * 4px)) rotate(calc(var(--off) * 3deg)); transform-origin: 50% 150%; transition: transform var(--t-fan) ease; }
@@ -336,10 +339,11 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
 @media (max-width: 639px) {
   .coach { padding: 8px 12px; } .coach p { font-size: 13.5px; margin: 2px 0 4px; } .coach .eyebrow { display: none; }
   .site { padding: 6px 12px; gap: 0; } .site { flex-wrap: nowrap; } .site button { padding: 6px 5px; font-size: 12px; } .site .brand { font-size: 18px; padding-left: 0; white-space: nowrap; }
-  .board { padding: 6px 8px 0; gap: 6px; }
-  .side-opp { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'who piles' 'fan fan'; gap: 4px 8px; }
+  .board { padding: 6px 8px 0; gap: 6px; display: flex; flex-direction: column; }
+  .stage { flex: 1 0 auto; align-content: center; }
+  .side-opp { grid-template-columns: minmax(0, 1fr) 64px auto; grid-template-areas: 'who fan piles'; gap: 4px 8px; }
   .side-opp .portrait { grid-area: who; } .side-opp .piles { grid-area: piles; }
-  .side-opp .fan { grid-area: fan; --card-w: 30px; min-height: 0; padding: 2px 0 0; }
+  .side-opp .fan { grid-area: fan; --card-w: 24px; min-height: 0; padding: 2px 0 0; align-self: center; }
   .portrait-face { width: 58px; height: 58px; }
   .portrait-face::before { inset: 4px; }
   .tether { width: 25px; height: 25px; } .tether svg { width: 14px; height: 14px; }
@@ -357,19 +361,29 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .combat-steps { order: 3; justify-content: flex-start; } .arena { order: 4; } .arena b { font-size: 14px; } .arena span { display: none; }
   .stage-side:has(.combat-steps) .phases { display: none; } .phases { order: 3; }
   .abilities { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; } .ability { flex: 0 0 216px; }
-  .exchange { min-height: 0; gap: 12px; } .exchange .cw { --card-w: 96px; }
+  .exchange { min-height: 0; gap: 12px; padding: 2px; } .exchange .cw { --card-w: 78px; }
   .xc-atk, .xc-def { font-size: 40px; }
   .badge { font-size: 22px; }
-  .side-me { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'left' 'bar' 'fan'; gap: 6px; padding-bottom: 0; }
+  /* The pinned part can only travel as far as its parent, so its parent has to be the whole board. In a grid it would be stuck in its row. */
+  .side-me { display: contents; } .side-me .side-glow { display: none; }
+  .me-left { padding: 0 8px; }
+  .dock { position: sticky; bottom: 0; z-index: 40; display: flex; flex-direction: column; margin: 0 -8px; padding: 6px 8px 0; background: var(--paper); border-top: 1px solid var(--rule); box-shadow: 0 -6px 18px rgb(0 0 0 / .12); }
+  .dock .me-right { order: -1; }
+  .dock-score { display: block; position: absolute; z-index: 1; top: -20px; right: 10px; padding: 1px 10px; background: var(--panel); border: 1px solid var(--rule); border-radius: 999px; font-size: 11px; } .dock-score b { font: 400 17px/1.2 var(--serif); }
   .me-row { justify-content: space-between; }
-  .side-me .fan { --card-w: 104px; padding: 20px 6px 14px; }
-  .action-bar { padding: 8px 12px; } .ab-title { font-size: 19px; } .me-left { gap: 6px; }
+  .side-me .fan { --card-w: 84px; padding: 24px 6px 8px; min-height: 0; }
+  /* A short prompt keeps its button alongside. A long one scrolls, with its buttons always in reach. */
+  .action-bar { padding: 7px 10px; max-height: 38dvh; overflow-y: auto; gap: 3px; } .ab-title { font-size: 18px; }
+  .ab-buttons { position: sticky; bottom: -7px; background: var(--panel); margin: 0; padding: 2px 0; }
+  .action-bar:not(:has(.ab-card, .reminders, .ab-buttons button:nth-child(2))) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
+  .action-bar:not(:has(.ab-card, .reminders, .ab-buttons button:nth-child(2))) > * { grid-column: 1; }
+  .action-bar:not(:has(.ab-card, .reminders, .ab-buttons button:nth-child(2))) > .ab-buttons { grid-column: 2; grid-row: 1 / span 4; } .me-left { gap: 6px; }
   .fan-slot { transform: translateY(calc(var(--abs) * var(--abs) * 2px)) rotate(calc(var(--off) * 1.5deg)); }
   .fan-top .fan-slot { transform: translateY(calc(var(--abs) * var(--abs) * -1.5px)) rotate(calc(var(--off) * -1.5deg)); }
   .fan-slot.raised { z-index: var(--z, 1); transform: translateY(-14px) rotate(0); }
   .action-bar { position: relative; margin-bottom: 0; }
-  .side-me .fan { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
-  .toast { bottom: calc(180px + env(safe-area-inset-bottom)); border-radius: 12px; }
+  .side-me .fan { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(250px + env(safe-area-inset-bottom)); border-radius: 12px; }
   .sheet-cards { --card-w: 140px; gap: 10px; }
   .phases li { font-size: 9.5px; padding: 2px 7px; }
 }

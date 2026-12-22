@@ -242,3 +242,31 @@ for (const bot of ['johnny', 'spike']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('on a small phone, the prompt, its button and your hand are always on screen', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.setViewportSize({ width: 360, height: 640 });
+  const errors = await open(page, 8);
+  const press = (sel: string) => page.locator(sel).first().tap({ timeout: 800, position: { x: 10, y: 14 } });
+  await expect(page.locator('.dock')).toBeVisible();
+  let looks = 0;
+  for (let n = 0; n < 60 && !(await over(page).count()); n++) {
+    const s = await page.evaluate(() => {
+      const box = (q: string) => document.querySelector(q)?.getBoundingClientRect();
+      const [dock, card, title, button, attack] = ['.dock', '.side-me .fan-slot', '.ab-title', '.dock .big-btn', '.xc-card'].map(box);
+      return { sheet: Boolean(document.querySelector('.sheet')), dock: dock!.top, end: dock!.bottom, title: title!.top, wide: box('.action-bar')!.width, card: card?.top, button: button && [button.top, button.bottom], attack: attack?.top, blocking: /^Block/.test(document.querySelector('.ab-title')!.textContent!) };
+    });
+    if (!s.sheet) {
+      looks++;
+      expect(Math.round(s.end)).toBeLessThanOrEqual(640);
+      expect(s.title).toBeGreaterThan(s.dock);
+      expect(s.wide).toBeGreaterThan(330);
+      if (s.card) expect(s.card).toBeLessThan(560);
+      if (s.button) { expect(s.button[0]).toBeGreaterThan(s.dock); expect(s.button[1]).toBeLessThan(640); }
+      if (s.blocking) { expect(s.attack).toBeGreaterThanOrEqual(0); expect(s.attack).toBeLessThan(s.dock - 60); }
+    }
+    await step(page, n, press, () => press('.action-bar .big-btn')).catch((e: Error) => { if (!/Timeout|detached|not visible|not stable/i.test(e.message)) throw e; });
+  }
+  expect(looks).toBeGreaterThan(10);
+  expect(errors).toEqual([]);
+});

@@ -296,6 +296,18 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
   useEffect(() => {
     if (!dec || !bar.current) return;
     const r = bar.current.getBoundingClientRect();
+    // On a phone the prompt and hand are pinned, so bring what you're answering into the space above them.
+    const dock = bar.current.parentElement!;
+    if (getComputedStyle(dock).position === 'sticky') {
+      const x = document.querySelector('.exchange')!.getBoundingClientRect();
+      const floor = dock.getBoundingClientRect().top - 24;
+      // With nothing to answer, it's your own side you need. Lessons point at things themselves.
+      const own = !v.combat && !v.stack.length && v.active === ME && !lesson;
+      const low = own ? document.querySelector('.me-left')!.getBoundingClientRect().bottom : x.bottom;
+      const by = low > floor ? Math.max(Math.min(low - floor, x.top - 8), 0) : x.top < 0 ? x.top - 8 : 0;
+      if (by) scrollBy({ top: by, behavior: settings.speed === 'normal' ? 'smooth' : 'auto' });
+      return;
+    }
     if (r.top < 0 || r.bottom > innerHeight) bar.current.scrollIntoView({ block: 'nearest', behavior: settings.speed === 'normal' ? 'smooth' : 'auto' });
   }, [dec, settings.speed]);
 
@@ -459,6 +471,8 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
               </div>
               <Abilities v={v} me={ME} armed={draft?.k === 'ability' ? draft.id : null} onPick={tapAbility} />
             </div>
+            <div className="dock">
+            <div className="dock-score" aria-hidden="true">You <b>{Math.max(0, P.mettle)}</b> · {foe} <b>{Math.max(0, F.mettle)}</b></div>
             <Hand v={v} me={ME} marks={marks} onPick={tapHand} onHover={setHover} draggable={(u) => draggable(u, 'hand')} />
             <div className={`me-right${offTurn ? ' off-turn' : ''}`} ref={bar}>
               {offTurn && <div className="respond-tag">Respond · {foe}'s turn</div>}
@@ -475,6 +489,7 @@ export function Duel({ match, foeName, settings, change, onLeave, onRematch, les
                   {v.result && review && <button className="big-btn" onClick={() => setReview(false)}>Result</button>}
                 </div>
               </div>
+            </div>
             </div>
           </section>
         </main>
