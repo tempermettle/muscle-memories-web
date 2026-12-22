@@ -16,17 +16,19 @@ function Face({ item }: { item: Pick<StackItem, 'src' | 'uid' | 'from'> }): Reac
   );
 }
 
-/** The last thing the exchange decided this turn: hit, blocked, fully blocked or countered. */
-function lastResult(events: GameEvent[], t: Teller): { cls: string; badge: string; text: string; key: number } | null {
+/** The last thing the exchange decided, this turn or the one before: hit, blocked, fully blocked or countered. */
+function lastResult(events: GameEvent[], t: Teller): { cls: string; badge: string; text: string; key: number; before: boolean } | null {
+  let before = false; // It was last turn. It stays up until something else happens, so a new turn doesn't wipe it.
+
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]!;
-    if (e.e === 'turnStart') return null;
-    if (e.e === 'counter') return { cls: 'countered', badge: 'Countered', text: `${t.src(e.by)} stops ${t.src(e.target.src)}`, key: i };
-    if (e.e === 'grab') return { cls: 'hit', badge: 'Grabbed', text: `${t.src(e.src)}: ${e.n} damage`, key: i };
+    if (e.e === 'turnStart') { if (before) return null; before = true; }
+    if (e.e === 'counter') return { cls: 'countered', badge: 'Countered', text: `${t.src(e.by)} stops ${t.src(e.target.src)}`, key: i, before };
+    if (e.e === 'grab') return { cls: 'hit', badge: 'Grabbed', text: `${t.src(e.src)}: ${e.n} damage`, key: i, before };
     if (e.e === 'resolve' && e.item.kind === 'attack') {
       const badge = { hit: 'Hit', blocked: 'Blocked', full: 'Fully blocked', done: '', gone: 'Missed' }[e.outcome];
       const text = e.outcome === 'gone' ? `${t.src(e.item.src)}: its target has left` : e.at ? `${t.src(e.item.src)}: ${e.damage} on ${t.card(e.at)}` : e.outcome === 'full' ? `${t.src(e.item.src)}: ${e.atk} ATK against ${e.def} DEF` : `${t.src(e.item.src)}: ${e.damage} damage${e.def ? ` gets through ${e.def} DEF` : ''}`;
-      return { cls: e.outcome, badge, text, key: i };
+      return { cls: e.outcome, badge, text, key: i, before };
     }
   }
   return null;
@@ -102,12 +104,13 @@ export function Exchange({ v, me, t, events, blocking, planned, idle }: {
     );
   }
   const last = lastResult(events, t);
+  const hint = idle ?? (v.active !== me ? 'Waiting for their move.' : v.phase === 'main' ? 'Tap a card to play it, or drag it here.' : 'Your turn is ending.');
   return (
     <DropZone to="stage">
       <div className={`exchange${last && !planned ? ' last' : ''}`}>
         {planned ? <div className="xc-card"><CardFace id={planned} /></div>
-          : last ? <><div key={last.key} className={`badge ${last.cls}`}>{last.badge}</div><div key={`t${last.key}`}>{last.text}</div></>
-            : <span className="dim">{idle ?? (v.active !== me ? 'Waiting for their move.' : v.phase === 'main' ? 'Tap a card to play it, or drag it here.' : 'Your turn is ending.')}</span>}
+          : last ? <><div key={last.key} className={`badge ${last.cls}`}>{last.badge}</div><div key={`t${last.key}`}>{last.before ? 'Last turn. ' : ''}{last.text}</div>{last.before && <span className="dim">{hint}</span>}</>
+            : <span className="dim">{hint}</span>}
       </div>
     </DropZone>
   );
@@ -125,11 +128,10 @@ export function Tracker({ v, me, t }: { v: View; me: PlayerId; t: Teller }) {
       <ol className="phases" aria-label="Phase">
         {(['start', 'main', 'end'] as const).map((p) => <li key={p} className={v.phase === p ? 'now' : ''} aria-current={v.phase === p ? 'step' : undefined}>{p}</li>)}
       </ol>
-      {step >= 0 && (
-        <ol className="combat-steps" aria-label="Combat step">
+      {/* Kept in place between fights, so the table doesn't shift when one starts. */}
+        <ol className={`combat-steps${step < 0 ? ' idle' : ''}`} aria-label="Combat step" aria-hidden={step < 0}>
           {STEPS.map((s, i) => <li key={s} className={i === step ? 'now' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>{s}</li>)}
         </ol>
-      )}
     </>
   );
 }

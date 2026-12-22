@@ -81,3 +81,29 @@ test('an attack nobody can answer still lands on the table before it resolves', 
   await expect(page.locator('.action-bar .big-btn')).toHaveCount(0);
   await expect(page.locator('.sheet h2')).toHaveText('Got it');
 });
+
+test('words that pop up stay long enough to read, and the bots wait for them', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  test.setTimeout(60_000);
+  await page.addInitScript(() => localStorage.setItem('mm.settings', JSON.stringify({ speed: 'normal' })));
+  await page.goto('/#/play/watch');
+  await page.getByRole('button', { name: 'Watch the duel' }).click();
+  const shown = await page.evaluate(async () => {
+    const out: { text: string; ms: number; turns: number }[] = [];
+    const turn = () => Number(/\d+/.exec(document.querySelector('.turn-chip')!.textContent!)![0]);
+    let now: { text: string; from: number; turn: number } | null = null;
+    const end = performance.now() + 22_000;
+    while (performance.now() < end) {
+      await new Promise(requestAnimationFrame);
+      const text = document.querySelector<HTMLElement>('.callout, .turn-banner')?.innerText ?? null;
+      if (now && text !== now.text) { out.push({ text: now.text, ms: performance.now() - now.from, turns: turn() - now.turn }); now = null; }
+      if (text && !now) now = { text, from: performance.now(), turn: turn() };
+    }
+    return out;
+  });
+  expect(shown.length).toBeGreaterThan(0);
+  for (const { text, ms, turns } of shown) {
+    expect(ms, text).toBeGreaterThan(Math.min(5000, Math.max(1500, 900 + text.length * 55)) - 150);
+    expect(turns, text).toBe(0);
+  }
+});

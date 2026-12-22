@@ -1,4 +1,4 @@
-.shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100dvh; overflow-x: clip; }
+.shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100dvh; overflow: clip; } /* Clipped both ways: a card you point at grows past the edge, and must not make the page longer. */
 .board { min-height: 100dvh; width: 100%; max-width: 1600px; margin: 0 auto; padding: 10px 18px 14px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(150px, 1fr) auto auto; gap: 10px; background: radial-gradient(ellipse at 50% 50%, var(--table) 0%, var(--paper) 75%); }
 .board > *, .side-opp > *, .side-me > *, .stage > * { min-width: 0; }
 
@@ -27,6 +27,8 @@
 .fan { display: flex; justify-content: center; align-items: flex-end; min-height: calc(var(--card-w) * 1.43 + 16px); padding: 18px 40px 30px; min-width: 0; width: 100%; list-style: none; margin: 0; }
 .fan-slot { position: relative; flex: none; width: var(--card-w); z-index: var(--z, 1); margin-left: min(calc(var(--card-w) * -.3), calc((100% - var(--spill, 0px) - var(--card-w) * var(--n, 1)) / max(1, var(--n, 1) - 1))); transform: translateY(calc(var(--abs) * var(--abs) * min(4px, 144px / (var(--n, 1) * var(--n, 1))))) rotate(calc(var(--off) * min(var(--tilt, 3deg), 18deg / var(--n, 1)))); transform-origin: 50% 150%; transition: transform var(--t-fan) ease, translate var(--t-fan) ease; }
 .fan-slot:first-child { margin-left: 0; }
+/* An empty hand keeps the height of a full one. */
+.side-me .fan::after { content: ''; height: calc(var(--card-w) * 84.4 / 59); }
 .fan-slot > * { animation: draw-in var(--t-draw) ease-out both; }
 .fan-slot.lift { transform: translateY(-10px) rotate(calc(var(--off) * 1.5deg)); }
 .fan-slot.raised { transform: translateY(-20px) rotate(0); }
@@ -77,7 +79,8 @@
 .stand { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .stand i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--muted); }
 .stand.up i { background: var(--go); border-color: var(--go); box-shadow: 0 0 0 3px color-mix(in srgb, var(--go) 25%, transparent); }
-.counters { display: flex; flex-wrap: wrap; gap: 4px; }
+/* Room for two rows of these, used or not, so a new one doesn't push the table. */
+.counters { display: flex; flex-wrap: wrap; gap: 4px; height: 42px; align-content: flex-start; overflow: hidden auto; scrollbar-width: none; }
 .tether { position: absolute; right: -8px; bottom: -4px; z-index: 2; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--side-me); border: 2px solid var(--paper); box-shadow: var(--shadow); animation: snap var(--t-snap) ease-out; }
 .tether.magnet { right: auto; left: -14px; bottom: -8px; }
 .tether svg { width: 18px; height: 18px; fill: none; stroke: var(--paper); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -144,16 +147,19 @@
 .tile.empty { background: none; border: 1.5px dashed var(--line); box-shadow: none; animation: none; }
 
 /* the stage */
+/* It takes the room it's given, so what's on it never pushes the rest of the table. */
+@media (min-width: 1024px) { .stage { contain: size; } .exchange { height: 100%; } }
 .stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 230px); gap: 16px; align-items: center; }
 .exchange { display: flex; align-items: center; justify-content: center; gap: 22px; min-height: 150px; border-radius: 12px; padding: 4px; }
-.exchange .cw { --card-w: 132px; }
+/* As big as fits. */
+.exchange { container-type: size; } .exchange .cw { --card-w: min(132px, calc((100cqh - 10px) / 1.44)); }
 .xc-card.enter { animation: slam var(--t-slam) var(--ease-slam) both; }
 .xc-card.enter.from-wall { --wall-at: 120px; animation: unwall var(--t-unwall) var(--ease-slide) both; }
 .xc-card.enter.from-wall.theirs { --wall-at: -120px; }
 .sprung-line { position: relative; align-self: flex-start; font-size: 12px; }
 .sprung-line::after { content: ''; position: absolute; inset: -1px -2px; border-radius: 3px; background: var(--go); opacity: 0; transform-origin: left; pointer-events: none; animation: sprung var(--t-sprung) ease-out var(--t-unwall); }
 .xc-card.enter.boom { animation: boom var(--t-boom) ease-in-out both; }
-.xc-math { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.xc-math { display: flex; flex-direction: column; gap: 5px; min-width: 0; max-height: 100%; overflow: hidden auto; scrollbar-width: thin; } .xc-math > * { flex: none; }
 .xc-nums { display: flex; align-items: baseline; gap: 14px; font-family: var(--serif); line-height: 1; }
 .xc-atk, .xc-def { font-size: 64px; }
 .xc-atk { color: var(--fire); }
@@ -180,6 +186,7 @@
 .phases li { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
 .phases li.now { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; animation: phase-in var(--t-phase) ease-out; }
 .combat-steps li { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 1px 5px; border-radius: 3px; }
+.combat-steps.idle { visibility: hidden; }
 .combat-steps li.done { text-decoration: line-through; }
 .combat-steps li.now { background: var(--accent); color: var(--paper); font-weight: 600; animation: phase-in var(--t-phase) ease-out; }
 .arena { font-size: 11px; text-align: right; border: 0; border-right: 3px solid var(--rule); border-radius: 0; background: none; padding: 0 8px 0 0; }
@@ -193,10 +200,15 @@
 .menu-pop label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
 /* the action bar */
-.me-right { display: flex; flex-direction: column; }
-.action-bar { background: var(--panel); border: 1.5px solid var(--rule); border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 6px; }
+/* The prompt is always the same size, whatever it says. Long text scrolls, and the buttons stay at the bottom. */
+.me-right { position: relative; height: var(--bar-h); --bar-h: 236px; }
+.action-bar { height: 100%; background: var(--panel); border: 1.5px solid var(--rule); border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 6px; }
 .off-turn .action-bar { border-color: var(--side-opp); }
-.respond-tag { align-self: flex-start; margin-bottom: 4px; padding: 2px 8px; border-radius: 99px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--paper); background: var(--side-opp); animation: chip-in 300ms ease-out; }
+.respond-tag { position: absolute; z-index: 1; left: 12px; top: -11px; padding: 2px 8px; border-radius: 99px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--paper); background: var(--side-opp); animation: chip-in 300ms ease-out; }
+.ab-body { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-direction: column; gap: inherit;
+  /* A shadow at the bottom edge while there's more to read. */
+  background: linear-gradient(transparent, var(--panel) 60%) bottom / 100% 24px no-repeat local, linear-gradient(transparent, color-mix(in srgb, var(--ink) 20%, transparent)) bottom / 100% 8px no-repeat scroll; }
+.ab-body > * { flex: none; }
 .ab-title { font: 400 22px/1.1 var(--serif); }
 .ab-text { font-size: 12px; }
 .ab-card { border-left: 3px solid var(--rule); padding-left: 8px; margin: 2px 0; }
@@ -234,7 +246,8 @@
 .turn-banner span { font: 400 clamp(28px, 6vw, 56px)/1 var(--serif); padding: 14px 48px; color: var(--paper); white-space: nowrap; background: linear-gradient(90deg, transparent, var(--side-opp) 18%, var(--side-opp) 82%, transparent); }
 .turn-banner.me span { background: linear-gradient(90deg, transparent, var(--side-me) 18%, var(--side-me) 82%, transparent); }
 .toast { position: fixed; left: 50%; bottom: 22px; z-index: 75; transform: translateX(-50%); width: max-content; max-width: min(560px, 90vw); background: var(--ink); color: var(--paper); border-radius: 999px; padding: 8px 16px; font-size: 12px; box-shadow: var(--shadow); pointer-events: none; }
-.preview { position: fixed; left: 16px; top: 50%; transform: translateY(-50%); z-index: 72; pointer-events: none; --card-w: 230px; }
+/* Hung from the top, so the card stays put and only the words under it grow. */
+.preview { position: fixed; left: 16px; top: max(12px, calc(50dvh - 280px)); z-index: 72; pointer-events: none; --card-w: 230px; }
 .preview .card, .sheet .card, .browse .card { box-shadow: 0 18px 50px -10px rgb(0 0 0 / .5); }
 .preview.pinned { pointer-events: auto; }
 .scrim { position: fixed; inset: 0; z-index: 64; background: color-mix(in srgb, var(--ink) 38%, transparent); display: grid; place-items: center; padding: 14px; }
@@ -279,9 +292,12 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
 /* lessons and coaching */
 .kw { background: none; border: 0; border-bottom: 1px dotted currentColor; border-radius: 0; padding: 0; min-height: 0; font: inherit; font-weight: 700; color: inherit; }
 .ab-tip { font-size: 12px; border-left: 3px solid var(--pitch); padding-left: 8px; animation: chip-in var(--t-chip) ease-out; }
+/* On a card, the outline is part of the card, so it leans and lifts with it. */
+[data-spot]::after { content: ''; position: absolute; inset: -4px; border: 3px solid var(--pitch); border-radius: 10px; pointer-events: none; opacity: 1; box-shadow: none; animation: hl-pulse var(--t-pulse) ease-in-out infinite; }
 .spot { position: fixed; z-index: 58; pointer-events: none; }
 .spot::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--pitch); border-radius: 10px; animation: hl-pulse var(--t-pulse) ease-in-out infinite; }
-.coach { position: fixed; z-index: 62; width: min(380px, calc(100vw - 24px)); background: var(--panel); border: 2px solid var(--pitch); border-radius: 12px; box-shadow: var(--shadow); padding: 12px 16px; animation: chip-in var(--t-chip) ease-out; }
+.coach { position: fixed; left: 0; top: 0; z-index: 62; width: min(380px, calc(100vw - 24px)); background: var(--panel); border: 2px solid var(--pitch); border-radius: 12px; box-shadow: var(--shadow); padding: 12px 16px; animation: chip-in var(--t-chip) ease-out; }
+.coach.placed { transition: translate var(--t-coach) var(--ease-slide); }
 .coach p { margin: 4px 0 10px; font-size: 15px; line-height: 1.45; }
 .coach-foot { display: flex; gap: 14px; align-items: center; }
 .coach-foot .big-btn { margin-left: auto; }
@@ -322,7 +338,11 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
 }
 @media (max-width: 1100px) {
   .side-me { grid-template-columns: 290px minmax(0, 1fr); grid-template-areas: 'bar bar' 'left fan'; gap: 8px 12px; }
-  .me-left { grid-area: left; } .side-me .dz-fan { grid-area: fan; } .me-right { grid-area: bar; }
+  .me-left { grid-area: left; } .side-me .dz-fan { grid-area: fan; } .me-right { grid-area: bar; --bar-h: 150px; }
+}
+/* Wide and short here, so the buttons sit beside the words. */
+@media (min-width: 640px) and (max-width: 1100px) {
+  .action-bar { flex-direction: row; gap: 14px; } .ab-body { gap: 6px; } .ab-buttons { flex: 0 1 auto; max-width: 45%; align-self: flex-end; } .pace { align-self: flex-end; }
 }
 @media (max-height: 960px) and (min-width: 640px) {
   .side-opp .fan { --card-w: 68px; }
@@ -331,14 +351,16 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .board { grid-template-rows: auto auto minmax(132px, 1fr) auto auto; padding-bottom: 8px; }
   .board { gap: 6px; padding-top: 4px; }
   .side-me .fan { --card-w: 118px; padding-bottom: 18px; }
-  .exchange .cw { --card-w: 112px; }
 }
 @media (max-height: 800px) and (min-width: 1024px) {
+  /* Short on room, so the fight steps take the place of the phases. */
+  .stage-side:has(.combat-steps:not(.idle)) .phases, .combat-steps.idle { display: none; } .phases, .combat-steps { height: 24px; align-items: center; flex-wrap: nowrap; }
+  .combat-steps li { white-space: nowrap; padding: 1px 3px; letter-spacing: 0; }
   .side-opp .fan { --card-w: 48px; padding-top: 16px; min-height: 0; }
   .portrait-face { width: 70px; height: 70px; } .portrait-hp { font-size: 32px; } .portrait-hp-label { bottom: 10px; }
   .zone { padding: 2px 8px 6px; } .tile, .bomb { height: 40px; } .tile-name { -webkit-line-clamp: 1; }
   .board { grid-template-rows: auto auto minmax(118px, 1fr) auto auto; gap: 4px; }
-  .exchange { min-height: 110px; } .exchange .cw { --card-w: 88px; } .xc-atk, .xc-def { font-size: 44px; } .xc-math { gap: 2px; }
+  .exchange { min-height: 110px; } .xc-atk, .xc-def { font-size: 44px; } .xc-math { gap: 2px; }
   .side-me .fan { --card-w: 104px; padding-bottom: 14px; } .stage-side { gap: 4px; } .arena span, .arena img { display: none; }
   .me-left { gap: 5px; } .action-bar { padding: 7px 12px; gap: 3px; }
   .abilities { gap: 4px; } .ability { padding: 2px 7px; min-height: 0; font-size: 10.5px; } .ability .reminder { font-size: 10px; line-height: 1.2; }
@@ -355,6 +377,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .side-opp { grid-template-columns: auto 1fr auto; gap: 10px; }
   .side-me .fan { --card-w: 118px; }
   .preview { left: 50%; top: 12px; transform: translateX(-50%); }
+  .exchange { height: 156px; } .stage { align-content: center; }
 }
 @media (max-width: 639px) {
   .coach { padding: 8px 12px; } .coach p { font-size: 13.5px; margin: 2px 0 4px; } .coach .eyebrow { display: none; }
@@ -380,9 +403,9 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .stage-side { gap: 5px 8px; }
   .stage-side .turn-chip { font-size: 17px; order: 1; } .menu { order: 2; } .menu > button { padding: 4px 9px; min-height: 40px; }
   .combat-steps { order: 3; justify-content: flex-start; } .arena { order: 4; } .arena img { display: none; } .arena b { font-size: 14px; } .arena span { display: none; }
-  .stage-side:has(.combat-steps) .phases { display: none; } .phases { order: 3; }
+  .stage-side:has(.combat-steps:not(.idle)) .phases, .combat-steps.idle { display: none; } .phases { order: 3; } .phases, .combat-steps { flex: 0 0 100%; height: 24px; align-items: center; justify-content: flex-start; flex-wrap: nowrap; }
   .abilities { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; } .ability { flex: 0 0 216px; }
-  .exchange { min-height: 0; gap: 12px; padding: 2px; } .exchange .cw { --card-w: 78px; }
+  .exchange { height: 138px; min-height: 0; gap: 12px; padding: 2px; } .exchange .cw { --card-w: 78px; }
   .xc-atk, .xc-def { font-size: 40px; }
   .badge { font-size: 22px; }
   /* The pinned part can only travel as far as its parent, so its parent has to be the whole board. In a grid it would be stuck in its row. */
@@ -393,16 +416,12 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .dock-score { display: block; position: absolute; z-index: 1; top: -20px; right: 10px; padding: 1px 10px; background: var(--panel); border: 1px solid var(--rule); border-radius: 999px; font-size: 11px; } .dock-score b { font: 400 17px/1.2 var(--serif); }
   .me-row { justify-content: space-between; }
   .side-me .fan { --card-w: 84px; padding: 24px 6px 8px; min-height: 0; }
-  /* A short prompt keeps its button alongside. A long one scrolls, with its buttons always in reach. */
-  .action-bar { padding: 7px 10px; max-height: 38dvh; overflow-y: auto; gap: 3px; } .ab-title { font-size: 18px; }
-  .ab-buttons { position: sticky; bottom: -7px; background: var(--panel); margin: 0; padding: 2px 0; }
-  .action-bar:not(:has(.ab-card, .reminders, .ab-buttons button:nth-child(2))) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
-  .action-bar:not(:has(.ab-card, .reminders, .ab-buttons button:nth-child(2))) > * { grid-column: 1; }
-  .action-bar:not(:has(.ab-card, .reminders, .ab-buttons button:nth-child(2))) > .ab-buttons { grid-column: 2; grid-row: 1 / span 4; } .me-left { gap: 6px; }
+  .me-right { --bar-h: 146px; } .me-right.watching { --bar-h: 184px; } .action-bar { padding: 7px 10px; gap: 3px; } .ab-title { font-size: 18px; }
+  .ab-buttons { margin: 0; }
+  .me-left { gap: 6px; }
   .fan-slot { transform: translateY(calc(var(--abs) * var(--abs) * min(2px, 72px / (var(--n, 1) * var(--n, 1))))) rotate(calc(var(--off) * min(1.5deg, 9deg / var(--n, 1)))); }
   .fan-top .fan-slot { transform: translateY(calc(var(--abs) * var(--abs) * -1.5px)) rotate(calc(var(--off) * -1.5deg)); }
   .fan-slot.raised { transform: translateY(-14px) rotate(0); }
-  .action-bar { position: relative; margin-bottom: 0; }
   .side-me .fan { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   .toast { bottom: calc(250px + env(safe-area-inset-bottom)); border-radius: 12px; }
   .sheet-cards { --card-w: 140px; gap: 10px; }

@@ -55,12 +55,13 @@ export function Duel({ match, foeName, nearName, settings, change, onLeave, onRe
   /** Replaces the result sheet: lessons and graduations end their own way. */
   result?: ((won: boolean) => ReactNode) | null;
 }) {
-  const duel = useDuel(match, settings, lesson?.paused ?? false);
+  const busy = useRef(0);
+  const duel = useDuel(match, settings, lesson?.paused ?? false, busy);
   const { view: v, playback } = duel;
   const watching = playback !== null;
   const dec = !watching && v.decision?.p === ME && !duel.passing ? v.decision : null;
   const t = useMemo(() => new Teller(v, watching ? null : ME, foeName, nearName), [v, watching, foeName, nearName]);
-  const fx = useMoments(duel.history, t, watching ? null : ME, speedFactor(settings), playback?.skipping);
+  const fx = useMoments(duel.history, t, watching ? null : ME, speedFactor(settings), playback?.skipping, busy);
   const { say } = fx;
 
   const [picked, setDraft] = useState<Draft | null>(null);
@@ -490,9 +491,10 @@ export function Duel({ match, foeName, nearName, settings, change, onLeave, onRe
             <div className="dock">
             <div className="dock-score" aria-hidden="true">{t.who(ME)} <b>{Math.max(0, P.mettle)}</b> · {foe} <b>{Math.max(0, F.mettle)}</b></div>
             <Hand v={v} me={ME} name={watching ? t.who(ME) : undefined} marks={marks} onPick={tapHand} onHover={setHover} draggable={(u) => draggable(u, 'hand')} />
-            <div className={`me-right${offTurn ? ' off-turn' : ''}`} ref={bar}>
+            <div className={`me-right${offTurn ? ' off-turn' : ''}${watching ? ' watching' : ''}`} ref={bar}>
               {offTurn && <div className="respond-tag">Respond · {foe}'s turn</div>}
               <div className="action-bar" aria-live={watching ? 'off' : 'polite'}>
+                <div className="ab-body" key={title}>
                 <div className="ab-title">{title}</div>
                 {words.length > 0 && <div className="ab-text ab-card"><RulesText text={words.join(' ')} linked /></div>}
                 {plannedId && <Reminders list={remindWords(words.join(' '))} />}
@@ -500,6 +502,7 @@ export function Duel({ match, foeName, nearName, settings, change, onLeave, onRe
                 {watching && !v.result && <div className="ab-tip ab-why">{reason ? <><b>{reason.by}</b> {reason.why}</> : 'Watch what they do, and tap any card to read it.'}</div>}
                 {shownTip && !picked && <div className="ab-tip"><b>Coach</b> {shownTip.text}</div>}
                 {problem && draft?.k !== 'block' && <div className="ab-error">{problem.text}</div>}
+                </div>
                 {watching && !v.result && <label className="pace">Pace <select value={settings.pace} onChange={(e) => change({ pace: e.target.value as Settings['pace'] })}><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></label>}
                 <div className={`ab-buttons${draft?.k === 'set' ? ' set' : ''}`}>
                   {others.map((o) => <button key={o.label} onClick={o.act} aria-disabled={o.off} style={o.off ? { opacity: 0.6 } : undefined}>{o.label}</button>)}
@@ -516,10 +519,10 @@ export function Duel({ match, foeName, nearName, settings, change, onLeave, onRe
       {shown && !document.documentElement.classList.contains('dragging') && (
         <div className={`preview${hover ? '' : ' pinned'}`} onClick={() => setPinned(null)}><CardFace id={shown} linked={!hover} /><Reminders list={remindCard(shown)} /></div>
       )}
-      {fx.callout && <div key={fx.callout.id} className={`callout ${fx.callout.tone}`} aria-hidden="true">{fx.callout.text}<span className="callout-sub">{fx.callout.sub}</span></div>}
-      {fx.banner && <div key={fx.banner.id} className={`turn-banner${fx.banner.mine ? ' me' : ''}`} aria-hidden="true"><span>{fx.banner.text}</span></div>}
+      {fx.callout && <div key={fx.callout.id} className={`callout ${fx.callout.tone}`} style={{ '--t-callout': `${fx.callout.ms}ms` } as React.CSSProperties} aria-hidden="true">{fx.callout.text}<span className="callout-sub">{fx.callout.sub}</span></div>}
+      {fx.banner && <div key={fx.banner.id} className={`turn-banner${fx.banner.mine ? ' me' : ''}`} style={{ '--t-banner': `${fx.banner.ms}ms` } as React.CSSProperties} aria-hidden="true"><span>{fx.banner.text}</span></div>}
       <div className="sr" role="status">{fx.callout ? `${fx.callout.text}. ${fx.callout.sub}` : (fx.banner?.text ?? '')}</div>
-      <div role="status">{fx.toast && <div key={fx.toast.id} className="toast" style={{ '--toast-ms': fx.toast.bad ? '4000ms' : '2600ms' } as React.CSSProperties}><div className={fx.toast.bad ? 'shake' : ''}>{fx.toast.text}</div></div>}</div>
+      <div role="status">{fx.toast && <div key={fx.toast.id} className="toast" style={{ '--toast-ms': `${fx.toast.ms}ms` } as React.CSSProperties}><div className={fx.toast.bad ? 'shake' : ''}>{fx.toast.text}</div></div>}</div>
 
       {dec?.kind === 'choose' && <ChoiceSheet key={step} v={v} d={dec} t={t} onDone={(picks) => commit({ t: 'choose', picks })} onHover={setHover} />}
       {open?.is === 'hero' && <HeroSheet v={v} id={v.players[open.p].hero} onClose={() => setOpen(null)} />}

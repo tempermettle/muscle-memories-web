@@ -82,7 +82,7 @@ export interface DuelControl {
 /** How long a new attack stays on the table before passes nobody chose can resolve it. */
 const LAND = 700;
 
-export function useDuel(match: Match, settings: Settings, paused: boolean): DuelControl {
+export function useDuel(match: Match, settings: Settings, paused: boolean, busy?: { current: number }): DuelControl {
   const { start, foe, near, save, skipSet } = match;
   const watching = near !== undefined;
   const [steps, setSteps] = useState<Step[]>(() => {
@@ -143,10 +143,12 @@ export function useDuel(match: Match, settings: Settings, paused: boolean): Duel
       // A pass has nothing to show, so it only waits for the attack to land. Time spent thinking counts toward the pause.
       const rest = watching ? PACE[settings.pace] : settings.botDelay;
       const pause = mode === 'pause' || mode === 'skip' ? 0 : (move.t === 'pass' ? landing : rest * speedFactor(settings)) - (performance.now() - asked);
-      timer = window.setTimeout(() => push(move, decider, false, n, why), Math.max(0, pause));
+      // Let you finish reading what just popped up. At the quickest speeds, don't.
+      const reading = move.t === 'pass' || mode !== 'play' || !speedFactor(settings) || (watching && settings.pace === 'fast') ? 0 : (busy?.current ?? 0) - performance.now();
+      timer = window.setTimeout(() => push(move, decider, false, n, why), Math.max(0, pause, reading));
     });
     return () => { live = false; clearTimeout(timer); };
-  }, [state, decider, passing, setting, foe, near, watching, mode, waiting, settings, push, steps]);
+  }, [state, decider, passing, setting, foe, near, watching, mode, waiting, settings, push, steps, busy]);
 
   const view = useMemo(() => viewFor(state, ME, watching), [state, watching]);
   const seen = useRef(new WeakMap<GameEvent[], GameEvent[]>());

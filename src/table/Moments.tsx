@@ -2,32 +2,36 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameEvent, PlayerId } from '../engine';
 import { momentOf, type Moment, type Teller } from './describe';
 import type { Hit, Hurt } from './pieces';
+import { readTime } from './settings';
 
-const CALLOUT_GAP = 1100;
 const SHOWN = 1500;
+/** Further behind than this, and it's better to skip to now. */
+const BEHIND = 9000;
 
-export interface Toast { id: number; text: string; bad: boolean }
+export interface Toast { id: number; text: string; bad: boolean; ms: number }
+type Shown<K> = Extract<Moment, { kind: K }> & { id: number; ms: number };
 
-/** Callouts, banners and damage numbers, queued so none sits on top of another. */
-export function useMoments(history: GameEvent[][], t: Teller, me: PlayerId | null, speed: number, quiet = false) {
-  const [callout, setCallout] = useState<(Extract<Moment, { kind: 'callout' }> & { id: number }) | null>(null);
-  const [banner, setBanner] = useState<(Extract<Moment, { kind: 'banner' }> & { id: number }) | null>(null);
+/** Callouts, banners and damage numbers, queued so none sits on top of another or cuts it short. `busy` is told when the last one ends, so the bot can wait for you to read it. */
+export function useMoments(history: GameEvent[][], t: Teller, me: PlayerId | null, speed: number, quiet = false, busy?: { current: number }) {
+  const [callout, setCallout] = useState<Shown<'callout'> | null>(null);
+  const [banner, setBanner] = useState<Shown<'banner'> | null>(null);
   const [hits, setHits] = useState<Hit[]>([]);
   const [hurt, setHurt] = useState<[Hurt, Hurt]>([{ n: 0, grab: false }, { n: 0, grab: false }]);
   const [toast, setToast] = useState<Toast | null>(null);
   const seen = useRef(history.length > 1 ? history.length : 0);
   const id = useRef(0);
   const timers = useRef<number[]>([]);
-  const free = useRef({ next: 0, clear: 0 });
+  const free = useRef(0);
 
   const clear = useCallback(() => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
-    free.current = { next: 0, clear: 0 };
+    free.current = 0;
+    if (busy) busy.current = 0;
     setCallout(null);
     setBanner(null);
     setHits([]);
-  }, []);
+  }, [busy]);
   useEffect(() => clear, [clear]);
 
   useEffect(() => {
@@ -56,28 +60,30 @@ export function useMoments(history: GameEvent[][], t: Teller, me: PlayerId | nul
       const now = performance.now();
       const n = ++id.current;
       // Even at Instant speed a callout stays long enough to read.
-      const shown = SHOWN * Math.max(speed, 0.5);
-      if (free.current.next - now > 3000) { // Too far behind to be worth showing: skip to now.
+      const shown = readTime(m.kind === 'callout' ? `${m.text} ${m.sub}` : m.text, SHOWN) * Math.max(speed, 0.5);
+      if (free.current - now > BEHIND) {
         timers.current.forEach(clearTimeout);
         timers.current = [];
-        free.current = { next: now, clear: now };
+        free.current = now;
       }
-      const at = Math.max(now, m.kind === 'banner' ? free.current.clear : free.current.next);
+      const at = Math.max(now, free.current);
       later(() => {
-        if (m.kind === 'callout') { setCallout({ ...m, id: n }); setBanner(null); } else setBanner({ ...m, id: n });
+        if (m.kind === 'callout') { setCallout({ ...m, id: n, ms: shown }); setBanner(null); } else setBanner({ ...m, id: n, ms: shown });
       }, at - now);
       later(() => {
         setCallout((c) => (c?.id === n ? null : c));
         setBanner((b) => (b?.id === n ? null : b));
       }, at - now + shown);
-      free.current = { next: at + (m.kind === 'banner' ? shown : CALLOUT_GAP * Math.max(speed, 0.5)), clear: at + shown };
+      free.current = at + shown;
+      if (busy) busy.current = free.current;
     }
-  }, [history, t, me, speed, quiet, clear]);
+  }, [history, t, me, speed, quiet, clear, busy]);
 
   const say = useCallback((text: string, bad = false) => {
     const n = ++id.current;
-    setToast({ id: n, text, bad });
-    window.setTimeout(() => setToast((x) => (x?.id === n ? null : x)), bad ? 4000 : 2600);
+    const ms = readTime(text, bad ? 4000 : 2600);
+    setToast({ id: n, text, bad, ms });
+    window.setTimeout(() => setToast((x) => (x?.id === n ? null : x)), ms);
   }, []);
 
   return { callout, banner, hits, hurt, toast, say };

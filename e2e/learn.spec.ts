@@ -211,3 +211,50 @@ test('a word on a card opens the glossary', async ({ page }, info) => {
   await page.getByRole('searchbox').fill('rattle');
   await expect(page.locator('.glossary dt').first()).toContainText('Rattle');
 });
+
+test('pointing at cards in a lesson moves nothing but the cards', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.addInitScript(() => localStorage.setItem('mm.settings', JSON.stringify({ speed: 'normal', botDelay: 0 })));
+  await page.goto('/#/learn/chain-link');
+  await expect(page.locator('.side-me .card-btn[data-spot]')).toHaveCount(1); // The outline belongs to the card, so it turns with it.
+  await expect(page.locator('.spot')).toHaveCount(0);
+  await page.waitForTimeout(1200);
+  const look = () => page.evaluate(() => {
+    const c = document.querySelector('.coach')!.getBoundingClientRect();
+    const under = [...document.querySelectorAll('.side-me .card-btn, .tile:not(.empty)')].filter((x) => { const r = x.getBoundingClientRect(); return Math.min(r.right, c.right) - Math.max(r.left, c.left) > 1 && Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 1; });
+    return { still: [document.documentElement.scrollHeight, scrollY, c.left, c.top].join(), covered: under.length, picture: document.querySelector('.preview .card')?.getBoundingClientRect().top };
+  });
+  const before = await look();
+  expect(before.covered).toBe(0);
+  const tops = new Set<number>();
+  const spots = await page.evaluate(() => { const f = document.querySelector<HTMLElement>('.side-me .fan')!; const r = f.getBoundingClientRect(); return [...f.querySelectorAll<HTMLElement>('.fan-slot')].map((x) => [r.left + x.offsetLeft - f.offsetLeft + 18, r.bottom - 60] as const); });
+  for (const [x, y] of spots) {
+    await page.mouse.move(x, y);
+    await page.waitForTimeout(300);
+    const now = await look();
+    expect(now.still).toBe(before.still);
+    expect(now.covered).toBe(0);
+    tops.add(now.picture!);
+  }
+  expect(tops.size, 'the big card stays in one place').toBe(1);
+});
+
+test('the lesson box slides to its next place', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.addInitScript(() => localStorage.setItem('mm.settings', JSON.stringify({ speed: 'normal', botDelay: 0 })));
+  await page.goto('/#/learn/read-the-table');
+  await page.waitForTimeout(1200);
+  const path = await page.evaluate(async () => {
+    const at = () => { const r = document.querySelector('.coach')!.getBoundingClientRect(); return [r.left, r.top] as const; };
+    for (let k = 0; k < 6; k++) {
+      const from = at();
+      document.querySelector<HTMLElement>('.coach .big-btn')?.click();
+      const seen = new Set<string>();
+      for (let i = 0; i < 40; i++) { await new Promise(requestAnimationFrame); seen.add(at().map(Math.round).join()); }
+      const to = at();
+      if (Math.hypot(to[0] - from[0], to[1] - from[1]) > 60) return seen.size;
+    }
+    return 0;
+  });
+  expect(path).toBeGreaterThan(5);
+});

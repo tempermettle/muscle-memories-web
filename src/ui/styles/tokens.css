@@ -40,5 +40,5 @@ select { background: var(--card); border: 1px solid var(--line); border-radius: 
 .pill.warn { border-color: var(--warn); color: var(--warn); }
 .big-btn { background: var(--accent); color: var(--paper); border: 0; border-radius: 999px; padding: 10px 22px; font-weight: 600; letter-spacing: .04em; box-shadow: var(--shadow); }
 .big-btn.end { background: var(--go); }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sr { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (pointer: coarse) { button { min-height: 44px; } button.link, .card-btn, .tile, .pile { min-height: 0; } }

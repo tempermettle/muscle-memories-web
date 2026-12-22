@@ -332,7 +332,7 @@ test('on a small phone, the prompt, its button and your hand are always on scree
     }
     await step(page, n, press, () => press('.action-bar .big-btn')).catch((e: Error) => { if (!/Timeout|detached|not visible|not stable/i.test(e.message)) throw e; });
   }
-  expect(looks).toBeGreaterThan(10);
+  expect(looks).toBeGreaterThan(5); // A quick loss can end it early.
   expect(errors).toEqual([]);
 });
 
@@ -364,4 +364,37 @@ test('watching two bots: pause, step, back, skip, and your own duel is safe', as
   await page.goto('/#/play');
   await expect(page.getByRole('button', { name: 'Continue your duel' })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+for (const [hero, foe] of [['arielle-salt', 'drew-blood'], ['drew-blood', 'brie-auche']] as const) test(`the table holds still through a duel: ${hero}`, async ({ page }) => {
+  await open(page, 12, { coach: true }, [hero, foe]);
+  const seen = await page.evaluate(async () => {
+    const out: Record<string, string[]> = {};
+    let looks = 0;
+    const nap = () => new Promise((r) => setTimeout(r, 16));
+    const click = (sel: string, n = 0) => { const all = document.querySelectorAll<HTMLElement>(sel); all[n % all.length]?.click(); return all.length > 0; };
+    const look = () => {
+      if (document.querySelector('.sheet')) return;
+      looks++;
+      const add = (k: string, x: string) => { if (!(out[k] ??= []).includes(x)) out[k]!.push(x); };
+      for (const q of ['.side-opp', '.zones.theirs', '.stage', '.zones.mine', '.me-left', '.abilities']) {
+        const r = document.querySelector(q)!.getBoundingClientRect();
+        add(q, `${Math.round(r.top + scrollY)}+${Math.round(r.height)}`);
+      }
+      for (const q of ['.me-right', '.dz-fan']) add(q, String(Math.round(document.querySelector(q)!.getBoundingClientRect().height)));
+      add('page', String(document.documentElement.scrollHeight));
+    };
+    for (let n = 0; n < 400; n++) {
+      await nap();
+      look();
+      const sheet = document.querySelector('.sheet')?.textContent;
+      if (sheet?.includes('Rematch')) break;
+      if (sheet) { if (sheet.includes('Hold on')) click('.sheet-foot button'); else { click(".sheet-options button, .sheet-cards button:not([disabled]):not([aria-pressed='true'])", n); await nap(); click('.sheet .big-btn:not([disabled])'); } continue; }
+      if (/Your turn|Go again|^Block/.test(document.querySelector('.ab-title')!.textContent!) && n % 4) { click(".side-me [data-nav='hand']:not(.off)", n); await nap(); look(); }
+      if (!click('.action-bar .big-btn:not([disabled])')) click('.ab-buttons button');
+    }
+    return { out, looks };
+  });
+  expect(seen.looks).toBeGreaterThan(8);
+  for (const [part, sizes] of Object.entries(seen.out)) expect(sizes, part).toHaveLength(1);
 });
