@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type ReactNode } from 'react';
+import { createContext, memo, useContext, type CSSProperties, type ReactNode } from 'react';
 import { DATA, cardData, elementOf } from '../cards/library';
 import type { CardData, Element } from '../engine/types';
 
@@ -14,16 +14,20 @@ export function ElementIcon({ el }: { el: Element }) {
   return <span className="el-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: DATA.elements[el].icon }} />;
 }
 
-const terms = [...Object.keys(DATA.keywords), 'On hit', 'On connect'].sort((a, b) => b.length - a.length);
+const terms = [...Object.keys(DATA.keywords), 'On hit', 'On connect', 'Chain Link', 'Tether'].sort((a, b) => b.length - a.length);
 const TERM = new RegExp(`\\b(${terms.join('|')}|Guard Crush \\d)\\b|(◆)`, 'g');
 
-/** Card text with its keywords in bold. */
-export function RulesText({ text }: { text: string }): ReactNode {
+/** Opens the glossary at a word. Null where words can't be tapped, such as inside a card that is a button. */
+export const Glossary = createContext<((word: string) => void) | null>(null);
+
+/** Card text with its keywords in bold. With `linked`, tapping one explains it. */
+export function RulesText({ text, linked = false }: { text: string; linked?: boolean }): ReactNode {
+  const open = useContext(Glossary);
   const out: ReactNode[] = [];
   let at = 0;
   for (const m of text.matchAll(TERM)) {
     if (m.index > at) out.push(text.slice(at, m.index));
-    out.push(<b key={m.index}>{m[0]}</b>);
+    out.push(linked && open ? <button key={m.index} type="button" className="kw" onClick={(e) => { e.stopPropagation(); open(m[0]); }}>{m[0]}</button> : <b key={m.index}>{m[0]}</b>);
     at = m.index + m[0].length;
   }
   out.push(text.slice(at));
@@ -44,33 +48,33 @@ export function cardLabel(c: CardData): string {
   ].filter(Boolean).map((x) => x.replace(/\.$/, '')).join('. ');
 }
 
-export const CardFace = memo(function CardFace({ id }: { id: string }) {
+export const CardFace = memo(function CardFace({ id, linked = false }: { id: string; linked?: boolean }) {
   const c = cardData(id);
   const [first, ...rest] = c.typeLine.split(' ');
   return (
     <div className="cw">
-      <div className="card" style={{ '--el': elementColour(c.element) } as CSSProperties} aria-hidden="true">
+      <div className="card" style={{ '--el': elementColour(c.element) } as CSSProperties} aria-hidden={!linked}>
         <div className="head">
           <span className="icons">{c.icons.map((e, i) => <ElementIcon key={i} el={e} />)}</span>
-          <span className="name">{c.name}</span>
+          <span className="name" data-part="name">{c.name}</span>
         </div>
         <div className="cost">
-          {Array.from({ length: c.recovery }, (_, i) => <span key={`r${i}`} className="pip rec">R</span>)}
-          {c.startupPips.map((p, i) => <span key={i} className="pip" style={{ '--pip': PIP[elementOf(p)] } as CSSProperties}>{p}</span>)}
+          {Array.from({ length: c.recovery }, (_, i) => <span key={`r${i}`} className="pip rec" data-part="recovery">R</span>)}
+          {c.startupPips.map((p, i) => <span key={i} className="pip" data-part="cost" style={{ '--pip': PIP[elementOf(p)] } as CSSProperties}>{p}</span>)}
           {c.startup === 0 && <span className="pip zero">0</span>}
         </div>
         <div className="art" style={c.art ? { backgroundImage: `url(${c.art})` } : undefined}>
           {!c.art && <span className="wm">{c.icons.map((e, i) => <ElementIcon key={i} el={e} />)}</span>}
         </div>
-        <div className="text">
-          {c.text.map((t) => <p key={t}><RulesText text={t} /></p>)}
-          {c.memoryAbility && <p className="mem"><RulesText text={c.memoryAbility} /></p>}
+        <div className="text" data-part="text">
+          {c.text.map((t) => <p key={t}><RulesText text={t} linked={linked} /></p>)}
+          {c.memoryAbility && <p className="mem"><RulesText text={c.memoryAbility} linked={linked} /></p>}
         </div>
         {c.memoryAbility && <span className="live">◆</span>}
         <div className="foot">
-          <span className="atk">{c.atk ?? ''}</span>
+          <span className="atk" data-part="atk">{c.atk ?? ''}</span>
           <span className="type"><span className="cls">{first} </span>{rest.join(' ')}</span>
-          <span className="def">{c.def}</span>
+          <span className="def" data-part="def">{c.def}</span>
         </div>
       </div>
     </div>

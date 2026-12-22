@@ -8,10 +8,10 @@ async function open(page: Page, seed: number, settings: Record<string, unknown> 
   await page.addInitScript(([s, h, set, b]) => {
     if (sessionStorage.getItem('ready')) return;
     sessionStorage.setItem('ready', '1');
-    localStorage.setItem('mm.settings', JSON.stringify({ speed: 'instant', botDelay: 0, ...(set as object) }));
+    localStorage.setItem('mm.settings', JSON.stringify({ speed: 'instant', botDelay: 0, coach: false, ...(set as object) }));
     localStorage.setItem('mm.duel', JSON.stringify({ cfg: { seed: s, format: 'memento', heroes: h, arena: true }, bot: b, moves: [] }));
   }, [seed, heroes, settings, bot] as const);
-  await page.goto('/');
+  await page.goto('/#/play');
   await page.getByRole('button', { name: 'Continue your duel' }).click();
   return errors;
 }
@@ -187,6 +187,7 @@ test('a refresh brings the duel back', async ({ page }) => {
   await page.waitForTimeout(400);
   const look = () => page.evaluate(() => [...document.querySelectorAll('.portrait-hp, .pile-n, .zone-head b')].map((e) => e.textContent).join(','));
   const before = await look();
+  await page.goto('/#/play');
   await page.reload();
   await page.getByRole('button', { name: 'Continue your duel' }).click();
   await expect.poll(look).toBe(before);

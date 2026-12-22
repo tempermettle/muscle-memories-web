@@ -5,9 +5,10 @@ export interface Line { side: 'me' | 'opp' | 'sys'; verb: string; text: string; 
 
 /** Words for what happened, from your side of the table. */
 export class Teller {
-  constructor(private s: Pick<State, 'cards' | 'players'>, private me: PlayerId) {}
+  /** When both sides play the same hero, `rival` tells them apart. */
+  constructor(private s: Pick<State, 'cards' | 'players'>, private me: PlayerId, private rival = '') {}
 
-  who(p: PlayerId): string { return p === this.me ? 'You' : heroData(this.s.players[p].hero).name.split(' ')[0]!; }
+  who(p: PlayerId): string { return p === this.me ? 'You' : this.rival && this.s.players[0].hero === this.s.players[1].hero ? this.rival : heroData(this.s.players[p].hero).name.split(' ')[0]!; }
   whose(p: PlayerId): string { return p === this.me ? 'your' : `${this.who(p)}'s`; }
   /** "You play", "Drew plays". */
   does(p: PlayerId, verb: string): string { return `${this.who(p)} ${p === this.me ? verb : /(ch|sh|s|x|go)$/.test(verb) ? `${verb}es` : `${verb}s`}`; }

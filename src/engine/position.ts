@@ -14,10 +14,10 @@ export interface Side {
 }
 
 /**
- * A duel set up mid-game, with player 0 to move, standing, on their own turn.
+ * A duel set up mid-game, with the active player standing in their main phase.
  * Lessons and tests start from these: the same engine, just a chosen position.
  */
-export function position(cfg: Omit<DuelConfig, 'decks'>, sides: [Side, Side]): State {
+export function position(cfg: Omit<DuelConfig, 'decks'>, sides: [Side, Side], active: PlayerId = 0): State {
   const s = newDuel({ ...cfg, first: 0 }).state;
   const cards: State['cards'] = {};
   let n = 0;
@@ -39,11 +39,11 @@ export function position(cfg: Omit<DuelConfig, 'decks'>, sides: [Side, Side]): S
     P.list = [...P.hand, ...P.memory, ...P.deck, ...P.grave, ...P.wall.map((w) => w.uid)].map((u) => cards[u]!.id);
     P.mettle = side.mettle ?? P.mettle;
     P.blade = side.blade ?? P.blade;
-    P.stood = p === 0;
+    P.stood = p === active;
   });
   // Turn 3, so nothing about the first turn applies.
   return {
-    ...s, cards, turn: 3, active: 0, phase: 'main', tasks: [], decision: { kind: 'main', p: 0 },
+    ...s, cards, turn: 3, active, phase: 'main', tasks: [], decision: { kind: 'main', p: active },
     mettleAtTurn: [s.players[0].mettle, s.players[1].mettle],
   };
 }

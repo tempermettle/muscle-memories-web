@@ -6,10 +6,12 @@ export interface Settings {
   /** When to ask you about responding: when it matters, every time, or never. */
   windows: 'smart' | 'every' | 'never';
   botDelay: number;
+  /** Point out options during duels, and check before costly choices. */
+  coach: boolean;
 }
 
 const KEY = 'mm.settings';
-const DEFAULTS: Settings = { theme: 'system', speed: 'normal', windows: 'smart', botDelay: 600 };
+const DEFAULTS: Settings = { theme: 'system', speed: 'normal', windows: 'smart', botDelay: 600, coach: true };
 
 export function readStore<T>(key: string): T | null {
   try {

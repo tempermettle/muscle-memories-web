@@ -1,0 +1,365 @@
+import type { Lesson } from './types';
+
+/**
+ * Every lesson, as data. Numbers in {braces} are read from the rules and cards
+ * when the lesson is shown, and `needs` says which ones it was built around.
+ * `solve` is a worked answer that a test plays on the real engine.
+ */
+export const LESSONS: Lesson[] = [
+  /* ------------------------------------------------------------ quick guide */
+  {
+    id: 'first-hit', section: 'quick', title: 'Land a hit', why: 'This is a fighting game played with cards. Start with the good part.',
+    recap: 'That is the whole game in one move: play an attack, and whatever they fail to block comes off their Mettle.',
+    needs: { 'gale-strike.atk': 7, 'gale-strike.startup': 2 },
+    scenes: [{
+      you: { hand: ['gale-strike', 'slip-wind', 'tailspin'], deck: ['swoop'] },
+      them: { mettle: 7, deck: ['swoop'] },
+      steps: [{ ask: 'They are one good hit from losing. Tap Gale Strike, then press Attack.', until: { when: 'win' }, point: 'card:gale-strike', fail: [{ on: { when: 'endTurn' }, text: 'You ended your turn without swinging. Give it another go.' }] }],
+      solve: [{ play: 'gale-strike' }],
+    }],
+  },
+  {
+    id: 'mettle', section: 'quick', title: 'How you win', why: 'Everything comes down to one number.',
+    recap: 'Get their Mettle to zero before they get yours there. That is a knockout.',
+    needs: { mettle: 18, 'hilt-bash.atk': 5 },
+    scenes: [{
+      turn: 'them',
+      you: { hand: ['iron-strike', 'twin-edge', 'dead-weight'], deck: ['swoop'] },
+      them: { hand: ['hilt-bash', 'whetstone'], deck: ['swoop'] },
+      script: { main: [{ play: 'hilt-bash' }] },
+      steps: [
+        { say: 'This is your Mettle: your health. You start on {mettle}, and at zero you are knocked out.', point: 'yourMettle' },
+        { say: 'Hardly anything gives Mettle back, so every point counts.', point: 'yourMettle' },
+        { ask: 'Here comes an attack for {hilt-bash.atk}. Block with cards from your hand, or take it and watch your Mettle drop.', until: { when: 'attackDone', by: 'them' }, point: 'bar' },
+      ],
+      solve: [{ block: [] }],
+    }],
+  },
+  {
+    id: 'three-jobs', section: 'quick', title: 'One card, three jobs', why: 'No card is ever dead weight.',
+    recap: 'A move, a resource or a block. Which one each card should be is the decision you make all game.',
+    needs: { 'iron-strike.startup': 2, 'hilt-bash.atk': 5 },
+    scenes: [{
+      you: { hand: ['iron-strike', 'whetstone', 'dead-weight', 'twin-edge'], deck: ['anvil-guard', 'gale-strike', 'swoop', 'flyby', 'plunge'] },
+      them: { hand: ['hilt-bash', 'anvil-guard'], deck: ['swoop', 'flyby'] },
+      script: { main: [{ play: 'hilt-bash' }] },
+      steps: [
+        { ask: 'Job one: a move. Attack with Iron Strike. Watch what pays for it.', until: { when: 'attackDone', by: 'you' }, point: 'card:iron-strike', only: true },
+        { say: 'Job two: a resource. The cards you pitched to pay for it went to your Memory, not the bin. You will spend them again.', point: 'yourMemory' },
+        { ask: 'Now end your turn.', until: { when: 'endTurn' }, point: 'bar', only: true },
+        { ask: 'Job three: a block. Tap cards in your hand to stop this attack. The blue number is what each one stops.', until: { when: 'attackDone', by: 'them' }, point: 'hand' },
+      ],
+      solve: [{ play: 'iron-strike', pitch: ['whetstone', 'dead-weight'] }, { end: true }, { block: ['twin-edge', 'anvil-guard'] }],
+    }],
+  },
+  {
+    id: 'one-turn', section: 'quick', title: 'One turn, start to finish', why: 'Every turn has the same shape.',
+    recap: 'Stand up, play your cards, draw back up to {grasp}. That is a turn.',
+    needs: { grasp: 6 },
+    scenes: [{
+      you: { hand: ['twin-edge', 'whetstone', 'anvil-guard', 'iron-strike'], deck: ['gale-strike', 'swoop', 'flyby', 'plunge', 'tailspin', 'slip-wind'] },
+      them: { deck: ['swoop', 'flyby'] },
+      steps: [
+        { say: 'Start, Main, End. At the start your fighter stands up. In Main you play cards. At the end you draw.', point: 'phases' },
+        { ask: 'You are in Main. Attack with anything you like.', until: { when: 'attackDone', by: 'you' }, point: 'hand' },
+        { ask: 'Attacking tires your fighter out for the turn. End it, and watch your hand fill back up to {grasp}.', until: { when: 'yourTurn' }, point: 'bar' },
+      ],
+      solve: [{ play: 'twin-edge' }, { end: true }],
+    }],
+  },
+
+  /* ----------------------------------------------------------------- basics */
+  {
+    id: 'block', section: 'basics', title: 'Block with your hand', why: 'Your hand is your health bar’s best friend.',
+    recap: 'Add up the DEF of your blockers. Meet the attack’s ATK and nothing gets through. Two ordinary cards stop an ordinary attack.',
+    needs: { 'gale-strike.atk': 7, 'dead-weight.def': 4, 'iron-strike.def': 3, 'twin-edge.def': 3 },
+    scenes: [{
+      turn: 'them',
+      you: { hand: ['iron-strike', 'dead-weight', 'twin-edge', 'hilt-bash'], deck: ['swoop'] },
+      them: { hand: ['gale-strike', 'slip-wind', 'tailspin'], deck: ['swoop'] },
+      script: { main: [{ play: 'gale-strike' }] },
+      steps: [
+        { say: 'An attack is coming. Any card in your hand can block, whatever else it does. Its DEF is the blue number.', point: 'hand' },
+        { say: 'Blockers go to your graveyard, so use as few as you can.', point: 'hand' },
+        {
+          ask: 'Stop all {gale-strike.atk}. The button tells you what will happen before you commit.', until: { when: 'attackDone', by: 'them', full: true }, point: 'hand',
+          fail: [{ on: { when: 'attackDone', by: 'them', full: false }, text: 'Some of it got through. Look for blue numbers that add up to {gale-strike.atk} or more.' }],
+        },
+      ],
+      solve: [{ block: ['iron-strike', 'dead-weight'] }],
+    }],
+  },
+  {
+    id: 'read-a-card', section: 'basics', title: 'Reading a card', why: 'Five spots on a card tell you everything.',
+    recap: 'Red hits, blue blocks, round pips are what you pitch, square pips go back under your deck.',
+    needs: { 'flyby.atk': 7, 'flyby.def': 3, 'flyby.startup': 2, 'flyby.recovery': 1 },
+    scenes: [{
+      you: { hand: ['flyby'] }, them: {}, solve: [],
+      steps: [
+        { tap: 'atk', card: 'flyby', ask: 'How hard does it hit? Tap its ATK.', right: 'ATK, in red. This one swings for {flyby.atk}.' },
+        { tap: 'def', card: 'flyby', ask: 'How much does it stop when you block with it? Tap its DEF.', right: 'DEF, in blue. It stops {flyby.def}.' },
+        { tap: 'cost', card: 'flyby', ask: 'What does it cost to play? Tap its Startup, the round pips.', right: 'Startup. Pitch one card of that element for each pip.' },
+        { tap: 'recovery', card: 'flyby', ask: 'It also has a square grey pip. Tap it.', right: 'Recovery. That many Memory cards go back under your deck.' },
+        { tap: 'text', card: 'flyby', ask: 'Last one. Tap what it does when it lands.', right: '“On connect” means it was hit or blocked. “On hit” means damage got through.' },
+      ],
+    }],
+  },
+  {
+    id: 'paying', section: 'basics', title: 'Paying for a card', why: 'Big moves cost cards, but the cards come back.',
+    recap: 'Startup: pitch cards into Memory. Recovery: send Memory cards back under your deck, and the ones you just pitched count.',
+    needs: { 'gale-strike.startup': 2, 'plunge.startup': 2, 'plunge.recovery': 1 },
+    scenes: [
+      {
+        you: { hand: ['gale-strike', 'slip-wind', 'tailspin', 'iron-strike', 'twin-edge'], deck: ['swoop'] },
+        them: { deck: ['swoop'] },
+        steps: [
+          { say: 'Gale Strike costs {gale-strike.startup} Air. You pay by pitching that many Air cards from your hand.', point: 'card:gale-strike' },
+          { ask: 'Tap it. The cheapest payment is picked for you, in gold. Tap other cards to change it, then attack.', until: { when: 'attackDone', by: 'you' }, point: 'card:gale-strike', only: true },
+          { say: 'The pitched cards are in your Memory now, face up where everyone can see. Memory pays for your strongest tricks later.', point: 'yourMemory' },
+        ],
+        solve: [{ play: 'gale-strike' }],
+      },
+      {
+        you: { hand: ['plunge', 'whetstone', 'dead-weight', 'anvil-guard'], deck: ['swoop'] },
+        them: { deck: ['swoop'] },
+        steps: [
+          { say: 'Plunge has a square R pip as well: Recovery. After you pitch, {plunge.recovery} card goes from Memory back under your deck.', point: 'card:plunge' },
+          { ask: 'Play it. The card marked with an R is the one that goes back.', until: { when: 'attackDone', by: 'you' }, point: 'card:plunge', only: true },
+        ],
+        solve: [{ play: 'plunge' }],
+      },
+    ],
+  },
+  {
+    id: 'your-turn', section: 'basics', title: 'Your turn', why: 'One attack a turn, unless you find a way to stand up again.',
+    recap: 'A stood fighter can play one attack or Action. That rests them until your next turn, or until something stands them up.',
+    needs: { 'hilt-bash.startup': 1 },
+    scenes: [{
+      you: { hand: ['iron-strike', 'whetstone', 'dead-weight', 'twin-edge', 'anvil-guard'], deck: ['gale-strike', 'swoop', 'flyby', 'plunge', 'tailspin', 'slip-wind'] },
+      them: { deck: ['swoop', 'flyby'] },
+      steps: [
+        { say: 'A green light means your fighter is standing and ready.', point: 'stand' },
+        { ask: 'Attack with anything, and watch the light.', until: { when: 'attackDone', by: 'you' }, point: 'hand' },
+        { say: 'Rested. Try another attack now and the table will tell you why not. It always will.', point: 'stand' },
+        { ask: 'End your turn. You stand again when it comes back round.', until: { when: 'yourTurn' }, point: 'bar', only: false },
+      ],
+      solve: [{ play: 'iron-strike' }, { end: true }],
+    }],
+  },
+  {
+    id: 'on-hit', section: 'basics', title: 'Half a block', why: 'Some attacks only need to touch you.',
+    recap: 'Blocking part of an attack only saves damage. To stop an “on hit” effect, block every last point.',
+    needs: { 'swoop.atk': 5, 'gale-strike.def': 3, 'hilt-bash.def': 3, 'swoop.def': 2 },
+    scenes: [{
+      turn: 'them',
+      you: { hand: ['hilt-bash', 'gale-strike', 'swoop'], deck: ['flyby'] },
+      them: { hand: ['swoop', 'tailspin'], deck: ['flyby'] },
+      script: { main: [{ play: 'swoop' }] },
+      steps: [
+        { say: 'Swoop is only {swoop.atk} ATK, but look at its text: on hit, their next attack hits harder.', point: 'theirSide' },
+        { say: '“On hit” means any damage at all. One point through is enough.' },
+        {
+          ask: 'Shut it down completely.', until: { when: 'attackDone', by: 'them', full: true }, point: 'hand',
+          fail: [{ on: { when: 'attackDone', by: 'them', full: false }, text: 'A little damage got in, so the effect went off too. Block the whole {swoop.atk}.' }],
+        },
+      ],
+      solve: [{ block: ['hilt-bash', 'gale-strike'] }],
+    }],
+  },
+  {
+    id: 'the-wall', section: 'basics', title: 'Set a card in your wall', why: 'A free extra card, every single turn.',
+    recap: 'Your wall holds up to {wall} cards, face down. They play like hand cards, but they can’t block or be pitched. Set one every turn you can.',
+    needs: { wall: 4, 'iron-strike.startup': 2 }, teachesSet: true,
+    scenes: [{
+      you: { hand: ['iron-strike', 'whetstone', 'dead-weight'], deck: ['twin-edge', 'anvil-guard', 'hilt-bash', 'scabbard-draw', 'gale-strike', 'swoop', 'flyby'] },
+      them: { deck: ['swoop', 'flyby'] },
+      steps: [
+        { say: 'You draw back up at the end of your turn anyway. So a card you tuck away first is a card you gain.', point: 'yourWall' },
+        { ask: 'End your turn.', until: { when: 'endTurn' }, point: 'bar', only: true },
+        { ask: 'Before you draw, you may set one card face down. Set Iron Strike.', until: { when: 'set' }, point: 'card:iron-strike', only: true },
+        { ask: 'They have no idea what it is. When your turn comes back, attack with it straight from your wall.', until: { when: 'play', card: 'iron-strike', from: 'wall' }, point: 'yourWall', only: true },
+      ],
+      solve: [{ end: true }, { set: 'iron-strike' }, { play: 'iron-strike', from: 'wall' }],
+    }],
+  },
+  {
+    id: 'draw-up', section: 'basics', title: 'Spend your hand', why: 'Holding back on your own turn is usually a mistake.',
+    recap: 'On your turn, spend freely: you draw back up to {grasp}. On theirs, every card you block with is one you won’t have next turn.',
+    needs: { grasp: 6 },
+    scenes: [{
+      you: { hand: ['gale-strike', 'iron-strike', 'slip-wind', 'tailspin', 'whetstone', 'dead-weight'], deck: ['swoop', 'flyby', 'plunge', 'twin-edge', 'hilt-bash', 'anvil-guard'] },
+      them: { deck: ['swoop', 'flyby'] },
+      steps: [
+        { ask: 'You have a full hand of {grasp}. Attack, and spend cards to do it.', until: { when: 'attackDone', by: 'you' }, point: 'hand' },
+        { ask: 'Half your hand is gone. Now end your turn.', until: { when: 'yourTurn' }, point: 'bar' },
+        { say: 'Back to {grasp}. Those cards cost you nothing, so a turn without an attack is a turn wasted.', point: 'hand' },
+      ],
+      solve: [{ play: 'gale-strike', pitch: ['slip-wind', 'tailspin'] }, { end: true }],
+    }],
+  },
+  {
+    id: 'graduation-1', section: 'basics', title: 'Graduation: the dummy', why: 'Your first whole duel. The dummy never swings and never blocks.',
+    recap: 'You can play a full duel. Next: strings, traps and Arielle’s real toys.',
+    needs: { mettle: 18, wall: 4 }, teachesSet: true,
+    duel: { hero: 'arielle-salt', foe: 'passive', gear: false, undo: true, coach: true },
+  },
+
+  /* --------------------------------------------------------------- advanced */
+  {
+    id: 'chain-link', section: 'advanced', title: 'Chain Links', why: 'One attack is a poke. Two is a combo.',
+    recap: 'After an attack connects, pay {chainLink} Memory to stand and go again. It is dear, so make the next hit count.',
+    needs: { chainLink: 3, 'swoop.atk': 5, 'gale-strike.atk': 7 }, windows: 'never',
+    scenes: [{
+      you: { hand: ['swoop', 'gale-strike', 'slip-wind', 'tailspin', 'lift-off'], memory: ['flyby', 'whirl-cut', 'freefall'], deck: ['plunge', 'hilt-bash'] },
+      them: { mettle: 17, deck: ['swoop'] },
+      steps: [
+        { ask: 'Open with Swoop. It is small, but it makes your next attack stronger.', until: { when: 'attackDone', by: 'you' }, point: 'card:swoop', only: true },
+        { say: 'You are rested, but Swoop connected. That opens a Chain Link: {chainLink} Memory to stand up again.', point: 'yourMemory' },
+        { ask: 'Press Chain Link.', until: { when: 'chainLink' }, point: 'bar', only: true },
+        { ask: 'Now Gale Strike. Swoop powered it up, and landing a hit this turn powers it up again.', until: { when: 'win' }, point: 'card:gale-strike', only: true },
+      ],
+      solve: [{ play: 'swoop', pitch: ['lift-off'] }, { chain: true }, { play: 'gale-strike' }],
+    }],
+  },
+  {
+    id: 'the-stack', section: 'advanced', title: 'Instants and Reactions', why: 'The fight goes on after the attack is declared.',
+    recap: 'Instants work any time and can’t be answered. Reactions answer something, and the last one played resolves first. Slip Wind and Dead Weight only stop Actions, so for now they are blockers.',
+    needs: { 'whetstone.startup': 0, 'swoop.atk': 5, 'plunge.atk': 6, 'ground-brace.def': 4, 'hilt-bash.def': 3, 'swoop.def': 2 }, windows: 'smart',
+    scenes: [
+      {
+        you: { hand: ['whetstone', 'swoop', 'slip-wind'], deck: ['flyby'] },
+        them: { mettle: 7, deck: ['swoop'] },
+        steps: [
+          { ask: 'Swoop alone won’t finish this. Whetstone is an Instant: play it first and it takes effect at once.', until: { when: 'play', card: 'whetstone' }, point: 'card:whetstone', only: true },
+          { ask: 'Now swing.', until: { when: 'win' }, point: 'card:swoop', fail: [{ on: { when: 'endTurn' }, text: 'You had them. Play Whetstone, then attack.' }] },
+        ],
+        solve: [{ play: 'whetstone' }, { play: 'swoop' }],
+      },
+      {
+        you: { hand: ['slip-wind', 'swoop', 'thermal', 'tailspin'], deck: ['flyby'] },
+        them: { hand: ['hilt-bash', 'swoop'], deck: ['flyby'] },
+        script: { block: [{ block: ['hilt-bash', 'swoop'] }] },
+        steps: [
+          { ask: 'Attack with Swoop. They are going to block all of it.', until: { when: 'play', card: 'swoop' }, point: 'card:swoop', only: true },
+          { ask: 'Blocked, but not over. Thermal is an Attack Reaction: only the attacker can play it. Answer their block.', until: { when: 'answer', card: 'thermal' }, point: 'card:thermal', only: true },
+          { ask: 'It is on the stack. Pass, and everything resolves from the top down.', until: { when: 'attackDone', by: 'you', full: false }, point: 'exchange' },
+        ],
+        solve: [{ play: 'swoop', pitch: ['slip-wind'] }, { play: 'thermal', pitch: ['tailspin'] }],
+      },
+      {
+        turn: 'them',
+        you: { hand: ['ground-brace', 'hilt-bash', 'whetstone'], deck: ['flyby'] },
+        them: { hand: ['plunge', 'anvil-guard', 'dead-weight'], deck: ['flyby'] },
+        script: { main: [{ play: 'plunge' }] },
+        steps: [
+          { say: 'Your turn to defend. Plunge has Guard Crush: only one card can block it.', point: 'theirSide' },
+          { say: 'But a Defence Reaction isn’t a blocker. You play it after blocks, for its Startup, and its DEF is added on.', point: 'card:ground-brace' },
+          {
+            ask: 'Block with one card, then answer with Ground Brace, and stop all {plunge.atk}.', until: { when: 'attackDone', by: 'them', full: true }, point: 'hand',
+            fail: [{ on: { when: 'attackDone', by: 'them', full: false }, text: 'Close. Keep Ground Brace and an Earth card to pitch for it, and block with Hilt Bash.' }],
+          },
+        ],
+        solve: [{ block: ['hilt-bash'] }, { play: 'ground-brace', pitch: ['whetstone'] }],
+      },
+    ],
+  },
+  {
+    id: 'memory-abilities', section: 'advanced', title: 'Cards that wait in Memory', why: 'Some cards are worth pitching on purpose.',
+    recap: 'A ◆ ability works from Memory. Pay the pips shown, use it, and the card is gone. Everyone can see it coming.',
+    needs: { 'swoop.atk': 5, 'hilt-bash.def': 3, 'swoop.def': 2 }, windows: 'smart',
+    scenes: [{
+      you: { hand: ['slip-wind', 'swoop', 'tailspin'], memory: ['spiral-rend'], deck: ['flyby'] },
+      them: { hand: ['hilt-bash', 'swoop'], deck: ['flyby'] },
+      script: { block: [{ block: ['hilt-bash', 'swoop'] }] },
+      steps: [
+        { say: 'Spiral Rend is in your Memory, marked ◆. While you are attacking, it can add to your attack from there.', point: 'card:spiral-rend' },
+        { ask: 'Attack with Swoop and let them block it.', until: { when: 'play', card: 'swoop' }, point: 'card:swoop', only: true },
+        { ask: 'Now use Spiral Rend from your Memory.', until: { when: 'answer', card: 'spiral-rend' }, point: 'card:spiral-rend', only: true },
+        { ask: 'Pass to let it resolve.', until: { when: 'attackDone', by: 'you', full: false }, point: 'exchange' },
+      ],
+      solve: [{ play: 'swoop', pitch: ['slip-wind'] }, { memory: 'spiral-rend', pitch: ['tailspin'] }],
+    }],
+  },
+  {
+    id: 'read-the-table', section: 'advanced', title: 'Read their side', why: 'They can’t hide how many cards they have left.',
+    recap: 'Their hand count is how much they can block. Their Memory is what they can pay for. Their wall is what they might be hiding.',
+    needs: { 'full-weight.atk': 8, 'hilt-bash.atk': 5, 'anvil-guard.def': 6 }, windows: 'never',
+    scenes: [{
+      you: { hand: ['hilt-bash', 'full-weight', 'whetstone', 'dead-weight', 'anvil-guard'], deck: ['flyby'] },
+      them: { hand: ['anvil-guard'], mettle: 2, deck: ['flyby'] },
+      script: { block: [{ block: ['anvil-guard'] }] },
+      steps: [
+        { say: 'One card in hand and nothing in the wall. So one blocker, at most.', point: 'theirSide' },
+        { say: 'The best blocker in this deck is Anvil Guard, with {anvil-guard.def} DEF. Plan for that.', point: 'theirSide' },
+        {
+          ask: 'They are nearly out. You get one attack: pick the one that wins whatever they are holding.', until: { when: 'win' }, point: 'hand',
+          fail: [
+            { on: { when: 'attackDone', by: 'you', full: true }, text: 'They had the big block. Which attack beats {anvil-guard.def}?' },
+            { on: { when: 'endTurn' }, text: 'They were one hit away. Look at how little they can block with.' },
+          ],
+        },
+      ],
+      solve: [{ play: 'full-weight', pitch: ['whetstone', 'dead-weight', 'anvil-guard'] }],
+    }],
+  },
+  {
+    id: 'arielle', section: 'advanced', title: 'Arielle’s gear', why: 'Time to take the training weights off.',
+    recap: 'Attack, Anchor, attack again. Refuel when the tank is empty, keep your blades, and save {super} Memory for a super.',
+    needs: { super: 3, 'gale-strike.atk': 7 }, windows: 'never',
+    scenes: [
+      {
+        gear: true,
+        you: { hand: ['gale-strike', 'iron-strike', 'slip-wind', 'tailspin', 'whetstone', 'dead-weight'], wall: ['flyby', 'swoop'], blade: true, deck: ['plunge', 'hilt-bash'] },
+        them: { deck: ['swoop'] },
+        steps: [
+          { say: 'Arielle’s wall is her gas tank. Anchor vents one card from it, under your deck, and stands her up. No Memory needed.', point: 'abilities' },
+          { ask: 'Her simple line is Strike, Anchor, Strike. Start with Gale Strike.', until: { when: 'attackDone', by: 'you' }, point: 'card:gale-strike', only: true },
+          { ask: 'Anchor!', until: { when: 'ability', id: 'anchor' }, point: 'abilities', only: true },
+          { ask: 'And Iron Strike.', until: { when: 'attackDone', by: 'you' }, point: 'card:iron-strike', only: true },
+        ],
+        solve: [{ play: 'gale-strike', pitch: ['slip-wind', 'tailspin'] }, { ability: 'anchor', wall: ['flyby'] }, { play: 'iron-strike' }],
+      },
+      {
+        gear: true,
+        you: { hand: ['gale-strike', 'slip-wind', 'tailspin'], wall: ['flyby', 'swoop'], blade: true, deck: ['plunge', 'hilt-bash'] },
+        them: { hand: ['iron-strike', 'twin-edge', 'hilt-bash'], deck: ['swoop'] },
+        script: { block: [{ block: ['iron-strike', 'twin-edge', 'hilt-bash'] }] },
+        steps: [
+          { say: 'Her blades add one to every attack. A full block knocks them away.', point: 'blade' },
+          { ask: 'Attack, and see it happen.', until: { when: 'attackDone', by: 'you' }, point: 'card:gale-strike', only: true },
+          { ask: 'Swap Blades vents one card to get them back.', until: { when: 'ability', id: 'swap-blades' }, point: 'abilities', only: true },
+          { say: 'Refuel is her other button: an Action that sets up to two cards in your wall and fixes your blades. Use it when the tank runs dry.', point: 'abilities' },
+        ],
+        solve: [{ play: 'gale-strike' }, { ability: 'swap-blades', wall: ['flyby'] }],
+      },
+      {
+        gear: true,
+        you: { hand: ['tailspin'], memory: ['iron-strike', 'plunge', 'hilt-bash'], wall: ['flyby', 'swoop'], blade: true, deck: ['whetstone'] },
+        them: { mettle: 11, deck: ['swoop'] },
+        steps: [
+          { say: 'Supers cost {super} Memory. Cyclone Cut hits harder for every wall card you vent into it.', point: 'abilities' },
+          {
+            ask: 'Finish it. Pick Cyclone Cut, tap both wall cards, and let go.', until: { when: 'win' }, point: 'abilities',
+            fail: [{ on: { when: 'attackDone', by: 'you' }, text: 'Not quite enough. Vent both wall cards into it.' }, { on: { when: 'endTurn' }, text: 'Your super was ready. Try Cyclone Cut.' }],
+          },
+        ],
+        solve: [{ super: 'cyclone-cut', wall: ['flyby', 'swoop'] }],
+      },
+    ],
+  },
+  {
+    id: 'graduation-2', section: 'advanced', title: 'Graduation: Timmy', why: 'A real opponent. He plays Drew Blood, and he swings big.',
+    recap: 'You beat a real opponent. Timmy wants a rematch, and he always will.',
+    needs: {}, windows: 'smart', teachesSet: true,
+    duel: { hero: 'drew-blood', foe: 'timmy', gear: true, undo: true, coach: true },
+  },
+  {
+    id: 'graduation-3', section: 'advanced', title: 'Graduation: Johnny', why: 'No undo this time. Johnny has a plan, so have a better one.',
+    recap: 'That is everything we can teach you here. Go and find your own strings.',
+    needs: {}, windows: 'smart', teachesSet: true,
+    duel: { hero: 'drew-blood', foe: 'johnny', gear: true, undo: false, coach: false },
+  },
+];
+
+export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id);
+export const nextLesson = (id: string): Lesson | undefined => LESSONS[LESSONS.findIndex((l) => l.id === id) + 1];

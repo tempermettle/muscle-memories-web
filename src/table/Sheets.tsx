@@ -4,6 +4,7 @@ import { cardData, heroData } from '../cards/library';
 import type { ChoiceKey, Decision, Uid, View } from '../engine';
 import { cardLabel, CardFace, RulesText } from '../ui/CardFace';
 
+import { plain } from '../learn/glossary';
 import type { Hover } from './pieces';
 import type { Teller } from './describe';
 
@@ -88,19 +89,18 @@ export function Browse({ title, ids, onClose, onHover }: { title: string; ids: s
   return (
     <Sheet title={title} onClose={() => { onHover(null); onClose(); }}>
       <p className="dim">{ids.length ? `${ids.length} cards. Everyone can see these.` : 'Empty.'}</p>
-      <div className="sheet-cards" style={{ '--card-w': 'min(210px, 42vw)' } as React.CSSProperties}>{ids.map((id, i) => <CardFace key={i} id={id} />)}</div>
+      <div className="sheet-cards" style={{ '--card-w': 'min(210px, 42vw)' } as React.CSSProperties}>{ids.map((id, i) => <CardFace key={i} id={id} linked />)}</div>
     </Sheet>
   );
 }
 
-/** Hero rules, with {R} and element pips written out. */
+/** Hero rules, with their pips written out. */
 export function HeroSheet({ v, id, onClose }: { v: View; id: string; onClose: () => void }) {
   const h = heroData(id);
-  const words = (s: string) => s.replace(/(\{R\})+/g, (m) => `${m.length / 3} Memory`).replace(/ - /, ': ');
   return (
     <Sheet title={h.name} onClose={onClose}>
       <p className="dim">{h.archetype} · {h.elements.join(' and ')} · {h[v.format].mettle} Mettle · {h[v.format].grasp} cards in hand · wall of {h[v.format].wall}</p>
-      {h[v.format].rules.map((r) => <p key={r}><RulesText text={words(r)} /></p>)}
+      {h[v.format].rules.map((r) => <p key={r}><RulesText text={plain(r)} linked /></p>)}
       <p><b>The plan.</b> {h.plan}</p>
     </Sheet>
   );

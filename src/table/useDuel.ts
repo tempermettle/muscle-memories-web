@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { BotId } from '../bots/names';
 import { askBot } from '../bots/client';
 import { watch } from '../bots/habits';
-import { apply, newDuel, viewEvents, viewFor, type DuelConfig, type GameEvent, type Move, type PlayerId, type State, type View } from '../engine';
+import type { BotId } from '../bots/names';
+import { apply, newDuel, viewEvents, viewFor, type Applied, type DuelConfig, type GameEvent, type Move, type PlayerId, type State, type View } from '../engine';
 import { readStore, speedFactor, writeStore, type Settings } from './settings';
 import { autoPasses } from './windows';
 
@@ -30,10 +30,26 @@ function rebuild(saved: Saved): Step[] {
   return steps;
 }
 
+/** Whoever sits across from you: a bot, or a lesson's partner following a script. */
+export type Decide = (state: State, steps: Step[]) => Promise<{ move: Move; why?: string }>;
+
+export const botPartner = (bot: BotId, seed: number): Decide => (state, steps) =>
+  askBot(viewFor(state, 1), bot, (seed * 31 + steps.length * 977) | 0, watch(steps.flatMap((s) => s.events), ME));
+
+/** What a duel is played on: a normal duel that saves itself, or a lesson's position. */
+export interface Match {
+  start: Applied;
+  foe: Decide;
+  save: { cfg: DuelConfig; bot: BotId; resume: boolean } | null;
+  /** Lessons set nothing for you until they've taught it. */
+  skipSet?: boolean;
+}
+
 export interface DuelControl {
   view: View;
   /** Every event so far, as you saw it, by step. The first entry is the deal. */
   history: GameEvent[][];
+  steps: Step[];
   thinking: boolean;
   canUndo: boolean;
   held: boolean;
@@ -42,10 +58,10 @@ export interface DuelControl {
   undo(): void;
 }
 
-export function useDuel(cfg: DuelConfig, bot: BotId, settings: Settings, resume: boolean): DuelControl {
-  const start = useMemo(() => newDuel(cfg), [cfg]);
+export function useDuel(match: Match, settings: Settings, paused: boolean): DuelControl {
+  const { start, foe, save, skipSet } = match;
   const [steps, setSteps] = useState<Step[]>(() => {
-    const saved = resume ? savedDuel() : null;
+    const saved = save?.resume ? savedDuel() : null;
     try {
       return saved ? rebuild(saved) : [];
     } catch {
@@ -67,30 +83,35 @@ export function useDuel(cfg: DuelConfig, bot: BotId, settings: Settings, resume:
   }, [start]);
 
   useEffect(() => {
-    writeStore(KEY, state.result ? null : { cfg, bot, moves: steps.map((s) => ({ m: s.move, by: s.by, a: s.auto, w: s.why || undefined })) } satisfies Saved);
-  }, [steps, cfg, bot, state.result]);
+    if (!save) return;
+    writeStore(KEY, state.result ? null : {
+      cfg: save.cfg, bot: save.bot, moves: steps.map((s) => ({ m: s.move, by: s.by, a: s.auto, w: s.why || undefined })),
+    } satisfies Saved);
+  }, [steps, save, state.result]);
 
-  // The bot, and your own automatic passes.
+  // The other player, and your own automatic passes.
   const decider = state.decision?.p;
   const passing = autoPasses(state, ME, settings.windows, held);
+  const setting = Boolean(skipSet) && state.decision?.kind === 'endSet';
   useEffect(() => {
-    if (decider === undefined) return;
+    if (decider === undefined || paused) return;
     const n = steps.length;
     if (decider === ME) {
       if (passing) push({ t: 'pass' }, ME, true, n);
+      else if (setting) push({ t: 'set', uid: null }, ME, true, n);
       return;
     }
     let live = true;
     let timer = 0;
     const asked = performance.now();
-    void askBot(viewFor(state, decider), bot, (cfg.seed * 31 + n * 977) | 0, watch(latest.current.flatMap((s) => s.events), ME)).then(({ move, why }) => {
+    void foe(state, latest.current).then(({ move, why }) => {
       if (!live) return;
       // A pass has nothing to show, so it doesn't wait. Time spent thinking counts toward the pause.
       const pause = move.t === 'pass' ? 0 : settings.botDelay * speedFactor(settings) - (performance.now() - asked);
       timer = window.setTimeout(() => push(move, decider, false, n, why), Math.max(0, pause));
     });
     return () => { live = false; clearTimeout(timer); };
-  }, [state, decider, passing, cfg.seed, bot, settings, push, steps.length]);
+  }, [state, decider, passing, setting, foe, paused, settings, push, steps.length]);
 
   const view = useMemo(() => viewFor(state, ME), [state]);
   const seen = useRef(new WeakMap<GameEvent[], GameEvent[]>());
@@ -100,9 +121,9 @@ export function useDuel(cfg: DuelConfig, bot: BotId, settings: Settings, resume:
     return v;
   }), [start, steps]);
 
-  const mine = steps.some((s) => s.by === ME && !s.auto);
   return {
-    view, history, held, canUndo: mine,
+    view, history, steps, held,
+    canUndo: steps.some((s) => s.by === ME && !s.auto),
     thinking: decider !== undefined && decider !== ME,
     hold: () => setHeld((h) => !h),
     play: (m) => {

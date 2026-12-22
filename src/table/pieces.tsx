@@ -17,7 +17,7 @@ export function CardButton({ uid, id, from, mark = {}, onPick, onHover, draggabl
   const state = mark.pitch ? `, pitching, number ${mark.pitch}${mark.returns ? ', then back to the deck as Recovery' : ''}` : mark.selected ? ', selected' : mark.glow ? ', can be used now' : mark.off ? ", can't be used now" : '';
   return (
     <button
-      type="button" className={cls.filter(Boolean).join(' ')} data-nav={from} data-uid={uid} aria-label={`${label ?? cardLabel(cardData(id))}${state}`}
+      type="button" className={cls.filter(Boolean).join(' ')} data-nav={from} data-uid={uid} data-card={id} aria-label={`${label ?? cardLabel(cardData(id))}${state}`}
       aria-pressed={Boolean(mark.pitch || mark.selected)} onClick={onPick} {...props}
       onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(id)} onPointerLeave={() => onHover?.(null)}
       onFocus={(e) => e.currentTarget.matches(':focus-visible') && onHover?.(id)} onBlur={() => onHover?.(null)}
@@ -99,7 +99,7 @@ export function Portrait({ v, p, pilot, toAct, hits, hurt, onHero }: {
             </span>
           )}
           {inBloodRage(v, p) && <span className="pill rage">Blood Rage</span>}
-          {P.hero === 'arielle-salt' && !v.gearOff[p] && <span key={String(P.blade)} className="pill">{P.blade ? '⚔ Blades: +1 ATK' : 'No blades'}</span>}
+          {P.hero === 'arielle-salt' && !v.gearOff[p] && <span key={String(P.blade)} className="pill">{P.blade ? '⚔ Blades +1' : 'No blades'}</span>}
           {P.turn.galeForce && <span className="pill">Free Anchor</span>}
           {waiting.atk > 0 && <span className="pill">Next attack +{waiting.atk}</span>}
           {waiting.less > 0 && <span className="pill">Next attack costs {waiting.less} less</span>}
@@ -148,7 +148,7 @@ export function Tile({ v, uid, from, faceUp, mark = {}, onPick, onHover, can, dr
   const c = cardData(v.cards[uid]!.id);
   return (
     <button
-      type="button" className={`tile${mark.selected ? ' paying' : can ? ' can' : ''}${lifted ? ' dragging-src' : ''}`} data-nav={from} data-uid={uid}
+      type="button" className={`tile${mark.selected ? ' paying' : can ? ' can' : ''}${lifted ? ' dragging-src' : ''}`} data-nav={from} data-uid={uid} data-card={c.id}
       style={{ '--el': elementColour(c.element) } as CSSProperties} aria-label={`${cardLabel(c)}${can ? ', can be used now' : ''}`} aria-pressed={Boolean(mark.selected)}
       onClick={onPick} {...props}
       onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(c.id)} onPointerLeave={() => onHover?.(null)}
@@ -164,7 +164,7 @@ export function Tile({ v, uid, from, faceUp, mark = {}, onPick, onHover, can, dr
 export function Zone({ title, count, note, onOpen, children }: { title: string; count: ReactNode; note: string; onOpen?: () => void; children: ReactNode }) {
   const head = <><b>{count}</b>{title}<em>{note}</em></>;
   return (
-    <div className="zone">
+    <div className="zone" data-zone={title}>
       {onOpen ? <button className="zone-head" onClick={onOpen} aria-label={`Open ${title}`}>{head}</button> : <div className="zone-head">{head}</div>}
       <div className="tiles">{children}</div>
     </div>
