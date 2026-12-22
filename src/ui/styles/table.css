@@ -25,7 +25,7 @@
 
 /* The fan. Past six cards the angle eases off, so a big hand stays in its space. A card that lifts keeps its place in the order, so it never covers the next one's name or its place to tap. */
 .fan { display: flex; justify-content: center; align-items: flex-end; min-height: calc(var(--card-w) * 1.43 + 16px); padding: 18px 40px 30px; min-width: 0; width: 100%; list-style: none; margin: 0; }
-.fan-slot { position: relative; flex: none; width: var(--card-w); z-index: var(--z, 1); margin-left: min(calc(var(--card-w) * -.3), calc((100% - var(--card-w) * var(--n, 1)) / max(1, var(--n, 1) - 1))); transform: translateY(calc(var(--abs) * var(--abs) * min(4px, 144px / (var(--n, 1) * var(--n, 1))))) rotate(calc(var(--off) * min(3deg, 18deg / var(--n, 1)))); transform-origin: 50% 150%; transition: transform var(--t-fan) ease, translate var(--t-fan) ease; }
+.fan-slot { position: relative; flex: none; width: var(--card-w); z-index: var(--z, 1); margin-left: min(calc(var(--card-w) * -.3), calc((100% - var(--spill, 0px) - var(--card-w) * var(--n, 1)) / max(1, var(--n, 1) - 1))); transform: translateY(calc(var(--abs) * var(--abs) * min(4px, 144px / (var(--n, 1) * var(--n, 1))))) rotate(calc(var(--off) * min(var(--tilt, 3deg), 18deg / var(--n, 1)))); transform-origin: 50% 150%; transition: transform var(--t-fan) ease, translate var(--t-fan) ease; }
 .fan-slot:first-child { margin-left: 0; }
 .fan-slot > * { animation: draw-in var(--t-draw) ease-out both; }
 .fan-slot.lift { transform: translateY(-10px) rotate(calc(var(--off) * 1.5deg)); }
@@ -61,6 +61,8 @@
 /* A Grab pulls you in before it hurts, so it never looks like an attack. */
 .side-opp { --toward: 1; }
 .side-me { --toward: -1; } .side-me .fan { padding-left: 16px; padding-right: 40px; }
+/* Seven or more fill the row, so they stand straighter to keep clear of the powers beside them. */
+.side-me .fan:has(> :nth-child(7)) { --tilt: 1.4deg; --spill: 12px; }
 .portrait-face.pulled { transform: translateY(calc(var(--toward) * 4px)); }
 .portrait-face.grabbed { animation: grabbed var(--t-grab) ease-in-out; }
 .portrait-face.grabbed .hurt-ring { animation: hurt-ring var(--t-hurt) ease-in-out calc(var(--t-grab) * .4); }

@@ -111,6 +111,18 @@ test('a full Instinct duel', async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test('a hand of seven stays clear of your powers', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await open(page, 3, {}, ['art-tillery', 'drew-blood'], 'timmy', 'instinct');
+  await expect(page.locator('.side-me .fan-slot')).toHaveCount(7);
+  await page.waitForTimeout(600);
+  const gap = await page.evaluate(() => {
+    const edge = (sel: string, side: 'left' | 'right') => [...document.querySelectorAll(sel)].map((x) => x.getBoundingClientRect()[side]);
+    return Math.min(...edge('.side-me .fan-slot', 'left')) - Math.max(...edge('.side-me .ability', 'right'));
+  });
+  expect(gap).toBeGreaterThan(0);
+});
+
 test('a full Nostalgia duel', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop');
   const errors = await open(page, 14, {}, ['cass-cade', 'art-tillery'], 'spike', 'nostalgia');
