@@ -1,0 +1,16 @@
+# Local only: never publish these
+reference/
+/data/
+MM_web_app_prompt.md
+docs/plan.md
+.claude/
+
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.log
+.DS_Store
+.env*
