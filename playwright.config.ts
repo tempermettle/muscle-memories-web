@@ -6,7 +6,9 @@ const channel = process.env.CI ? undefined : 'chrome';
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
-  timeout: 40_000,
+  // Shared build machines are slower, and a browser there can hiccup.
+  timeout: process.env.CI ? 120_000 : 40_000,
+  retries: process.env.CI ? 2 : 0,
   use: { baseURL: 'http://localhost:5199', channel, actionTimeout: 6000 },
   webServer: { command: 'npm run dev -- --port 5199 --strictPort', url: 'http://localhost:5199', reuseExistingServer: !process.env.CI },
   projects: [

@@ -22,8 +22,13 @@ npm run dev
 | `npm run dev` | Starts the app on your computer |
 | `npm test` | Runs every rules test, including 1,000 random duels |
 | `npm run test:table` | Plays every lesson and whole duels in a real browser by mouse, touch and keyboard (needs Chrome) |
+| `npm run test:site` | Builds the site and tests it in a subfolder, offline and embedded |
 | `npm run bots:check` | Plays the bots against each other to see how strong they are |
 | `npm run build` | Checks the types and builds the site into `dist/` |
+
+## Put it online
+
+Every push to `main` is checked, built and published to GitHub Pages. [docs/deploy.md](docs/deploy.md) has the steps for setting that up, using your own domain, uploading it to other hosting, or embedding it in a page.
 
 ## How it's put together
 
@@ -33,6 +38,7 @@ npm run dev
 - `src/table`: the duel screen, drag and drop, callouts and settings.
 - `src/decks`: the deckbuilder. What makes a deck legal, share codes, and decks saved in your browser.
 - `src/learn`: the lessons, coaching, glossary and duel review. A lesson is a rigged position played on the real table by the real rules, and its numbers are read from the card data.
+- `src/offline`: keeps a copy of the site for playing without a connection.
 - `src/ui`: the card face, and the styles. Every animation time is in `motion.css`.
 - `docs/open-rulings.md`: questions the printed rules leave open.
 

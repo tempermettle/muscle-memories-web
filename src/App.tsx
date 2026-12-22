@@ -15,6 +15,9 @@ import { useSettings, type Settings } from './table/settings';
 import { botPartner, forgetDuel, savedDuel, type Match } from './table/useDuel';
 import { Glossary } from './ui/CardFace';
 
+/** Inside another page (`?embed=1`), the site header gives way to one small link. */
+const EMBED = new URLSearchParams(location.search).get('embed') === '1';
+
 /** The hero everyone starts with. */
 const FIRST = 'arielle-salt';
 
@@ -64,7 +67,7 @@ export function App() {
   } else {
     body = (
       <>
-        <nav className="site" aria-label="Site"><button className="brand" onClick={() => go('')}>Muscle Memories</button>{([['learn', 'Learn'], ['play', 'Play'], ['decks', 'Decks'], ['glossary', 'Glossary']] as const).map(([to, name]) => <button key={to} className={page === to ? 'on' : ''} aria-current={page === to ? 'page' : undefined} onClick={() => go(to)}>{name}</button>)}</nav>
+        {EMBED ? page && <nav className="home-link" aria-label="Site"><button onClick={() => go('')}>Home</button></nav> : <nav className="site" aria-label="Site"><button className="brand" onClick={() => go('')}>Muscle Memories</button>{([['learn', 'Learn'], ['play', 'Play'], ['decks', 'Decks'], ['glossary', 'Glossary']] as const).map(([to, name]) => <button key={to} className={page === to ? 'on' : ''} aria-current={page === to ? 'page' : undefined} onClick={() => go(to)}>{name}</button>)}</nav>}
         {page === 'learn' ? <LearnPage go={go} /> : page === 'glossary' ? <main className="page"><h1>Glossary</h1><GlossaryList /></main>
           : page === 'decks' ? <DecksPage at={route.slice('decks/'.length)} go={go} />
           : page === 'play' || page === 'duel' ? <PlaySetup key={arg} chosen={arg} go={go} saved={saved !== null} resume={resume} forget={() => { forgetDuel(); change({}); }} deal={deal} /> : <Home go={go} saved={saved !== null} resume={resume} />}

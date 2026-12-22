@@ -374,3 +374,4 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .phases li { font-size: 9.5px; padding: 2px 7px; }
 }
 .sheet-cards .where { display: block; margin-top: 6px; text-align: center; color: var(--muted); font: 500 12px/1.3 Inter, sans-serif; }
+.home-link { padding: 8px 12px 0; }

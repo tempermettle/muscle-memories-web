@@ -145,7 +145,7 @@ export function TestHand({ d, onClose }: { d: DeckList; onClose: () => void }) {
 }
 
 export function Share({ d, name, onClose, say }: { d: DeckList; name: string; onClose: () => void; say: (text: string, bad?: boolean) => void }) {
-  const link = `${location.href.split('#')[0]}#/${toRoute(d, name)}`;
+  const link = `${location.origin}${location.pathname}#/${toRoute(d, name)}`;
   const ways: [string, string, string][] = [['Link', 'Opens this deck on any device.', link], ['Code', 'Paste it into Import a deck.', toCode(d)], ['List', 'Plain text, for anywhere.', toText(d, name)]];
   const copy = async (what: string, text: string) => {
     try { await navigator.clipboard.writeText(text); say(`${what} copied.`); } catch { say("Your browser didn't allow copying. Select the text and copy it instead.", true); }

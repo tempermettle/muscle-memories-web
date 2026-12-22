@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:table": "playwright test",
+    "test:site": "playwright test -c playwright.site.config.ts",
     "bots:check": "vite-node scripts/bots-check.ts"
   },
   "dependencies": {
