@@ -85,6 +85,8 @@
 .tether.magnet { right: auto; left: -14px; bottom: -8px; }
 .tether svg { width: 18px; height: 18px; fill: none; stroke: var(--paper); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .tether.magnet svg { stroke-width: 4.6; stroke-linecap: butt; }
+.tether.bow svg { width: 22px; height: 22px; }
+.tether .knot { fill: var(--paper); }
 .counters .pill { animation: phase-in var(--t-phase) ease-out; }
 .blood i { display: inline-block; width: 8px; height: 8px; margin-left: 3px; border-radius: 50%; border: 1px solid var(--fire); }
 .blood i.on { background: var(--fire); }
@@ -390,7 +392,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none;
   .side-opp .fan { grid-area: fan; --card-w: 24px; min-height: 0; padding: 2px 0 0; align-self: center; }
   .portrait-face { width: 58px; height: 58px; }
   .portrait-face::before { inset: 4px; }
-  .tether { width: 25px; height: 25px; } .tether svg { width: 14px; height: 14px; }
+  .tether { width: 25px; height: 25px; } .tether svg { width: 14px; height: 14px; } .tether.bow svg { width: 17px; height: 17px; }
   .portrait-hp { font-size: 26px; margin-top: -8px; } .portrait-hp-label { bottom: 11px; font-size: 7.5px; letter-spacing: .04em; }
 .portrait-sub { display: none; }
   .pile { width: 40px; height: 46px; } .pile-n { font-size: 18px; } .pile-label { font-size: 8px; }
