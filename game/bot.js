@@ -74,7 +74,7 @@ export function botMove(g, who = 'spike', rnd = Math.random) {
     if (has('Place')) v += 0.8; if (has('Tether') && !tied(S, p)) v += 1.5; if (has('Flinch')) v += 0.8; if (has('Rise')) v += 1; if (has('Undertow')) v += 0.5; if (has('Prep')) v += 0.3; return v * f * W.fx;
   }
   function strike(name, o, tgt) {                                                                 // what declaring this attack is worth
-    const D = declared(S, p, name, o), atk = Math.max(0, D.base + sum(D.mods)) + D.base * (D.hits - 1) + (q.hero === 'drew' && C[name]?.r > 0 && q.mem.length >= 2 ? 1 : 0), txt = C[name]?.t.split('//')[0] || '';
+    const D = declared(S, p, name, o), atk = Math.max(0, D.base + sum(D.mods)) * D.hits + (q.hero === 'drew' && C[name]?.r > 0 && q.mem.length >= 2 ? D.hits : 0), txt = C[name]?.t.split('//')[0] || '';
     if (tgt !== undefined) { const w = r.wall[tgt], left = 3 - w.crumbs; return (D.base + sum(D.mods) >= left ? 2.6 + minAtk(S, 1 - p, w) * 0.4 : 0.4) + fx(txt.replace(/On block[^¶]*/, ''), 0.9); }
     const h = r.hand.length, can = Math.min(h, D.gc ?? 9), likely = Math.min(can, h >= 5 ? 1.7 : h >= 3 ? 1.2 : h * 0.4), through = Math.max(atk * 0.12, atk - 3 * likely), hit = 1 - Math.min(0.75, 3 * can / Math.max(1, atk) * 0.4);
     return hpw(through, r.mettle) + (can * 3 < atk && atk - can * 3 >= r.mettle ? 30 : 0) + (atk - through) * 0.28 + fx(txt, hit) + (D.gc !== null ? 0.6 : 0) + (q.hero === 'art' && q.wall.some((w) => w && card(S, w.id)?.k === 'b') ? 1.5 : 0);
@@ -96,7 +96,7 @@ export function botMove(g, who = 'spike', rnd = Math.random) {
         case 'Preheat': return q.gr.some((i) => card(S, i).k === 'm') && free(S, p).length ? 3 : -2;
         case 'Bench Rest': return q.hand.some((i) => card(S, i)?.k === 'm') ? 2.8 : -3;
         case 'Maglev Step': return range(S, p) > 0 && q.hand.some((i) => card(S, i)?.k === 'g') ? 2.4 : -3;
-        case 'Phase Shift': return a.mode === 0 ? saved(3) : attackNext() ? 1.8 : -3;
+        case 'Phase Shift': return a.mode === 0 ? saved(3, 1) : attackNext() ? 1.8 : -3;
         case 'Bookmark': return Math.max(0, q.grasp - q.hand.length + 1 + o.k.pips.length) * 1.1 - 0.5;
         case 'Cold Storage': return q.hand.length > 2 ? 1.6 : -1; case 'Queue Up': return 2.2; case 'Slack Water': return -0.5; case 'Yeast': return 1.4;
       }
@@ -149,7 +149,8 @@ export function botMove(g, who = 'spike', rnd = Math.random) {
     return finish();
   }
   // How much a further n of blocking or -ATK is worth against the attack on the table.
-  function saved(n) { const A = S.at; if (!A || A.by === p || A.tgt) return -9; const T = tally(S), now = T.dmg, then = Math.max(0, now - n); return now ? hpw(now, q.mettle) - hpw(then, q.mettle) + (then === 0 ? fullBonus() : 0) : -9; }
+  // cut lowers every hit, a block guards one
+  function saved(n, cut) { const A = S.at; if (!A || A.by === p || A.tgt) return -9; const T = tally(S), now = T.dmg, then = A.hits === 1 ? Math.max(0, now - n) : cut ? T.through.reduce((x, t) => x + Math.max(0, t - n), 0) : tally(S, [n]).dmg; return now ? hpw(now, q.mettle) - hpw(then, q.mettle) + (then === 0 ? fullBonus() : 0) : -9; }
   function fullBonus() { const A = S.at, txt = C[A.name]?.t.split('//')[0] || ''; return (/On hit/.test(txt) ? 1.2 : 0) + (S.p[A.by].hero === 'ari' && S.p[A.by].blade ? 1 : 0) + (S.p[A.by].t.sting ? 1 : 0); }
   function block() {
     const A = S.at, now = hpw(tally(S).dmg, q.mettle), hand = q.hand.slice().sort((x, y) => worth(S, p, x) - worth(S, p, y)), max = Math.min(A.gc ?? 9, hand.length, 5), tat = q.wall.map((w, i) => (w?.tat ? i : -1)).filter((i) => i >= 0);
@@ -165,11 +166,11 @@ export function botMove(g, who = 'spike', rnd = Math.random) {
     const A = S.at, l = [];
     for (const o of options(S, p, 'react')) {
       const a = o.a, n = a.do === 'hero' ? POWERS[q.hero].find((x) => x.a === a.a).n : S.name[a.c], c = C[n]; let v = -9;
-      if (a.do === 'hero') { if (a.a === 'eye') v = saved(4) + 1; if (a.a === 'peace') v = saved(4) - 1.5; if (a.a === 'sanzu') v = hpw(tied(S, p) ? 5 : 3, r.mettle) + (A?.by === p ? 0 : -0.4); if (a.a === 'scan') v = -1; }
+      if (a.do === 'hero') { if (a.a === 'eye') v = saved(4, 1) + 1; if (a.a === 'peace') v = saved(4, 1) - 1.5; if (a.a === 'sanzu') v = hpw(tied(S, p) ? 5 : 3, r.mettle) + (A?.by === p ? 0 : -0.4); if (a.a === 'scan') v = -1; }
       else if (a.do === 'play' && c.k === 'd') { const e = card(S, a.c).b, b = blockOf(n); v = saved(b) + (c.t.includes('Deal 2') || (/deal 2/.test(c.t) && tied(S, p)) ? 1.8 : 0) + (tally(S).dmg <= b && tally(S).dmg ? fx(c.t, 0.8) : 0); void e; }
-      else if (a.do === 'mem' && n === 'Crimson Cleave') v = saved(2);
-      else if (n === 'Phase Shift') v = saved(3);
-      else if ((a.do === 'play' && c.k === 'r') || n === 'Spiral Rend') { if (A && A.by === p) { const b = A.name && n === 'Tailwind' ? 3 : A.src === 'bomb' && n === 'Fan the Flames' ? 3 : 2, T = tally(S), gap = T.stopped - T.total; v = A.tgt ? -1 : T.dmg > 0 ? hpw(T.dmg + b, r.mettle) - hpw(T.dmg, r.mettle) + 0.2 : gap < b ? b - gap + fx(C[A.name]?.t || '', 0.8) : -5; if (r.hand.length > 3) v -= 0.4; } }
+      else if (a.do === 'mem' && n === 'Crimson Cleave') v = saved(2, 1);
+      else if (n === 'Phase Shift') v = saved(3, 1);
+      else if ((a.do === 'play' && c.k === 'r') || n === 'Spiral Rend') { if (A && A.by === p) { const b = (A.name && n === 'Tailwind' ? 3 : A.src === 'bomb' && n === 'Fan the Flames' ? 3 : 2) * A.hits, T = tally(S), gap = T.stopped - T.total; v = A.tgt ? -1 : T.dmg > 0 ? hpw(T.dmg + b, r.mettle) - hpw(T.dmg, r.mettle) + 0.2 : gap < b ? b - gap + fx(C[A.name]?.t || '', 0.8) : -5; if (r.hand.length > 3) v -= 0.4; } }
       else if (a.pick !== undefined && a.pick !== 'wall') v = threat(a.pick);
       else if (a.pick === 'wall') v = q.hand.length > 3 ? 1.6 + fx(c.t.split('either way')[1] || '', 1) * 0.5 : -1;
       if (v > -5) l.push({ a, v: v - price(o) * 0.9 + jig() });

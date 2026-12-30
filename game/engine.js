@@ -143,18 +143,19 @@ export function drBlock(S, p, name) {                     // what a Defence Reac
   if (S.at?.name === 'Squall Strike') n = Math.max(0, n - 3);
   return n;
 }
-// The exchange as it stands: every hit, what's stopping it, and the damage that gets through.
+// The exchange as it stands: every hit, what's stopping it, and the damage that gets through. by[i] is the cards on hit i, spare the ones that had nothing left to stop.
+// extra is blocks still being chosen: numbers, or { n, id } to have them show up in by.
 export function tally(S, extra = []) {
   const A = S.at, why = A.mods.slice(); if (swordLike(S, A) && S.p[A.by].mem.length >= 3) why.push([1, 'Blood']);
-  const atk = [Math.max(0, A.base + sum(why)), ...Array(A.hits - 1).fill(A.base)], blk = atk.map(() => 0), left = (i) => atk[i] - blk[i];
+  const atk = Array(A.hits).fill(Math.max(0, A.base + sum(why))), blk = atk.map(() => 0), by = atk.map(() => []), spare = [], left = (i) => atk[i] - blk[i];
   const worst = (skip) => atk.map((_, i) => i).filter((i) => i !== skip).sort((a, b) => left(b) - left(a))[0];
   if (!A.tgt) {
-    const l = [...A.blk.map((id) => card(S, id).b), ...A.stack.filter((x) => x.block && !x.out).map((x) => x.block), ...extra].sort((a, b) => b - a);
-    for (const v of l) blk[worst()] += v;
-    for (let i = 0; i < A.tat.length; i++) { const a = worst(); blk[a] += 3; const b = worst(a); if (b !== undefined) blk[b] += 3; }
+    const l = [...A.blk.map((id) => ({ n: card(S, id).b, id })), ...A.stack.filter((x) => x.block && !x.out).map((x) => ({ n: x.block, id: x.id })), ...extra.map((x) => (typeof x === 'number' ? { n: x, id: null } : x))].sort((a, b) => b.n - a.n);
+    for (const x of l) { const i = worst(); (left(i) > 0 ? by[i] : spare).push(x.id); blk[i] += x.n; }
+    for (let i = 0; i < A.tat.length; i++) { const a = worst(), b = worst(a); (left(a) > 0 ? by[a] : spare).push(A.tat[i]); if (b !== undefined && left(b) > 0) by[b].push(A.tat[i]); blk[a] += 3; if (b !== undefined) blk[b] += 3; }
   }
   const through = atk.map((a, i) => Math.max(0, a - blk[i])), n = through.reduce((a, b) => a + b, 0), plus = n && !A.tgt0 && S.p[A.by].t.sting && A.src !== 'bomb' ? 1 : 0;
-  return { atk, blk, through, why, dmg: n + plus, total: atk.reduce((a, b) => a + b, 0), stopped: blk.reduce((a, b) => a + b, 0), landed: through.filter((x) => x > 0).length };
+  return { atk, blk, by, spare, through, why, dmg: n + plus, total: atk.reduce((a, b) => a + b, 0), stopped: blk.reduce((a, b) => a + b, 0), landed: through.filter((x) => x > 0).length };
 }
 // What a counter could hit. arc: Reactions too.
 export function targets(S, p, arc) {

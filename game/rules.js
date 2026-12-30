@@ -2,7 +2,7 @@
 import { CARDS } from './cards.js';
 const pl = (n, w = 'card') => `${n} ${w}${n === '1' ? '' : 's'}`;
 const KW = [
-  [/Multi-hit (\d)/, (n) => `Hits ${n} times, each for its ATK. Each blocking card stops one hit. ATK bonuses go on the first hit.`], [/Swap (\d)/, (n) => `You may trade up to ${pl(n)} from your hand with the same number in your Memory.`],
+  [/Multi-hit (\d)/, (n) => `Hits ${n} times, each for its ATK. Each card you block with guards one hit, and any extra block on it is lost. Anything that changes its ATK changes every hit.`], [/Swap (\d)/, (n) => `You may trade up to ${pl(n)} from your hand with the same number in your Memory.`],
   [/Grab (\d)/, (n) => `Only works if they have ${pl(n)} or fewer in their wall when it resolves. It isn’t an attack, so it can’t be blocked or countered.`], [/Grab X/, () => 'X is the Recovery you pay, and can be 0. Only works if they have X or fewer cards in their wall when it resolves. It can’t be blocked or countered.'],
   [/Follow-up/, () => 'If you already declared an attack this turn.'], [/Burn/, () => 'As you play this, you may put a card from your Memory into your graveyard for this effect.'], [/Tethered/, () => 'If they’re tethered to you.'], [/Skim/, () => 'The Chain Link you use to play this costs 1 less.'],
   [/Undertow/, () => 'On hit, your deck’s top card goes into your Memory. If it’s fully blocked, the defender does this instead.'], [/Tatami (\d)/, (n) => `Afterwards it goes face up into an empty wall slot. From there it can block one attack along with your hand, stopping up to ${pl(n, 'hit')} for 3 each.`],
@@ -33,7 +33,7 @@ export const LEVELS = [
 <h2>Abilities in Memory</h2><p>Some cards have a ◆ ability. You use it while the card is in your Memory, and then the card goes to your graveyard. A Static one works the whole time it’s there. {{Heavy Slash}}</p>` },
 { id: 'advanced', name: 'Advanced', line: 'Grabs, bombs, minions and timing', html: `
 <h2>Grabs</h2><p>Their wall is the distance. Grab 1 works if they have 1 card or fewer in their wall when it resolves. It can’t be blocked or countered. If you’re worried about one, keep wall cards. A Grab that misses still resolved, so it can Chain Link.</p>
-<h2>Guard Crush and Multi-hit</h2><p><b>Guard Crush 1</b> means 1 card from hand can block at most. Defence Reactions and Tatami still work. <b>Multi-hit 3</b> hits three times, and each blocking card stops one hit. Bonuses to ATK go on the first hit.</p>
+<h2>Guard Crush and Multi-hit</h2><p><b>Guard Crush 1</b> means 1 card from hand can block at most. Defence Reactions and Tatami still work. <b>Multi-hit 3</b> hits three times. Each card you block with guards one hit, and any extra block on it is lost. So against 3 hits of 2, one card saves you 2 damage, not 3, and you need three cards to stop it all. Anything that changes its ATK changes every hit: with +2, those hits are 4 each, and a card that blocks 3 lets 1 through.</p>
 <h2>Bombs</h2><p>Art throws a bomb in front of your wall. It loses a fuse counter at the start of Art’s turn, and at 0 it attacks. You can block it like anything else. If one of your attacks hits Art first, you may move a live bomb to their wall.</p>
 <h2>Minions</h2><p>Brie’s minions sit in the wall with 3 life. Attack one instead of Brie and it can’t be blocked. They get a crumb every time Brie’s turn ends, and 3 crumbs finishes them.</p>
 <h2>Countering</h2><p>A countered card does nothing and goes to the graveyard. What was paid stays paid, it can’t Chain Link, and if it was an attack the blockers go back to hand.</p>
