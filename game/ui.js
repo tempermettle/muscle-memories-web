@@ -1,0 +1,546 @@
+// The page: draws whatever the match says and turns taps and drags into moves.
+import { CARDS as C, HEROES, ELEMENTS, CLASSES, KINDS } from './cards.js';
+import { card, free, isWallCard, minions, minAtk, range, rage, wallCount, quote, autopay, checkPay, linkCost, tally, targets, live, deckProblems, drBlock, notFor, missing, power, MEMORY, POWERS, METTLE, DECK, COPIES } from './engine.js';
+import { DECKS, starter } from './decks.js';
+import { RIVALS, worth } from './bot.js';
+import { Match, VERSION } from './match.js';
+import { pair, practice, findTable, newCode, cleanCode } from './pipes.js';
+import { secret } from './rand.js';
+import { LEVELS, explain } from './rules.js';
+import { LESSONS, Lesson } from './lessons.js';
+import { frameOf, costs } from './look.js';
+import { motion, before, after, shake } from './motion.js';
+
+const $ = (s, r = document) => r.querySelector(s), app = $('#app'), sheet = $('#sheet');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const SITE = 'site' in document.documentElement.dataset, KEYS = SITE ? 'mmo.' : 'mm.';      // the open web version shares its address with the older app, so it saves under its own name
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(KEYS + k)) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem(KEYS + k) : localStorage.setItem(KEYS + k, JSON.stringify(v)); } catch { /* private window: it just won't be remembered */ } } };
+const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`, and = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l.at(-1)), first = (h) => HEROES[h].n.split(' ')[0];
+const small = () => innerWidth < 1000, touch = () => matchMedia('(hover: none)').matches;
+
+const st = { view: 'home', name: store.get('name', ''), deckId: store.get('deck', 'drew'), mine: store.get('decks', []), who: store.get('who', 'timmy'), rdeck: 'any', match: null, bot: null, code: '', key: '', kind: '', u: {}, un: -1, note: '', status: '', table: undefined, busy: '', edit: null, filter: 'All', level: 'fundamental', over: false, call: null, marks: [], hush: null, rx: [], rxAt: null };
+const STARTERS = DECKS.map((d) => ({ id: d.hero, name: HEROES[d.hero].n, deck: { hero: d.hero, cards: d.cards } })), decks = () => [...STARTERS, ...st.mine], deckNow = () => decks().find((d) => d.id === st.deckId) || STARTERS[1];
+
+// ---------- drawing the pieces
+const NAMES = Object.keys(C), HK = Object.keys(HEROES), COL = { F: '#c8402f', E: '#4d8a3a', A: '#7d8792', W: '#2f6db5', V: '#1f1f1f', P: '#7a4bb3' };
+const pic = (n) => `url(art/${NAMES.indexOf(n)}.webp)`, art = (n) => `<i class="art" style="background-image:${pic(n)}" aria-hidden="true"></i>`;
+const crest = (h, cls = '') => `<i class="crest ${cls}" style="background-position:${HK.indexOf(h) / 6 * 100}% 0" aria-hidden="true"></i>`;
+const el = (e, s = 18) => {
+  if (e.length > 1) return `<span class="or">${el(e[0], s)}${el(e[1], s)}</span>`;
+  const f = `fill="${COL[e]}" stroke="${e === 'V' ? '#777' : COL[e]}" stroke-width="1.4" stroke-linejoin="round"`, h = 'fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"', hexa = `<polygon points="12,2 21,7 21,17 12,22 3,17 3,7" ${f}/>`, circ = `<circle cx="12" cy="12" r="9.5" ${f}/>`;
+  return `<svg class="el" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="${ELEMENTS[e]}">${{ F: hexa + `<path d="M12 6 C15 10 16 12 14.5 15.5 C13.8 17 10.2 17 9.5 15.5 C8.5 13 10.5 11.5 10.5 9.5 C11.6 10.6 12 11.5 12 12.5 C13 11 13.2 8.5 12 6 Z" ${h}/>`, P: hexa + `<polyline points="13.5,6 9,12.5 15,11.5 10.5,18" ${h}/>`, V: circ + '<circle cx="12" cy="12" r="4" fill="#fff"/>', A: circ + `<path d="M6 9.5 H14.5 A2 2 0 1 0 12.5 7.5 M6 12.5 H17 M6 15.5 H13 A2 2 0 1 1 11 17.5" ${h}/>`, W: `<rect x="2.5" y="2.5" width="19" height="19" rx="5" ${f}/><path d="M12 6 C12 6 7.8 11 7.8 13.8 A4.2 4.2 0 0 0 16.2 13.8 C16.2 11 12 6 12 6 Z" ${h}/>`, E: `<polygon points="12,2 22,9.3 18.2,21.5 5.8,21.5 2,9.3" ${f}/><polyline points="6.5,17.5 10,11 12.5,14.5 14.5,12 17.5,17.5" ${h}/>` }[e]}</svg>`;
+};
+const num = (n, s = 18) => `<svg class="el" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="${n ? `Any ${n === 1 ? 'card' : n + ' cards'}` : 'Free'}"><circle cx="12" cy="12" r="10.5" fill="#e4dccb" stroke="#8d8370" stroke-width="1.4"/><text x="12" y="17.6" font-size="16" font-weight="800" text-anchor="middle" fill="#221d15">${n}</text></svg>`;
+const cost = (pips, s) => { const any = pips.filter((e) => e === '*').length; return pips.filter((e) => e !== '*').map((e) => el(e, s)).join('') + (any ? num(any, s) : ''); };   // symbols first, then a number any cards can pay
+const rec = (s = 16, x) => `<svg class="el" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="Recovery"><rect x="4" y="1.5" width="16" height="21" rx="3" fill="#fff" stroke="#333" stroke-width="1.9"/>${x ? '<path d="M8.5 7l7 10M15.5 7l-7 10" ' : '<path d="M12 5.4 V14 M8.6 10.8 L12 14.2 L15.4 10.8 M8.4 18.3 H15.6" '}fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const shield = (n, s = 26) => `<svg class="sh" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="Blocks ${n}"><path d="M12 1.2 L22 4.6 V11.6 C22 17.4 17.6 21.2 12 23 C6.4 21.2 2 17.4 2 11.6 V4.6 Z" fill="#2f5f9e"/><text x="12" y="16.6" font-size="14" font-weight="800" text-anchor="middle" fill="#fff">${n}</text></svg>`;
+const skin = (n) => { const e = C[n].e; return `--e:${COL[e[0]]};--e2:${COL[e.at(-1)]}`; };
+const typeOf = (c) => KINDS[c.k] + (c.c === 'G' ? '' : ', ' + CLASSES[c.c]);
+const KEY = /\b(Guard Crush \d|Multi-hit \d|Grab [\dX]|Tatami \d|Reel \d|Swap \d|Bank \d|Place \d|Reload \d|Prep \d|Recall \d|Flinch \d|Step In \d|Undertow|Follow-up|Burn|Tethered|Tether|Skim|Opening|Adapt|Null|Perfect Guard|On connect|On hit|On block|Sprung|Barren|Arc|Momentum|Rise|Flowing|Claw)\b/g;
+const line = (t) => esc(t).replace(KEY, '<b>$1</b>');
+function text(n) {
+  const [a, b] = C[n].t.split('// '), para = (t) => t.split('¶').map((p) => { const l = p.trim().split('•'); return `<p>${line(l[0].trim())}</p>${l.slice(1).map((x) => `<p class="li">${line(x.trim())}</p>`).join('')}`; }).join('');
+  const k = C[n].k, d = k === 'b' ? `<p>Fuse ${n === 'Powder Keg' ? 2 : 1}. Attacks when it runs out.</p>` : '';
+  return (a.trim() ? para(a) : '') + d + (b ? `<div class="ma">${para(b.replace('◆ ', '◆ From Memory. '))}</div>` : '') || '<p class="dim">It hits. That’s all it needs to do.</p>';
+}
+const plain = (n) => C[n].t.replace(/[¶•]/g, ' ').replace('// ◆', ' From Memory,').replace(/\s+/g, ' ').trim();
+// One card. Where it sits decides which of its three layouts shows (style.css). o.atk overrides what's printed when it's in play.
+const breadth = (s) => [...s].reduce((w, x) => w + (/[ilI'’.,!]/.test(x) ? 0.3 : /[mwMW]/.test(x) ? 0.85 : /[A-Z]/.test(x) ? 0.66 : x === ' ' ? 0.27 : 0.53), 0);
+function face(n, o = {}) {
+  const c = C[n], l = costs(c), word = Math.max(...n.split(' ').map(breadth)), kd = c.k === 'a' ? 'Attack Action' : KINDS[c.k], len = c.t.length, inPlay = o.atk !== undefined && o.atk !== c.a;
+  return `<span class="cf ${frameOf(n)} ${o.cls || ''}" style="--l:${l.length};--q:${(124 / breadth(n)).toFixed(1)};--q2:${Math.min(146 / word, 270 / breadth(n)).toFixed(1)};--t:${len > 150 ? 7.7 : len > 85 ? 8.6 : 9.6}"><i class="pic" style="background-image:${pic(n)}"></i><i class="fr"></i><b class="nm"><span>${esc(n)}</span></b>${l[0] === 'n' ? `<b class="nu">${c.s}</b>` : ''}<span class="tx">${text(n)}</span>${c.a !== undefined ? `<span class="atk ${inPlay ? (o.atk > c.a ? 'up' : 'dn') : ''}"><b>${o.atk ?? c.a}</b><small>ATK</small></span>` : ''}<span class="kd"><span>${c.only ? first(c.only) : CLASSES[c.c]}</span><span${kd.length > 13 ? ' class="lg"' : ''}>${kd}</span></span><b class="bl">${c.b}</b></span>`;
+}
+const big = (n, more = '') => `<div class="big">${face(n, { cls: 'bigf' })}${more}${(() => { const l = explain(n); return l.length ? `<dl class="exp">${l.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; })()}</div>`;
+const back = '<span class="cf bk"><i></i></span>';
+const btn = (label, a, o = {}) => `<button class="b ${o.cls || ''}" data-a="${esc(a)}" data-k="${esc(o.k || a)}" ${o.off ? 'aria-disabled="true"' : ''} ${o.on !== undefined ? `aria-pressed="${!!o.on}"` : ''} ${o.card ? `data-card="${esc(o.card)}"` : ''} ${o.label ? `aria-label="${esc(o.label)}"` : ''}>${label}</button>`;
+const h2 = (t) => `<h2>${t}</h2>`;
+
+// ---------- names in the log
+function tell(l) {
+  const m = st.match, S = m.g.S, you = l.p === m.seat, nm = (p) => first(S.p[p].hero);
+  const w = { '{P}': you ? 'You' : nm(l.p), '{their}': you ? 'your' : 'their', '{theirs}': you ? nm(1 - l.p) + '’s' : 'your', '{theirown}': you ? 'your' : 'their' }; return l.t.replace(/\{.+?\}/g, (k) => w[k] ?? k);
+}
+const CARD_NAMES = new RegExp('(' + NAMES.slice().sort((a, b) => b.length - a.length).map((n) => esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\p{L}])', 'gu');
+const named = (t) => esc(t).replace(CARD_NAMES, (n) => `<span class="cn" data-card="${n}">${n}</span>`);
+
+// ---------- where we are
+const G = () => { const m = st.match, S = m.g.S, p = m.seat; return { m, g: m.g, S, p, q: S.p[p], r: S.p[1 - p], d: m.g.d }; };
+const mine = () => { const { m, d } = G(); return !!d && d.who === m.seat && !m.talking && !m.stuck && !m.pending && !m.asked && d.k !== 'auto'; };
+const phase = () => (!mine() ? 'wait' : st.u.mode || G().d.k);
+const win = () => { const k = G().d?.k; return k === 'main' || k === 'block' || k === 'react' ? k : 'none'; };
+const keep = (id) => worth(G().S, G().p, id), memKeep = (id) => (C[G().S.name[id]].t.includes('◆') ? 2 : 1);
+// Why can't I? Null when you can.
+function whyNot(a) {
+  const { S, p } = G(), w = win(); if (!mine()) return 'It isn’t your move yet.'; if (w === 'none') return 'Finish choosing first.';
+  if (w === 'block' && !((a.do === 'play' && 'it'.includes(card(S, a.c).k)) || (a.do === 'mem' && MEMORY[S.name[a.c]]?.k === 'i') || (a.do === 'hero' && power(S, p, a.a).inst))) return 'Block first, then you can answer.';
+  const k = quote(S, p, a, w); if (k.err) return k.err; if (!autopay(S, p, a, k, keep, memKeep)) return `You need ${need(k.pips)} to pitch.`; return null;
+}
+const need = (pips) => { const n = {}; for (const e of pips) n[e] = (n[e] || 0) + 1; return and(Object.entries(n).map(([e, k]) => (e === '*' ? (pips.length > k ? plural(k, 'more card') : k === 1 ? 'any card' : `any ${k} cards`) : k === 1 ? `${/^[AE]/.test(e) ? 'an' : 'a'} ${[...e].map((x) => ELEMENTS[x]).join(' or ')} card` : `${k} ${ELEMENTS[e]} cards`))); };
+
+// ---------- what a move still needs you to choose
+function ask(a) {
+  const { S, p, q, r } = G(), w = win(), ok = (o) => !whyNot({ ...a, ...o }), N = (id) => S.name[id], O = (l, key, title, o = {}) => ({ key, title, opts: l.filter((x) => o.multi || ok({ [key]: x.v })), ...o });
+  if (a.do === 'play') {
+    const n = N(a.c), c = C[n];
+    if (n === 'Long Slash' && a.mode === undefined) return O([{ v: 0, t: '+2 ATK' }, { v: 1, t: 'On hit, draw a card' }], 'mode', 'Adapt: pick one');
+    if (n === 'Door Kick' && a.mode === undefined) return O([{ v: 0, t: '+2 ATK' }, { v: 1, t: 'Guard Crush 1', s: 'They can block with 1 card at most' }], 'mode', 'Adapt: pick one');
+    if (n === 'Phase Shift' && a.mode === undefined) return O([{ v: 0, t: 'The attack against you gets -3 ATK' }, { v: 1, t: 'Your next attack has Guard Crush 1' }], 'mode', 'Pick one');
+    if (c.k === 'x') {
+      const X = S.at || S.ac, arc = /^Arc/.test(c.t), name = (i) => (i === -1 ? X.name : X.stack[i].name);
+      if (a.pick === undefined) return O([...targets(S, p, arc).map((i) => ({ v: i, t: `Counter ${name(i)}`, n: C[name(i)] ? name(i) : null })), ...(arc ? [] : [{ v: 'wall', t: 'Set a card', s: 'Put a card from your hand face down into your wall' }].filter(() => q.hand.filter((i) => i !== a.c).length && (free(S, p).length || !q.hand.includes(a.c))))], 'pick', 'What should it do?');
+      if (a.pick === 'wall' && a.card === undefined) return O(q.hand.filter((i) => i !== a.c).map((i) => ({ v: i, t: N(i), n: N(i), id: i })), 'card', 'Which card goes into your wall?');
+    }
+    if (n === 'Cinder Kick' && a.burn === undefined && q.mem.length) return O([{ v: null, t: 'Don’t burn' }, ...q.mem.map((i) => ({ v: i, t: `Burn ${N(i)} for +3 ATK`, n: N(i), id: i }))], 'burn', 'Burn a Memory card?');
+    if (n === 'Magnetar Drop' && a.x === undefined) return O(Array.from({ length: Math.min(6, q.mem.length + 3) }, (_, x) => ({ v: x, t: `X = ${x}`, s: x >= range(S, p) ? 'In range' : 'Out of range right now' })), 'x', `How much Recovery? Their wall is ${range(S, p)} deep.`);
+    if (c.k === 'a' && a.tgt === undefined && minions(S, 1 - p).length) return O([{ v: null, t: first(r.hero) }, ...minions(S, 1 - p).map((i) => ({ v: i, t: N(r.wall[i].id), n: N(r.wall[i].id), s: `${3 - r.wall[i].crumbs} life. Can’t be blocked.`, slot: i }))], 'tgt', 'Who are you attacking?');
+  } else if (a.do === 'mem') {
+    if (MEMORY[N(a.c)].k === 'x' && a.pick === undefined) { const X = S.at || S.ac; return O(targets(S, p, true).map((i) => ({ v: i, t: `Counter ${i === -1 ? X.name : X.stack[i].name}` })), 'pick', 'What does it counter?'); }
+  } else {
+    const wall = q.wall.map((y, i) => (y && !y.min ? { v: i, t: N(y.id), n: N(y.id), slot: i } : null)).filter(Boolean), react = w === 'react', foe = () => (minions(S, 1 - p).length ? O([{ v: null, t: first(r.hero) }, ...minions(S, 1 - p).map((i) => ({ v: i, t: N(r.wall[i].id), n: N(r.wall[i].id), s: `${3 - r.wall[i].crumbs} life. Can’t be blocked.`, slot: i }))], 'tgt', 'Who are you attacking?') : null);
+    if (['latch', 'blade', 'case'].includes(a.a) && a.at === undefined && !(a.a === 'latch' && q.t.gale)) return O(wall, 'at', 'Which wall card goes to the bottom of your deck?');
+    if (a.a === 'case' && !a.el) return O([{ v: 'V', t: 'Void', e: 'V' }, { v: 'P', t: 'Plasma', e: 'P' }], 'el', 'Which element are you looking for?');
+    if (a.a === 'fuse' && a.b === undefined) return O(live(S, p).map((b) => ({ v: b.id, t: N(b.id), n: N(b.id), s: `${b.fuse} on the fuse, on ${b.on === p ? 'your' : 'their'} wall` })), 'b', 'Which bomb?');
+    if (a.a === 'refuel' && !a.set) return O(q.hand.map((i) => ({ v: i, t: N(i), n: N(i), id: i })), 'set', 'Pick up to 2 cards to set', { multi: Math.min(2, free(S, p).length), done: 'Refuel' });
+    if (a.a === 'cyclone' && !a.vent) return O(wall, 'vent', 'Put any wall cards under your deck for +3 ATK each', { multi: 4, done: 'Next' });
+    if (a.a === 'bite' && a.at === undefined) return O(minions(S, p).map((i) => ({ v: i, t: N(q.wall[i].id), n: N(q.wall[i].id), s: `${minAtk(S, p, q.wall[i])} ATK`, slot: i })), 'at', 'Which minion attacks?');
+    if (a.a === 'peace' && a.at === undefined) return O(minions(S, p).map((i) => ({ v: i, t: N(q.wall[i].id), n: N(q.wall[i].id), slot: i })), 'at', 'Which minion do you give up?');
+    if (a.a === 'rise' && a.c === undefined) return O(q.gr.filter((i) => card(S, i).k === 'm').map((i) => ({ v: i, t: N(i), n: N(i) })), 'c', 'Which minion rises?');
+    if (!react && ['edge', 'sanzu', 'cyclone', 'bite', 'rise'].includes(a.a) && a.tgt === undefined) return foe();
+  }
+  return null;
+}
+function settle() {                               // once nothing's left to choose, suggest a payment
+  const u = st.u, { S, p } = G(); st.note = ''; u.q = ask(u.a); if (u.q) { if (u.q.opts.length === 1 && !u.q.multi) { u.a[u.q.key] = u.q.opts[0].v; return settle(); } u.multi = []; return; }
+  u.k = quote(S, p, u.a, win()); const pay = !u.k.err && autopay(S, p, u.a, u.k, keep, memKeep); if (!pay) { st.note = u.k.err || `You need ${need(u.k.pips)} to pitch.`; st.u = blank(); return; }
+  u.pitch = pay.pitch; u.back = [...pay.link, ...pay.rec];
+}
+const blank = () => ({ mode: null, v: [], blk: [], tat: [], pitch: [], back: [], set: null, mag: null, rx: [] });
+// Defence Reactions you've lined up while choosing blocks. They get played as soon as the blocks are in.
+const canRx = (id) => { const { S, p } = G(); return st.kind !== 'lesson' && !!S.at && card(S, id)?.k === 'd' && !quote(S, p, { do: 'play', c: id }, 'react').err; };
+const stops = (u) => { const { S, p } = G(); return [...u.blk.map((i) => card(S, i).b), ...u.rx.map((i) => drBlock(S, p, S.name[i]))]; };
+const ans = () => { const u = st.u, { q } = G(), k = u.k, l = u.back.slice(), link = []; for (let i = 0; i < (k.link || 0); i++) { const j = l.findIndex((x) => q.mem.includes(x)); if (j >= 0) link.push(l.splice(j, 1)[0]); } return { ...u.a, pitch: u.pitch, rec: l, link }; };
+const unpaid = () => { const { S, p } = G(), u = st.u; if (u.pitch.length < u.k.pips.length) return `Pitch ${need(u.k.pips)}.`; return checkPay(S, p, ans(), u.k); };
+function begin(a) { const bad = whyNot(a); if (bad) { st.note = bad; draw(); return false; } st.u = { ...blank(), mode: 'move', a }; settle(); draw(); return !!st.u.mode; }
+
+// ---------- the table
+const minion = (S, p, w) => ({ atk: minAtk(S, p, w) });
+function slot(p, i) {
+  const { S, m } = G(), w = S.p[p].wall[i], me = p === m.seat, h = phase(), u = st.u, n = w ? S.name[w.id] : null, k = (me ? 'wl' : 'rw') + i;
+  const opt = h === 'move' && u.q?.opts.some((o) => o.slot === i) && (u.q.key === 'tgt' ? !me : me), pick = h === 'pick' && me && G().d.type === 'wall' && G().d.from.includes(i) && (!G().d.loose || G().d.loose(i)), tat = h === 'block' && me && w?.tat;
+  if (!w) return `<div class="slot ${me ? 'mine' : ''}" data-drop="${me ? 'wall' : ''}" ${me ? `data-slot="${i}"` : ''}><span>${me && h === 'end' ? 'Set here' : ''}</span></div>`;
+  const rx = h === 'block' && me && isWallCard(w) && canRx(w.id), can = opt || pick || tat || rx || (me && ['main', 'react', 'block'].includes(h) && isWallCard(w) && !whyNot({ do: 'play', c: w.id })) || (me && h === 'main' && w.min && !whyNot({ do: 'hero', a: 'bite', at: i })), on = u.tat?.includes(i) || (rx && u.rx.includes(w.id)) || (pick && u.v.includes(i)) || (u.a?.do === 'play' && u.a.c === w.id) || (opt && u.multi?.includes(i));
+  const see = me || w.up, tags = [w.min ? `<em class="life" aria-label="${3 - w.crumbs} life left">${'●'.repeat(3 - w.crumbs)}${'○'.repeat(w.crumbs)}</em>` : '', w.tat ? '<em>Tatami</em>' : '', w.side ? '<em>Next turn</em>' : '', w.min && w.rest ? '<em>Resting</em>' : '', me && !w.up ? '<em>Set</em>' : '', on ? `<em class="on">${tat ? 'Blocking' : rx ? 'React' : 'This one'}</em>` : ''].join('');
+  return `<button class="slot full ${me ? 'mine' : ''} ${can ? 'lit' : ''} ${on ? 'on' : ''} ${w.rest || w.side ? 'rest' : ''}" data-m="k:${w.id}" data-a="slot:${p}:${i}" data-k="${k}" ${w.min && !me ? `data-drop="minion" data-slot="${i}"` : ''} ${see ? `data-card="${esc(n)}"` : ''} aria-label="${see ? esc(n) : 'A face-down card'}${w.min ? `, minion, ${minAtk(S, p, w)} ATK, ${3 - w.crumbs} life` : ''}">${see ? face(n, w.min ? minion(S, p, w) : {}) : back}<span class="tags">${tags}</span></button>`;
+}
+function memory(p) {
+  const { S, m } = G(), q = S.p[p], me = p === m.seat, h = phase(), u = st.u, d = G().d;
+  const l = q.mem.map((id) => {
+    const n = S.name[id], pay = h === 'move' && !u.q && me && (u.k.rec || u.k.link) && u.a.c !== id && u.a.burn !== id, opt = h === 'move' && u.q?.opts.some((o) => o.id === id), pick = h === 'pick' && ((d.type === 'mem' && me) || (d.type === 'theirmem' && !me)) && d.from.includes(id), mag = h === 'end' && me && canMag(), use = me && ['main', 'react', 'block'].includes(h) && MEMORY[n] && !whyNot({ do: 'mem', c: id });
+    const on = (pay && u.back.includes(id)) || (pick && u.v.includes(id)) || u.mag === id || (h === 'move' && u.a.do === 'mem' && u.a.c === id), stat = /◆ Static/.test(C[n].t);
+    return `<button class="mc ${pay || opt || pick || mag || use ? 'lit' : ''} ${on ? 'on' : ''}" data-m="k:${id}" data-a="memo:${p}:${id}" data-k="mm${id}" data-card="${esc(n)}" aria-label="${esc(n)}, in Memory">${face(n)}${C[n].t.includes('◆') ? `<span class="dia ${stat ? 'st' : ''}">◆</span>` : ''}${on ? `<span class="tags"><em class="on">${pay ? 'Pay' : 'This one'}</em></span>` : ''}<i class="hit"></i></button>`;
+  }).join('');
+  return `<div class="mem ${me ? 'mine' : ''}" data-m="z:${p}:mem" style="--n:${Math.max(2, q.mem.length)}" aria-label="${me ? 'Your' : 'Their'} Memory, ${plural(q.mem.length, 'card')}"><span class="zl">Memory <b data-m="mn:${p}" data-n="${q.mem.length}">${q.mem.length}</b></span><div>${l || `<span class="none">${me ? 'Cards you pitch land here' : ''}</span>`}</div></div>`;
+}
+function front(p) {                              // bombs in front of a wall, and a staff in play
+  const { S, m } = G(), q = S.p[p], h = phase(), d = G().d;
+  const l = q.live.map((b) => { const n = S.name[b.id], pick = h === 'pick' && d.type === 'bomb' && d.from.includes(b.id), opt = h === 'move' && u0().q?.key === 'b' && u0().q.opts.some((o) => o.v === b.id); return `<button class="bomb ${b.own === m.seat ? 'own' : ''} ${pick || opt ? 'lit' : ''}" data-m="k:${b.id}" data-n="${b.fuse}" data-a="bomb:${b.id}" data-k="bm${b.id}" data-card="${esc(n)}" aria-label="${esc(n)}, ${b.fuse} on the fuse, ${b.own === m.seat ? 'yours' : 'theirs'}">${art(n)}<b>${esc(n)}</b><u>${b.fuse}</u></button>`; });
+  if (q.staff !== null) l.push(`<span class="bomb staff" data-m="k:${q.staff}" data-card="${esc(S.name[q.staff])}" tabindex="0">${art(S.name[q.staff])}<b>${esc(S.name[q.staff])}</b></span>`);
+  return `<div class="front">${l.join('')}</div>`;
+}
+const u0 = () => st.u;
+const KNOW = { blade: 'Your attacks get +1 ATK. You lose it when one of your attacks is fully blocked.', rage: '4 or more in Memory. Lose 2 Mettle at the start of your turn. You can’t Shadowstep or play cards without Recovery.', tether: 'Chain Links cost 1 less for both players.', magnet: 'Counts as 1 card fewer in the wall for Grabs.', dark: 'Attacks against them get +3 ATK until their next turn.' };
+function chips(p) {
+  const { S } = G(), q = S.p[p], l = []; if (S.who === p) l.push(['Turn', 'turn']); l.push([q.stood ? 'Standing' : 'Rested', q.stood ? 'up' : 'down']);
+  if (rage(S, p)) l.push(['Blood Rage', 'hot', KNOW.rage]); if (q.hero === 'ari') l.push(q.blade ? ['Blade', 'good', KNOW.blade] : ['No blade', 'down', KNOW.blade]); if (q.tether) l.push(['Tethered', 'cold', KNOW.tether]); if (q.magnet) l.push(['Magnetized', 'cold', KNOW.magnet]); if (q.dark) l.push(['Blackout', 'hot', KNOW.dark]); if (q.t.noStand) l.push(['Can’t stand', 'hot']);
+  return l.map(([t, c, h]) => `<em class="${c}" ${h ? `title="${esc(h)}"` : ''}>${t}</em>`).join('');
+}
+function who(p) {
+  const { S, m } = G(), q = S.p[p], me = p === m.seat, pc = Math.max(0, Math.min(1, q.mettle / METTLE)), l = first(q.hero);
+  return `<section class="who ${me ? 'me' : 'rv'} ${S.who === p ? 'go' : ''}" ${me ? '' : 'data-drop="play"'}><button class="pt" data-m="pt:${p}" data-a="hero:${p}" data-k="pt${p}" style="--pc:${pc * 100}%;--mc:color-mix(in oklab, #4d8a3a ${pc * 100}%, #c8402f)" aria-label="${esc(HEROES[q.hero].n)}. What can ${me ? 'you' : 'they'} do?"><span>${crest(q.hero)}</span></button>
+    <div class="wn"><h2>${me ? l : esc(st.kind === 'bot' || q.name === l ? l : q.name)}<small>${me ? 'You' : st.kind === 'bot' ? esc(q.name) : st.kind === 'lesson' ? 'Rival' : l}</small></h2><p class="mt"><b data-m="mt:${p}" data-n="${Math.max(0, q.mettle)}">${Math.max(0, q.mettle)}</b><span>Mettle</span></p></div>
+    <p class="ch">${chips(p)}</p>
+    <p class="cts"><span data-m="z:${p}:hand" data-n="${q.hand.length}">Hand ${q.hand.length}</span><span data-m="z:${p}:deck">Deck ${q.deck.length}</span><button class="lk" data-a="pile:${p}" data-k="gr${p}" data-m="z:${p}:gr">Graveyard ${q.gr.length}</button></p></section>`;
+}
+function hand() {
+  const { S, m, q, d, p } = G(), h = phase(), u = st.u, n = q.hand.length, mid = (n - 1) / 2;
+  return q.hand.map((id, i) => {
+    const nm = S.name[id], pay = h === 'move' && !u.q && u.k.pips.length && id !== u.a.c && id !== u.a.card, opt = h === 'move' && u.q?.opts.some((o) => o.id === id), pick = h === 'pick' && ['hand', 'any'].includes(d.type) && d.from.includes(id) && (!d.loose || d.loose(id));
+    const no = ['main', 'react', 'block'].includes(h) ? whyNot({ do: 'play', c: id }) : 1, can = pay || opt || pick || h === 'end' || h === 'block' || !no;
+    const tag = u.pitch.includes(id) ? 'Pitch' : u.blk.includes(id) ? 'Block' : u.rx.includes(id) ? 'React' : u.set === id ? 'Set' : (h === 'move' && u.a.c === id) || u.v.includes(id) ? 'This one' : u.multi?.includes(id) || u.a?.card === id ? 'Set' : '';
+    return `<button class="card ${can ? 'lit' : ''} ${tag ? 'on' : ''}" style="--i:${i - mid};--d:${Math.abs(i - mid)}" data-m="c:${id}" data-a="hand:${id}" data-k="hd${id}" data-card="${esc(nm)}" aria-label="${esc(nm)}, ${typeOf(C[nm])}, Startup ${C[nm].s}, Recovery ${C[nm].r}${C[nm].a ? `, ${C[nm].a} ATK` : ''}, blocks ${C[nm].b}. ${esc(plain(nm))}">${face(nm)}${tag ? `<span class="tg">${tag}</span>` : ''}<i class="hit"></i></button>`;
+  }).join('') || `<p class="none">Your hand is empty.${S.who === p && !S.at ? ' End your turn to draw back up.' : ''}</p>`; void m;
+}
+// The middle: the attack or Action on the table, what's stopping it and what's been played on top.
+function exchange() {
+  const { S, m, p } = G(), A = S.at, X = A || S.ac, h = phase(), u = st.u; if (!X || (X.kind === 'end' && !X.stack.length)) return idle();
+  const foe = X.by !== p, nm = (q) => (q === p ? 'You' : first(S.p[q].hero)), pic = (n, id, cls = '') => `<span class="xc ${cls}" data-m="${id !== null && id !== undefined ? 'k:' + id : 'x'}" ${C[n] ? `data-card="${esc(n)}" tabindex="0"` : ''}>${C[n] ? face(n) : `<span class="cf sup"><b>${esc(n)}</b><small>${X.kind === 'super' || X.src === 'super' ? 'Super' : 'Hero'}</small></span>`}</span>`;
+  const st2 = X.stack.map((x) => `<li class="${x.out ? 'out' : ''}" data-m="${x.id !== null ? 'k:' + x.id : ''}" ${C[x.name] ? `data-card="${esc(x.name)}" tabindex="0"` : ''}>${C[x.name] ? art(x.name) : ''}<span><b>${esc(x.name)}</b><small>${nm(x.by)}${x.block ? `, blocks ${x.block}` : ''}${x.pick === 'wall' ? ', sets a card' : x.pick !== undefined ? `, counters ${esc(x.pick === -1 ? X.name : X.stack[x.pick].name)}` : ''}</small></span></li>`).join('');
+  if (!A) return `<div class="ex act">${pic(X.name, X.id, 'main')}<div class="info"><h3>${esc(X.name)}</h3><p>${X.kind === 'end' ? '' : `${nm(X.by)} played this. `}${X.kind === 'end' ? '' : foe ? 'You can answer it, or let it happen.' : `${nm(1 - X.by)} can answer it.`}</p>${st2 ? `<ol class="stk">${st2}</ol>` : ''}</div></div>`;
+  const pre = h === 'block' && !foe ? [] : h === 'block' ? stops(u) : [], keepT = A.tat; if (h === 'block') A.tat = u.tat; const T = tally(S, pre); A.tat = keepT;
+  const tgt = A.tgt ? S.name[A.tgt.id] : A.by === p ? first(S.p[1 - p].hero) : 'you', blocks = A.blk.length + A.tat.length, crush = A.gc !== null && !A.tgt ? `<em class="hot">Guard Crush ${A.gc}</em>` : '';
+  return `<div class="ex ${foe ? 'foe' : 'own'}">${pic(A.name, A.id, 'main')}<div class="info"><h3>${esc(A.name)}${A.src === 'minion' ? '<small>Minion</small>' : A.src === 'bomb' ? '<small>Bomb</small>' : ''}</h3>
+    <div class="sum"><span class="a"><b>${T.atk.length > 1 ? (T.atk.every((x) => x === T.atk[0]) ? `${T.atk[0]}×${T.atk.length}` : `${T.atk[0]}+${T.atk[1]}×${T.atk.length - 1}`) : T.total}</b><small>ATK</small></span><i>−</i><span class="s"><b data-m="blk" data-n="${T.stopped}">${T.stopped}</b><small>blocked</small></span><i>=</i><span class="d ${T.dmg ? '' : 'ok'}"><b data-m="dmg" data-n="${T.dmg}">${T.dmg}</b><small>to ${esc(tgt)}</small></span></div>
+    <p class="why">${T.why.map(([n, w]) => `<em>${n > 0 ? '+' : ''}${n} ${esc(w)}</em>`).join('')}${crush}${A.noDR ? '<em class="hot">No Defence Reactions</em>' : ''}${A.und ? '<em class="cold">Undertow</em>' : ''}</p>${st2 ? `<ol class="stk">${st2}</ol>` : ''}</div>${blocks ? `<div class="blks">${[...A.blk, ...A.tat].map((i) => pic(S.name[i], i)).join('')}</div>` : ''}</div>`;
+}
+function idle() {
+  const { S, m, p } = G(), h = phase(), e = st.last;
+  const t = h === 'main' || h === 'move' || h === 'end' ? 'Drag a card here to play it' : S.who === p ? '' : `${first(S.p[1 - p].hero)}’s turn`;
+  return `<div class="ex empty">${e ? `<p class="lastr">${e}</p>` : ''}<p>${t}</p></div>`; void m;
+}
+function tableView() {
+  const { S, m, p } = G(), o = 1 - p, r = S.p[o];
+  return `<header class="bar"><button class="mk" data-a="leave" data-k="leave">${small() ? 'MM' : 'Muscle Memories'}</button><span class="tn">Turn ${S.turn}</span><span class="sp"></span>${st.status ? `<span class="warn">${esc(st.status)}</span>` : ''}${st.kind === 'lesson' ? '' : btn('Undo', 'undo', { off: !(st.kind === 'bot' ? st.marks.length : m.canAsk) && !st.u.mode, cls: 'un' })}${small() ? btn('Log', 'log', { cls: 'q' }) : ''}${btn(`Motion: ${{ full: 'full', quick: 'quick', off: 'off' }[motion.level]}`, 'speed', { cls: 'q' })}${btn('Rules', 'help', { cls: 'q' })}${btn('Leave', 'leave', { cls: 'q', k: 'lv' })}</header>
+  <div class="rail">${who(o)}${who(p)}</div>
+  <div class="board ${m.over ? 'over' : ''}">
+    <div class="rhand" aria-hidden="true" style="--n:${r.hand.length}">${r.hand.map((id, i) => `<i style="--i:${i - (r.hand.length - 1) / 2}" ${S.pub[id] ? `class="seen" data-card="${esc(S.name[id])}"` : ''}>${S.pub[id] ? face(S.name[id]) : ''}</i>`).join('')}</div>
+    <div class="side rv"><div class="wall" aria-label="Their wall">${[0, 1, 2, 3].map((i) => slot(o, i)).join('')}</div>${memory(o)}</div>${front(o)}
+    <div class="mid" data-drop="play">${exchange()}<b class="dl">Play</b></div>
+    ${front(p)}<div class="side me"><div class="wall" data-drop="wall" aria-label="Your wall">${[0, 1, 2, 3].map((i) => slot(p, i)).join('')}<b class="dl">Set</b></div>${memory(p)}</div>
+    <div class="hand" style="--n:${Math.max(2, S.p[p].hand.length)}" aria-label="Your hand">${hand()}</div>
+  </div>
+  <aside class="panel"><div class="do" data-scroll="do" aria-live="polite">${panel()}</div>${small() ? '' : `<div class="low"><div class="log" data-scroll="log" aria-label="What’s happened">${logs()}</div><div class="peek" hidden></div></div>`}</aside>`;
+}
+const logs = () => { const S = G().S; let t = -1; return S.log.slice(-90).map((l, i, a) => { const hd = l.turn !== t ? `<h4>Turn ${l.turn}, ${l.who === st.match.seat ? 'you' : first(S.p[l.who].hero)}</h4>` : ''; t = l.turn; return `${hd}<p data-i="${S.log.length - a.length + i}" class="${l.p === st.match.seat ? 'me' : 'rv'} ${S.log.length - a.length + i >= (st.logged ?? 0) ? 'new' : ''}">${named(tell(l))}</p>`; }).join(''); };
+
+// ---------- the panel: what you can do, in words
+const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const coach = (m) => `<div class="coach"><p class="lt">${esc(m.L.name)}<progress max="${m.L.steps.length}" value="${m.i}" aria-label="How far through"></progress></p><p class="cs">${rich(m.say)}</p>${m.talking ? btn(m.step.next || 'Next', 'next', { cls: 'main' }) : ''}</div>`;
+function panel() {
+  const m = st.match; if (st.kind !== 'lesson' || m.stuck) return moves(); if (m.done) return btn('See what’s next', 'showover', { cls: 'main' }); return coach(m) + (m.talking ? '' : moves());
+}
+const note = () => (st.note ? `<p class="warn" role="alert">${esc(st.note)}</p>` : '');
+const canMag = () => { const { q, r } = G(); return q.hero === 'paul' && !r.magnet && q.mem.length > 0; };
+const chip = (id, on, a) => btn(`${art(G().S.name[id])}<span>${esc(G().S.name[id])}</span>`, a, { on, cls: 'cp', card: G().S.name[id], k: 'cp' + id });
+function moves() {
+  const { S, m, p, q, r, d } = G(), h = phase(), u = st.u, rv = first(r.hero);
+  if (m.stuck) return h2('The game stopped') + `<p>${esc(m.stuck)}</p>` + btn('Back to the start', 'home', { cls: 'main' });
+  if (!d) return h2(S.win === p ? 'You won' : 'You lost') + btn('See how it ended', 'showover', { cls: 'main' });
+  if (m.asked) return h2('Take that back?') + `<p>${rv} wants to take back their last move. The table goes back to just before it.</p>` + btn('Let them', 'allow', { cls: 'main' }) + btn('No, play on', 'refuse');
+  if (m.pending) return h2(`Asking ${rv}`) + `<p>If ${rv} says yes, your last move comes back.</p><p class="dots" aria-hidden="true"><i></i><i></i><i></i></p>`;
+  if (h === 'wait') return h2(d.who === p ? 'One second' : { main: `${rv}’s turn`, block: `${rv} is choosing blockers`, react: `${rv} can answer`, pick: `${rv} is choosing`, auto: `${rv} is turning up a card` }[d.k]) + '<p class="dots" aria-hidden="true"><i></i><i></i><i></i></p>' + note();
+  if (h === 'main') {
+    const lk = linkCost(S, p), t = q.stood ? 'Your fighter is standing. Play an attack or an Action.' : q.t.linkable && !q.t.noStand ? (lk ? (q.mem.length >= lk ? `Your fighter is rested. Play another and it Chain Links for ${lk} Memory.` : 'Your fighter is rested, and your Memory is too empty to Chain Link.') : 'Your fighter is rested, but your next Chain Link is free.') : 'Your fighter is rested.';
+    const any = q.hand.some((c) => !whyNot({ do: 'play', c })) || q.wall.some((w) => isWallCard(w) && !whyNot({ do: 'play', c: w.id })) || POWERS[q.hero].some((x) => !whyNot({ do: 'hero', a: x.a }));
+    return h2('Your turn') + `<p>${t}</p>` + note() + powers(any) + btn('End turn', 'end', { cls: any ? '' : 'main' });
+  }
+  if (h === 'end') return h2('End your turn') + `<p>${free(S, p).length && q.hand.length ? (u.set !== null ? `${esc(S.name[u.set])} goes face down into your wall.` : 'Set a card first? Tap one to put it face down into your wall. You’ll draw back up, so it’s an extra card.') : 'You draw back up to ' + q.grasp + '.'}</p>` + note() + (canMag() ? btn(`Magnetize ${u.mag === null ? 'for 1 Memory' : 'is on'}<small>Deal 1 damage, and their wall counts 1 smaller for your Grabs.</small>`, 'mag', { on: u.mag !== null, cls: 'pw' }) : '') + btn(u.set !== null ? 'Set it and end turn' : 'End turn', 'go', { cls: 'main' }) + btn('Not yet', 'back');
+  if (h === 'move') return movePanel();
+  if (h === 'block') {
+    const A = S.at, k = A.tat; A.tat = u.tat; const T = tally(S, stops(u)); A.tat = k; const n = u.blk.length + u.tat.length, rx = u.rx, dr = [...q.hand, ...q.wall.filter(isWallCard).map((w) => w.id)].some(canRx), did = [n ? `block with ${n}` : '', rx.length ? 'react' : ''].filter(Boolean).join(' and '), Did = did[0]?.toUpperCase() + did.slice(1), inst = q.hand.some((c) => !whyNot({ do: 'play', c }));
+    return h2(`${esc(A.name)}, ${T.total} ATK`) + `<p>Tap or drag cards from your hand to block.${dr ? ' Defence Reactions get played right after blocks.' : ''}${A.gc !== null ? ` Guard Crush ${A.gc}: ${A.gc} at most.` : ''}${C[A.name] && /On hit|on hit|hits/.test(C[A.name].t) ? ' A full block stops its on hit effect.' : ''}</p>${card(S, u.blk[0]) ? '' : (r.t.sting ? '<p class="dim">Bite is adding 1 damage if it hits.</p>' : '')}` + note() + (rx.length ? `<div class="rxs">${rx.map((i) => `<p><b>${esc(S.name[i])}</b> plays after blocks.${q.hand.includes(i) ? btn('Block with it instead', 'asblock:' + i, { cls: 'q' }) : ''}</p>`).join('')}</div>` : '') + btn(did ? (T.dmg ? `${Did}, take ${T.dmg}` : `${Did}, stop it all`) : `Don’t block, take ${T.dmg}`, 'go', { cls: 'main' }) + (inst ? instants() : '');
+  }
+  if (h === 'react' && st.none) return h2(S.at ? `${tally(S).dmg || 'Nothing'} getting through` : esc(S.ac.name)) + '<p class="dots" aria-hidden="true"><i></i><i></i><i></i></p>';
+  if (h === 'react') {
+    const X = S.at || S.ac, own = X.by === p, T = S.at ? tally(S) : null, l = [...q.hand, ...q.wall.filter(isWallCard).map((w) => w.id)].filter((c) => !whyNot({ do: 'play', c }));
+    if (X.kind === 'end' && !own && !X.stack.length) return h2(`${rv}’s turn is ending`) + '<p>You can play an Instant first.</p>' + note() + powers(false, true) + btn('Let it end<kbd>Space</kbd>', 'pass', { cls: 'main', k: 'pass' });
+    return h2(S.at ? (own && T.dmg ? `${T.dmg} getting through` : T.dmg ? `${T.dmg} coming through` : 'Fully blocked') : `${esc(X.name)}`) + `<p>${X.stack.length && X.stack.at(-1).by !== p ? `${rv} played ${esc(X.stack.at(-1).name)}. ` : ''}${l.length ? 'Tap a lit card to answer, or let it go.' : 'You can answer with your hero or your Memory, or let it go.'}</p>` + note() + powers(false, true) + btn(own ? (T ? (T.dmg ? 'Let it hit' : 'Leave it') : 'Carry on') + '<kbd>Space</kbd>' : S.at ? (T.dmg ? `Take ${T.dmg}<kbd>Space</kbd>` : 'Done<kbd>Space</kbd>') : 'Let it happen<kbd>Space</kbd>', 'pass', { cls: 'main', k: 'pass' }) + (st.kind === 'lesson' ? '' : btn(small() ? 'Stop asking' : 'Stop asking until this is over', 'quiet', { cls: 'quiet' }));
+  }
+  return pickPanel(d);
+}
+const instants = () => { const { S, q } = G(); return `<div class="cps">${q.hand.filter((c) => !whyNot({ do: 'play', c })).map((c) => btn(`Play ${esc(S.name[c])}`, 'inst:' + c, { cls: 'cp', card: S.name[c] })).join('')}</div>`; };
+function price(k, link) { return `<span class="pr">${cost(k.pips || [], 15)}${rec(14).repeat((k.rec || 0) + (link ? k.link || 0 : 0))}</span>`; }
+function powers(any, reacting) {
+  const { S, p, q } = G(), w = win(), l = POWERS[q.hero].filter((x) => (reacting ? x.re || x.inst : !x.re || x.use)).map((x) => { const no = whyNot({ do: 'hero', a: x.a }), k = quote(S, p, { do: 'hero', a: x.a }, w); return { x, no, k }; }).filter((y) => !reacting || !y.no); if (small()) l.sort((a, b) => !!a.no - !!b.no);
+  const ma = q.mem.filter((c) => MEMORY[S.name[c]] && !whyNot({ do: 'mem', c }));
+  void any; return (l.length || ma.length ? `<div class="pws">${l.map(({ x, no, k }) => btn(`<span><b>${x.n}</b>${x.sup ? '<i>Super</i>' : ''}${price({ pips: k.pips, rec: x.sup ? 2 : k.rec })}</span><small>${esc(x.t)}</small>`, 'power:' + x.a, { off: !!no, cls: 'pw ' + (x.sup ? 'su' : ''), k: 'hp' + x.a })).join('')}${ma.map((c) => btn(`<span><b>◆ ${esc(S.name[c])}</b>${price(quote(S, p, { do: 'mem', c }, w))}</span><small>${esc(C[S.name[c]].t.split('◆ ')[1])}</small>`, 'memo:' + p + ':' + c, { cls: 'pw', k: 'ma' + c, card: S.name[c] })).join('')}</div>` : '');
+}
+const optRow = (o, on, a) => btn(`${o.n ? art(o.n) : o.e ? el(o.e, 24) : ''}<span><b>${esc(o.t)}</b>${o.s ? `<small>${esc(o.s)}</small>` : ''}</span>`, a, { on, cls: 'row', card: o.n || '' });
+function movePanel() {
+  const { S, p, q } = G(), u = st.u, a = u.a, n = a.do === 'hero' ? power(S, p, a.a).n : S.name[a.c], c = a.do === 'hero' ? null : C[n], bk = btn('Never mind', 'back');
+  if (u.q) return h2(esc(n)) + `<p>${esc(u.q.title)}</p>` + note() + `<div class="rows">${u.q.opts.map((o, i) => optRow(o, u.q.multi ? u.multi.includes(o.v) : undefined, 'opt:' + i)).join('')}</div>` + (u.q.multi !== undefined ? btn(u.q.key === 'vent' ? `Cyclone Cut for ${4 + 3 * u.multi.length}` : u.multi.length ? `Set ${plural(u.multi.length, 'card')}` : 'Set nothing', 'optdone', { cls: 'main' }) : '') + bk;
+  const k = u.k, bad = unpaid(), kinds = { a: 'Attack', b: 'Throw it', m: 'Play it' }, all = [...q.mem.filter((i) => i !== a.c && i !== a.burn), ...(k.rec ? u.pitch.filter((i) => i !== a.burn) : [])], tot = k.rec + (k.link || 0);
+  const link = k.link ? `Chain Link ${k.link}` : '', owe = [link, k.rec ? `Recovery ${k.rec}` : ''].filter(Boolean).join(' and ');
+  return h2(esc(n)) + (c ? `<div class="mt1">${small() ? text(n) : ''}</div>` : `<p>${esc(power(S, p, a.a).t)}</p>`) + note() + (k.pips.length ? `<p class="pay"><b>Pitch</b> ${cost(k.pips, 18)} ${u.pitch.map((i) => `<span class="cn" data-card="${esc(S.name[i])}">${esc(S.name[i])}</span>`).join(', ')}</p>` : '') + (k.link === 0 ? '<p class="pay">This Chain Links for free.</p>' : '') + (tot ? `<p class="pay"><b>${owe}</b> ${tot === 1 ? 'This card goes' : 'These go'} to the bottom of your deck.</p><div class="cps">${all.map((i) => chip(i, u.back.includes(i), 'payb:' + i)).join('')}</div>` : '')
+    + (!k.pips.length && !tot && k.link === null ? '<p class="pay">It’s free.</p>' : '') + btn(bad ? esc(bad) : c ? (a.do === 'mem' ? 'Use it' : kinds[c.k] || 'Play it') + '<kbd>Space</kbd>' : 'Do it<kbd>Space</kbd>', 'go', { cls: 'main', off: !!bad }) + bk;
+}
+function pickPanel(d) {
+  const { S, q } = G(), u = st.u, N = (i) => S.name[i], one = d.max === 1 && d.min === 1, from = d.loose ? d.from.filter(d.loose) : d.from;
+  const l = from.map((i) => (d.type === 'opt' ? { v: i, t: d.labels[i] } : d.type === 'wall' ? { v: i, t: N(q.wall[i].id), n: N(q.wall[i].id) } : { v: i, t: N(i), n: N(i), s: d.order && u.v.includes(i) ? ['Top card', 'Second', 'Third'][u.v.indexOf(i)] : typeOf(C[N(i)]) }));
+  return h2(esc(d.why)) + `<p>${esc(d.text)}</p>` + note() + `<div class="rows">${l.map((o) => optRow(o, u.v.includes(o.v), 'pick:' + o.v)).join('') || '<p class="dim">Nothing fits.</p>'}</div>` + (one ? '' : btn(u.v.length ? d.order ? 'Put them back like this' : `Go with ${u.v.length === 1 ? 'this' : 'these ' + u.v.length}` : d.may ? 'Skip it' : d.order ? 'Pick the top card' : `Pick ${d.min}`, 'go', { cls: 'main', off: u.v.length < d.min }));
+}
+
+// ---------- the other pages
+const heroTile = (id, a, on, o = {}) => { const d = decks().find((x) => x.id === id), h = HEROES[d.deck.hero]; return btn(`${crest(d.deck.hero)}<span><b>${esc(d.name)}</b><small>${o.own ? h.n : h.cls}, ${'★'.repeat(h.star)}${'☆'.repeat(3 - h.star)}</small><small>${esc(h.line)}</small></span><span class="els">${[...h.el].map((e) => el(e, 18)).join('')}</span>`, a + id, { on, cls: 'hero', k: a + id }); };
+const picker = (a, cur, leg) => `<fieldset class="heroes"><legend>${leg}</legend>${decks().map((d) => heroTile(d.id, a, cur === d.id, { own: st.mine.includes(d) })).join('')}${a === 'rdeck:' ? btn('<span><b>Surprise me</b><small>Whoever suits them</small></span>', 'rdeck:any', { on: cur === 'any', cls: 'hero any' }) : ''}</fieldset>`;
+const taught = () => store.get('lessons', []);
+const views = {
+  home() {
+    const s = store.get('match', null), done = taught(), nx = LESSONS.findIndex((l) => !done.includes(l.id));
+    return `<div class="home"><header><h1>Muscle Memories</h1><p class="sub">A card game about the fight in front of you and the one you’re setting up. Pick a fighter, pitch cards to swing, and use what’s left in your Memory to keep going.</p></header>
+      <div class="cta">${s ? btn('Pick up where you left off', 'resume', { cls: 'main big' }) : ''}${nx >= 0 ? btn(nx ? `Lesson ${nx + 1}: ${LESSONS[nx].name}` : 'Learn by playing', 'lesson:' + nx, { cls: s ? 'big' : 'main big' }) : ''}${btn('Play a rival', 'practice', { cls: nx < 0 && !s ? 'main big' : 'big' })}${btn('Play a person', 'online', { cls: 'big' })}</div>
+      <nav class="more">${btn('How to play', 'help')}${btn('Cards and decks', 'build')}</nav>
+      <section class="roster"><h2>Fighters</h2><div>${HK.map((h) => btn(`${crest(h)}<b>${esc(HEROES[h].n)}</b><small>${HEROES[h].cls}</small><span class="els">${[...HEROES[h].el].map((e) => el(e, 18)).join('')}</span>`, 'meet:' + h, { cls: 'fig' })).join('')}</div></section>
+      ${done.length ? `<p class="less">Lessons: ${LESSONS.map((l, i) => `<button class="lk" data-a="lesson:${i}" data-k="ls${i}">${esc(l.name)}${done.includes(l.id) ? ', done' : ''}</button>`).join(' ')}</p>` : ''}<p class="fine">Rules ${VERSION.split('.')[0]}${SITE ? '. <a href="classic/">Memento and Nostalgia, in the older version</a>' : ''}</p></div>`;
+  },
+  learn: () => learn(false),
+  practice: () => `<div class="set"><h1>Play a rival</h1><fieldset class="rivals"><legend>Who’s across the table?</legend>${Object.entries(RIVALS).map(([k, r]) => btn(`<b>${r.n}</b><em>${r.level}</em><small>${r.line}</small>`, 'who:' + k, { on: st.who === k, cls: 'rvl' })).join('')}</fieldset><p class="dim">They play by the same rules as you, and they can’t see your hand. Undo goes back as far as you like.</p>${picker('deck:', deckNow().id, 'You’re playing')}${picker('rdeck:', st.rdeck, 'They’re playing')}<div class="bb stick">${btn('Flip for who goes first', 'startbot', { cls: 'main big' })}${btn('Back', 'home', { cls: 'big' })}</div></div>`,
+  online: () => { const t = st.table; return `<div class="set"><h1>Play a person</h1>${t === undefined ? '<p>Checking the line…</p>' : t === null ? `<p>This page can’t carry a game between two people from where you’ve opened it. You can still play a rival.</p>${btn('Play a rival', 'practice', { cls: 'main' })}` : `
+    <p>You both need to be here at the same time. ${SITE ? 'Your browsers connect straight to each other.' : 'They need this page shared with them, and permission to edit it.'}</p><label class="fl">Your name<input id="name" maxlength="24" autocomplete="nickname" value="${esc(st.name)}" placeholder="What should they call you?"></label>${picker('deck:', deckNow().id, 'You’re playing')}
+    <div class="two"><section><h2>Start a game</h2><p>You get a code to send them. They call the coin.</p>${btn('Get a code', 'host', { cls: 'main', off: !!st.busy })}</section>
+    <section><h2>Join one</h2><label class="fl">The code they sent<input id="code" maxlength="60" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(st.code)}"></label><p>Call the coin:</p><div class="bb">${btn('Heads', 'call:heads', { on: st.call === 'heads' })}${btn('Tails', 'call:tails', { on: st.call === 'tails' })}</div>${btn('Sit down', 'join', { cls: 'main', off: !!st.busy })}</section></div>`}
+    ${st.busy ? `<p>${esc(st.busy)}</p>` : ''}${note()}${btn('Back', 'home')}</div>`; },
+  waiting: () => `<div class="set midv"><h1>${st.match.stuck ? 'That didn’t work' : 'Waiting for your rival'}</h1>${st.match.stuck ? `<p>${esc(st.match.stuck)}</p>` : st.match.seat ? '<p>You’re in. Your half of the coin is on its way to them.</p>' : `<p>Send them ${SITE ? 'the link, or ' : ''}this code. They open this page, choose Play a person and type it in.</p><p class="code">${esc(st.code)}</p><div class="bb">${SITE ? btn('Copy an invite link', 'invite', { cls: 'main' }) : ''}${btn('Copy the code', 'copy', { cls: SITE ? '' : 'main' })}</div><p class="dim">Keep this page open.</p>`}${st.status ? `<p class="warn">${esc(st.status)}</p>` : ''}${st.note ? `<p>${esc(st.note)}</p>` : ''}${btn('Give up on this game', 'drop')}</div>`,
+  coin: () => `<div class="set midv coinv"><h1 id="ct" aria-live="polite">${st.match ? 'It’s in the air' : 'Call it'}</h1><div class="stage"><div class="toss"><div class="coin">${Array.from({ length: 9 }, (_, i) => `<i style="transform:translateZ(${i - 4}px)"></i>`).join('')}<b class="hd2">${el('F', 64)}<span>Heads</span></b><b class="tl">${el('V', 64)}<span>Tails</span></b></div></div><div class="shade"></div></div><p id="cs">${st.match ? '' : 'Win it and you go first.'}</p><div class="bb" id="cb">${st.match ? '' : btn('Heads', 'flipbot:heads', { cls: 'main big' }) + btn('Tails', 'flipbot:tails', { cls: 'main big' })}</div></div>`,
+  table: tableView, build: buildView,
+};
+const LV = () => LEVELS.find((l) => l.id === st.level) || LEVELS[0];
+const learn = (inSheet) => `<div class="learn"><header><h1>How to play</h1>${inSheet ? btn('Close', 'close') : btn('Back', 'home')}</header><nav class="tabs">${LEVELS.map((l) => btn(`${l.name}<small>${l.line}</small>`, 'level:' + l.id, { on: LV().id === l.id })).join('')}</nav><article>${LV().html.replace(/\{\{(.+?)\}\}/g, (_, n) => `<span class="pc" data-card="${n}" tabindex="0">${face(n)}</span>`).replace(/\[\[(.)\]\]/g, (_, e) => (e === 'R' ? rec(18) : e === 'S' ? shield(3, 20) : el(e, 18)))}</article></div>`;
+function heroSheet(h, p) {
+  const H = HEROES[h]; return `<div class="hs">${crest(h, 'lg')}<div><h1>${H.n}</h1><p>${H.cls}. ${H.line}</p><p>${H.plan}</p><p class="cts"><span>Mettle ${METTLE}</span><span>Grasp ${H.grasp}</span><span>${[...H.el].map((e) => `${el(e, 16)} ${ELEMENTS[e]}`).join(' ')}</span></p></div></div>${h === 'drew' ? '<p><b>Blood.</b> While you have 3 or more cards in Memory, your attacks with Recovery and Remnant Edge get +1 ATK. At 4 or more you’re in <b>Blood Rage</b>: lose 2 Mettle at the start of your turn, and you can’t Shadowstep or play cards without Recovery.</p>' : h === 'cass' ? '<p><b>Blackout.</b> If your Memory is empty when your turn ends, attacks against you get +3 ATK until your next turn.</p>' : h === 'brie' ? '<p><b>Minions</b> have 3 life and enter resting. They go a little staler every time your turn ends. Rivals can attack them.</p>' : h === 'paul' ? '<p><b>Magnetize.</b> When you end your turn, pay 1 Memory to deal 1 damage and make their wall count 1 smaller for your Grabs.</p>' : h === 'art' ? '<p><b>Bombs</b> go off at the start of your turn when their fuse runs out. When one of your attacks connects, you may plant one from your wall. If a rival hits you, they can pass one back.</p>' : h === 'ari' ? '<p><b>Blade.</b> While you have it, your attacks get +1 ATK. You lose it when one of them is fully blocked.</p>' : '<p><b>Tether.</b> Chain Links cost 1 less for both of you, and a lot of your cards get better.</p>'}<dl class="pwl">${POWERS[h].map((x) => `<div><dt>${x.n}${x.sup ? '<i>Super, 2 Memory</i>' : ''}</dt><dd>${esc(x.t)}</dd></div>`).join('')}</dl><div class="bb">${p === undefined ? btn(`Play as ${first(h)}`, 'playas:' + h, { cls: 'main' }) : ''}${btn('Close', 'close', { cls: p === undefined ? '' : 'main' })}</div>`;
+}
+function buildView() {
+  const e = st.edit, d = e.deck, bad = deckProblems(d), count = (n) => d.cards.filter((x) => x === n).length, H = HEROES[d.hero];
+  const pool = NAMES.filter((n) => !notFor(n, d.hero)), tabs = ['In your deck', 'All', ...[...H.el].map((x) => ELEMENTS[x]), 'Other elements'], f = tabs.includes(st.filter) ? st.filter : 'All';
+  const l = pool.filter((n) => (f === 'All' ? true : f === 'In your deck' ? count(n) : f === 'Other elements' ? missing(n, d.hero) : [...C[n].e].some((x) => ELEMENTS[x] === f)));
+  const groups = [['a', 'Attacks'], ['g', 'Grabs'], ['b', 'Bombs'], ['m', 'Minions'], ['ct', 'Actions and Staves'], ['i', 'Instants'], ['dxr', 'Reactions']];
+  return `<div class="build"><header><label class="fl">Deck name<input id="dname" maxlength="30" value="${esc(e.name)}"></label><p class="cnt ${d.cards.length === DECK ? 'ok' : ''}"><b>${d.cards.length}</b> of ${DECK} cards</p><div class="bb">${btn('Save', 'savedeck', { cls: 'main' })}${st.mine.some((x) => x.id === e.id) ? btn('Delete', 'deldeck') : ''}${btn('Back', 'home')}</div></header><p class="msg">${bad.length ? esc(bad[0]) : 'It’s ready to play.'}${st.note ? ' ' + esc(st.note) : ''}</p>
+    <nav class="hps" aria-label="Fighter">${HK.map((h) => btn(`${crest(h)}<span>${first(h)}</span>`, 'dhero:' + h, { on: d.hero === h, cls: 'hp' })).join('')}</nav><p class="dim">Up to ${COPIES} of each. Generic and ${H.cls} cards only. Generics cost the same for everyone. A ${H.cls} card outside ${H.n.split(' ')[0]}’s elements costs one more card to pitch.</p>
+    <div class="bb">${btn(`Fill it with ${first(d.hero)}’s kit`, 'fill')}${btn('Empty it', 'empty')}</div><nav class="tabs" aria-label="Which cards to show">${tabs.map((t) => btn(t, 'filter:' + t, { on: f === t })).join('')}</nav>
+    ${groups.map(([ks, title]) => { const g = l.filter((n) => ks.includes(C[n].k)); return g.length ? `<h2>${title}</h2><div class="lib">${g.map((n) => { const k = count(n); return `<div class="lc ${k ? 'has' : ''}" data-card="${esc(n)}" tabindex="0">${face(n)}<span class="ct">${btn('−', 'less:' + n, { off: !k, label: `One fewer ${n}` })}<b aria-label="${k} in the deck">${k}</b>${btn('+', 'more:' + n, { off: k >= COPIES, label: `One more ${n}` })}</span></div>`; }).join('')}</div>` : ''; }).join('')}</div>`;
+}
+function overSheet() {
+  if (st.kind === 'lesson') { const m = st.match, k = m.n + 1, nx = LESSONS[k]; return `<div class="over"><h1>${nx ? 'Nicely done' : 'You’re ready'}</h1><p>${esc(m.L.done)}</p><div class="bb">${nx ? btn(`Lesson ${k + 1}: ${nx.name}`, 'lesson:' + k, { cls: 'main big' }) : btn('Play Timmy', 'practice', { cls: 'main big' })}${nx ? btn('Play a rival', 'practice', { cls: 'big' }) : ''}${btn('Back to the start', 'home', { cls: 'big' })}</div></div>`; }
+  const { m, S, r } = G(), won = S.win === m.seat, rv = first(r.hero);
+  return `<div class="over">${crest(S.p[S.win].hero, 'lg')}<h1>${won ? 'You win' : `${esc(rv)} wins`}</h1><p>${S.how === 'concede' ? (won ? `${esc(r.name)} left the table.` : 'You gave this one up.') : `K.O. on turn ${S.turn}, with ${Math.max(0, S.p[S.win].mettle)} Mettle left.`}</p>${st.kind === 'bot' ? '' : `<p class="dim">${m.checked === null ? 'Waiting for their deck so we can check it.' : m.checked === '' ? 'Both decks opened and checked. Every card was real.' : `Their deck didn’t check out. ${esc(m.checked)}`}</p>`}<div class="bb">${st.kind === 'bot' ? btn('Run it back', 'again', { cls: 'main big' }) + btn('Change fighters', 'practice', { cls: 'big' }) : btn('Another game', 'online', { cls: 'main big' })}${st.kind === 'bot' && st.marks.length ? btn('Undo my last move', 'undo', { cls: 'big' }) : ''}${btn('Look at the table', 'close', { cls: 'big' })}${btn('Back to the start', 'home', { cls: 'big' })}</div></div>`;
+}
+
+// ---------- drawing
+let holding = false, drag = null;
+// Change only what's different, so whatever is under the mouse stays put and keeps its hover, its click and its motion.
+const keyOf = (e) => (e.nodeType === 1 ? e.dataset.k || e.dataset.m || e.dataset.i || '' : '');
+function patch(a, b) {
+  if (a.nodeType !== 1) { if (a.data !== b.data) a.data = b.data; return; } if (a.classList.contains('peek')) return;
+  for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name); for (const x of b.attributes) if (a.getAttribute(x.name) !== x.value) { a.setAttribute(x.name, x.value); if (x.name === 'value' && a.tagName === 'INPUT') a.value = x.value; }
+  if (a.innerHTML !== b.innerHTML) morph(a, b);
+}
+function morph(a, b) {
+  const want = new Set([...b.childNodes].map(keyOf).filter(Boolean)), old = new Map(); for (const c of [...a.childNodes]) { const k = keyOf(c); if (!k) continue; if (want.has(k) && !old.has(k)) old.set(k, c); else c.remove(); }
+  let cur = a.firstChild;
+  for (const n of [...b.childNodes]) {
+    const k = keyOf(n); let m = null; if (k) { m = old.get(k) || null; old.delete(k); } else { m = cur; while (m && keyOf(m)) m = m.nextSibling; } if (m && m.nodeName !== n.nodeName) { if (k) { if (m === cur) cur = cur.nextSibling; m.remove(); } m = null; }
+    if (!m) { a.insertBefore(n, cur); continue; } if (m === cur) cur = cur.nextSibling; else a.insertBefore(m, cur); patch(m, n);
+  }
+  while (cur) { const x = cur.nextSibling; cur.remove(); cur = x; }
+}
+function draw() {
+  if (drag?.e) { drag.late = true; return; }                    // never under a card in the air
+  if (holding) return; const m = st.match; if (m?.g && st.view === 'table' && (st.un !== m.g.S.n || st.asks !== m.asks)) fresh();
+  const f = document.activeElement, k = f?.dataset?.k, id = f?.id, sel = f?.selectionStart, sc = {}; app.querySelectorAll('[data-scroll]').forEach((e) => { sc[e.dataset.scroll] = [e.scrollTop, e.scrollHeight - e.clientHeight - e.scrollTop < 40]; });
+  if (m?.g && st.painted !== m) { st.painted = m; fetchArt([...Object.keys(C).filter((n) => m.g.S.p.some((x) => HEROES[x.hero].deck.includes(n))), ...(m.deck?.cards || [])]); }
+  const was = before(app), h = st.view === 'table' ? phase() : ''; app.className = `v-${st.view} h-${h}` + (st.kind === 'lesson' ? ' lesson' : '') + (st.drawn !== st.view ? ' enter' : ''); const same = st.drawn === st.view; st.drawn = st.view; if (same) { const t = document.createElement('template'); t.innerHTML = views[st.view](); morph(app, t.content); } else app.innerHTML = views[st.view]();
+  app.querySelectorAll('[data-scroll]').forEach((e) => { const s = sc[e.dataset.scroll]; if (e.dataset.scroll === 'log') e.scrollTop = !s || s[1] ? 1e6 : s[0]; else if (s && st.lastDo === st.un + h) e.scrollTop = s[0]; }); st.lastDo = st.un + h; st.logged = st.view === 'table' ? m.g.S.log.length : Infinity;
+  if (id && $('#' + id) && /name|code/.test(id)) { const e = $('#' + id); e.focus({ preventScroll: true }); try { e.setSelectionRange(sel, sel); } catch { /* not a text field */ } } else if (k) (app.querySelector(`[data-k="${CSS.escape(k)}"]`) || $('.do .b.main'))?.focus?.({ preventScroll: true });
+  if ((st.kind === 'lesson' ? m?.done : m?.over) && st.view === 'table' && !st.over) { st.over = true; setTimeout(() => st.over && open(overSheet, 'over'), st.kind === 'lesson' ? 900 : motion.off ? 900 : motion.left + 1500); }
+  else if (sheet.dataset.kind === 'over' && !sheet.hidden) sheet.firstElementChild.innerHTML = overSheet();
+  paintPeek(); after(app, was, { S: st.view === 'table' ? m?.g?.S : null, me: m?.seat, d: m?.g?.d });
+  if (st.kind === 'lesson' && st.view === 'table') for (const x of m.done ? [] : m.keys) app.querySelectorAll(`[data-k="${CSS.escape(x)}"]`).forEach((e) => { e.classList.add('glow'); if (e.closest('.do') && !m.talking) e.scrollIntoView({ block: 'nearest' }); });
+}
+// A new decision: forget half-made choices, and answer the questions that have only one answer.
+function fresh() {
+  const { S, m, d, q, p } = G(); const said = st.asks !== undefined && st.asks !== m.asks && m.refused !== null && m.refused === m.marks.at(-1) && !m.pending && !m.asked; st.asks = m.asks; st.un = S.n; st.at = performance.now(); st.note = said ? `${first(G().r.hero)} said no. Play on.` : ''; st.u = blank(); st.none = false; const e = S.ev.findLast((x) => x.t === 'result');
+  if (S.ev.some((x) => x.t === 'turn')) st.last = ''; if (e) st.last = e.out ? `${esc(e.name)} was countered.` : e.full ? `${esc(e.name)} was fully blocked.` : `${esc(e.name)} hit for ${e.dmg}.`;
+  const X = S.at || S.ac; if (st.hush !== X) st.hush = null; if (st.rxAt !== S.at) st.rx = []; if (!d || d.who !== m.seat || st.kind === 'lesson' || d.k === 'auto' || m.pending || m.asked) return;
+  const later = (ans, ms) => setTimeout(() => { if (m.g.d === d && st.match === m) send(ans, true); }, ms);
+  if (d.k === 'react' && S.at && st.rx.length) { const c = st.rx.shift(); if (!whyNot({ do: 'play', c })) { st.none = true; setTimeout(() => { if (m.g.d === d && st.match === m) { st.none = false; if (begin({ do: 'play', c }) && !st.u.q) act.go(); } }, 220); return; } }
+  if (d.k === 'react') { const any = [...q.hand, ...q.wall.filter(isWallCard).map((w) => w.id)].some((c) => !whyNot({ do: 'play', c })) || q.mem.some((c) => MEMORY[S.name[c]] && !whyNot({ do: 'mem', c })) || POWERS[q.hero].some((x) => (x.re || x.inst) && !whyNot({ do: 'hero', a: x.a })); st.none = !any || st.hush; if (st.none) later({ do: 'pass' }, S.ac?.kind === 'end' ? 120 : 450); }
+  if (d.k === 'pick') { const from = d.loose ? d.from.filter(d.loose) : d.from, only = !from.length ? (d.min ? null : []) : d.min === from.length && d.type !== 'peek' ? from : null; if (only) later({ v: only }, 350); } void p;
+}
+function send(a, auto) { const n = st.match.g?.history.length, bad = st.match.play(a, auto); if (!bad && !auto && st.kind === 'bot') st.marks.push(n); if (bad) { st.note = bad; draw(); shake($('.do')); return false; } return true; }
+
+// ---------- a closer look
+let peeked = null;
+let shown = null, away = 0;
+function paintPeek() { const e = $('.peek'); if (!e) return; if (!peeked) { e.hidden = true; return; } if (shown !== peeked || !e.firstChild) { shown = peeked; e.innerHTML = big(peeked); } e.hidden = false; }
+const spot = (t) => t.closest?.('[data-card]')?.dataset.card || null;
+app.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse' || drag?.e) return; const n = spot(e.target); clearTimeout(away); if (n === peeked) return; if (n) { peeked = n; paintPeek(); } else away = setTimeout(() => { peeked = null; paintPeek(); }, 140); });
+document.documentElement.addEventListener('pointerleave', () => { peeked = null; paintPeek(); });
+app.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) { peeked = spot(e.target); paintPeek(); } });
+app.addEventListener('contextmenu', (e) => { const n = spot(e.target); if (n) { e.preventDefault(); if (sheet.hidden) openCard(n); } });
+const openCard = (n) => open(() => `<div class="one">${big(n)}${btn('Close', 'close', { cls: 'main' })}</div>`, 'card');
+let backTo = null;
+function open(fn, kind) { if (sheet.hidden) backTo = document.activeElement?.dataset?.k; sheet.dataset.kind = kind; sheet.innerHTML = `<div class="box" role="dialog" aria-modal="true" tabindex="-1">${fn()}</div>`; sheet.hidden = false; app.inert = true; sheet.firstElementChild.focus(); }
+function shut() { if (sheet.hidden) return; sheet.hidden = true; sheet.innerHTML = ''; app.inert = false; if (backTo) app.querySelector(`[data-k="${CSS.escape(backTo)}"]`)?.focus({ preventScroll: true }); }
+sheet.addEventListener('click', (e) => { if (e.target === sheet) shut(); });
+// Space does the obvious thing. Escape backs out.
+addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') st.keyed = true;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest?.('input') && st.kind !== 'lesson' && st.view === 'table') { e.preventDefault(); undo(); return; }
+  if (e.key === 'Escape') { if (!sheet.hidden) shut(); else if (st.view === 'table' && st.u.mode) act.back(); return; }
+  if (e.key !== ' ' || e.repeat || st.view !== 'table' || !sheet.hidden || !st.match?.g || e.target.closest?.('input')) return;
+  const f = document.activeElement; if (f?.matches?.('[data-a]:focus-visible') && !f.matches('.b.main') && st.keyed) return;
+  e.preventDefault(); if (performance.now() - (st.at || 0) < 350) return; $('.do .b.main:not([aria-disabled=true])')?.click();
+});
+addEventListener('pointerdown', () => { st.keyed = false; });
+
+// ---------- the coin
+async function flip() {
+  const m = st.match; st.view = 'coin'; holding = false; draw(); holding = true; const coin = $('.coin'), toss = $('.toss'), shade = $('.shade'), turn = m.coin === 'tails' ? 180 : 0, mineFirst = m.first === m.seat;
+  if (motion.off) { coin.style.transform = `rotateX(${turn}deg)`; await coin.animate([{ opacity: 0 }, { opacity: 1 }], 300).finished; }
+  else {
+    const T = 2100, up = 'cubic-bezier(.2,.7,.4,1)', down = 'cubic-bezier(.6,0,.85,.4)', H = Math.min(220, innerHeight * 0.24), end = 360 * 6 + turn;
+    toss.animate([{ transform: 'translateY(0) scale(1)', easing: 'ease-out' }, { transform: 'translateY(14px) scale(.97)', offset: 0.07, easing: up }, { transform: `translateY(-${H}px) scale(1.16)`, offset: 0.44, easing: down }, { transform: 'translateY(0)', offset: 0.8, easing: up }, { transform: 'translateY(-26px)', offset: 0.87, easing: down }, { transform: 'translateY(0)', offset: 0.95 }, { transform: 'translateY(0)' }], { duration: T, fill: 'forwards' });
+    shade.animate([{ transform: 'scale(1)', opacity: 0.6 }, { transform: 'scale(.45)', opacity: 0.2, offset: 0.44, easing: down }, { transform: 'scale(1)', opacity: 0.6, offset: 0.8 }, { transform: 'scale(1)', opacity: 0.6 }], { duration: T });
+    await coin.animate([{ transform: 'rotateX(0)' }, { transform: 'rotateX(0)', offset: 0.07 }, { transform: `rotateX(${end - 22}deg) rotateZ(7deg)`, offset: 0.8, easing: 'ease-out' }, { transform: `rotateX(${end + 14}deg) rotateZ(3deg)`, offset: 0.87 }, { transform: `rotateX(${end}deg)` }], { duration: T, fill: 'forwards' }).finished;
+  }
+  if (st.match !== m || !$('.coin')) { holding = false; return; }
+  $('#ct').textContent = m.coin === 'heads' ? 'Heads' : 'Tails'; $('#cs').textContent = `${m.seat === 1 ? 'You' : m.rival.name} called ${m.call}. ${mineFirst ? 'You go first.' : `${m.rival.name} goes first.`}`; $('#cb').innerHTML = btn('Take your seat', 'sit', { cls: 'main big' }); $('#cb button').focus();
+}
+
+// ---------- starting and saving
+function changed() {
+  const m = st.match; if (!m) return; if (st.kind === 'lesson') { if (m.done && !taught().includes(m.L.id)) store.set('lessons', [...taught(), m.L.id]); return draw(); }
+  if (m.g || st.kind !== 'bot') store.set('match', m.over && m.checked !== null ? null : saved()); if (st.view === 'waiting' && m.g) { flip(); return; }
+  if (m.stuck && st.view === 'coin') { holding = false; st.view = m.g ? 'table' : 'waiting'; } draw();
+}
+const saved = () => ({ kind: st.kind, code: st.code, key: st.key, who: st.who, me: st.match.save(), bot: st.bot?.m.save(), marks: st.marks });
+function clear() { st.match?.close(); st.bot?.close(); st.match = st.bot = null; st.over = false; st.hush = st.rxAt = null; st.rx = []; st.marks = []; motion.clear(); st.un = -1; st.asks = undefined; st.status = ''; st.note = ''; st.last = ''; st.u = blank(); holding = false; peeked = null; }
+const ready = () => st.view === 'table' && !motion.busy && sheet.hidden;
+const pace = (m) => ({ pick: 500, react: 650, block: 900, main: 950 })[m.g.d.k] || 700;
+function startBot(call, s) {
+  clear(); st.kind = 'bot'; const [a, b] = pair(), W = RIVALS[s?.who || st.who], pool = W.decks.filter((h) => h !== deckNow().deck.hero), id = st.rdeck === 'any' ? pool[Math.floor(Math.random() * pool.length)] : st.rdeck; if (s?.who) st.who = s.who; st.marks = s?.marks || [];
+  st.bot = practice(a, { name: W.n, deck: s ? s.bot.deck : (decks().find((d) => d.id === id) || STARTERS[0]).deck, who: st.who, saved: s?.bot, ready, wait: pace });
+  st.match = new Match({ seat: 1, name: 'You', deck: deckNow().deck, call, pipe: b, saved: s?.me, change: () => queueMicrotask(changed) });
+}
+function startLesson(n) { shut(); clear(); st.kind = 'lesson'; st.match = new Lesson(n, { u: () => st.u, change: () => queueMicrotask(changed) }); st.view = 'table'; draw(); scrollTo(0, 0); }
+const status = (t) => { if (st.status !== t) { st.status = t; if (!holding) draw(); } };
+const fetched = new Set(), fetchArt = (names) => names.forEach((n) => { if (n in C && !fetched.has(n)) { fetched.add(n); new Image().src = `art/${NAMES.indexOf(n)}.webp`; } });      // so a card never turns up blank
+function startNet(seat, s) { st.kind = st.table.kind; const pipe = st.table.pipe(st.code, seat, status, st.key); st.match = new Match({ seat, name: st.name.trim() || (seat ? 'Guest' : 'Host'), deck: deckNow().deck, call: st.call, pipe, saved: s?.me, change: () => queueMicrotask(changed) }); }
+async function resume() {
+  const s = store.get('match', null) || hotSave; if (!s) return act.home(); const nap = () => new Promise((r) => setTimeout(r, 20));
+  if (s.kind === 'bot') { startBot(null, s); st.view = 'waiting'; holding = true; const m = st.match; for (let i = 0; i < 50 && !m.g; i++) await nap(); }
+  else {
+    clear(); st.busy = 'Finding your game…'; st.view = 'online'; draw(); await lineUp(); st.busy = ''; if (!st.table) { st.note = 'Can’t reach your game from here.'; return draw(); }
+    st.code = s.code; st.key = s.key; startNet(s.me.seat, s); holding = true; for (let i = 0; i < 150 && !st.match?.g; i++) await nap();
+  }
+  const m = st.match; holding = false; if (!m) return; st.view = m.g ? 'table' : 'waiting'; draw();
+}
+// Back to just before your last choice. A person gets asked first: see 'ask' in match.js. Against a rival it just happens: Both sides keep their moves up to there and play them out again.
+async function undo() {
+  const m = st.match; if (st.kind === 'lesson' || st.view !== 'table' || holding || !m) return; if (st.u.mode) return act.back(); if (st.kind !== 'bot') return m.ask(); if (!st.marks.length) return; shut();
+  const marks = st.marks.slice(), n = marks.pop(), h = m.g.history.slice(0, n), s = JSON.parse(JSON.stringify(saved())), keep = (seat) => 2 + h.filter((x) => x.who === seat).length;
+  s.me.mine.length = keep(m.seat); s.bot.mine.length = keep(1 - m.seat); s.marks = marks; startBot(null, s); holding = true; const w = st.match;
+  for (let i = 0; i < 100 && st.match === w && !w.stuck && w.g?.history.length !== n; i++) await new Promise((r) => setTimeout(r, 10));
+  if (st.match !== w) return; holding = false; if (w.g) w.g.S.ev = []; draw();
+}
+async function lineUp() { if (!st.table) { try { st.table = await findTable(); } catch { st.table = null; } } if (st.view === 'online') draw(); }
+const goodDeck = () => { if (deckProblems(deckNow().deck).length) st.deckId = 'drew'; };
+const toggle = (l, x, max = 99) => (l.includes(x) ? l.filter((y) => y !== x) : l.length < max ? [...l, x] : [...l.slice(1), x]);
+
+const act = {
+  home() { shut(); clear(); st.view = 'home'; draw(); scrollTo(0, 0); }, lesson(n) { startLesson(Number(n)); }, next() { if (Date.now() - (st.nextAt || 0) < 350) return; st.nextAt = Date.now(); st.match.next(); },
+  practice() { shut(); clear(); goodDeck(); st.view = 'practice'; draw(); scrollTo(0, 0); }, startbot() { clear(); st.view = 'coin'; draw(); scrollTo(0, 0); }, flipbot(c) { st.view = 'waiting'; holding = true; startBot(c); holding = true; }, again() { shut(); act.startbot(); }, sit() { holding = false; st.view = 'table'; draw(); }, resume,
+  meet(h) { open(() => heroSheet(h), 'hero'); }, playas(h) { st.deckId = h; store.set('deck', h); act.practice(); }, hero(p) { const { S } = G(); open(() => heroSheet(S.p[p].hero, Number(p)), 'hero'); },
+  who(k) { st.who = k; store.set('who', k); draw(); }, deck(id) { st.deckId = id; store.set('deck', id); draw(); }, rdeck(id) { st.rdeck = id; draw(); }, call(c) { st.call = c; draw(); },
+  online() { shut(); clear(); goodDeck(); st.view = 'online'; draw(); lineUp(); scrollTo(0, 0); }, async host() { st.busy = 'Setting up…'; st.note = ''; draw(); st.code = newCode(); await seat(0); },
+  async join() { st.code = cleanCode(st.code); if (st.code.length !== 6) { st.note = 'That code should be 6 letters and numbers.'; return draw(); } if (!st.call) { st.note = 'Call the coin first. Heads or tails?'; return draw(); } st.busy = 'Sitting down…'; st.note = ''; draw(); await seat(1); },
+  async invite() { try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#join-' + st.code); st.note = 'Link copied.'; } catch { st.note = 'Copying is blocked here. Pick the code out by hand.'; } draw(); },
+  async copy() { try { await navigator.clipboard.writeText(st.code); st.note = 'Copied.'; } catch { st.note = 'Copying is blocked here. Pick the code out by hand.'; } draw(); }, drop() { store.set('match', null); act.home(); },
+  leave() { if (st.kind === 'lesson') return open(() => `<h2>Leave the lesson?</h2><p>You can start it again whenever you like.</p><div class="bb">${btn('Keep going', 'close', { cls: 'main' })}${btn('Back to the start', 'home')}</div>`, 'leave'); open(() => `<h2>Leave the table?</h2><p>${st.kind === 'bot' ? 'You can go back to the start and pick this up later, or give it up.' : `If you give up, ${esc(G().r.name)} wins.`}</p><div class="bb">${btn('Keep playing', 'close', { cls: 'main' })}${st.match.over ? '' : btn('Give up', 'quit')}${btn('Back to the start', 'home')}</div>`, 'leave'); }, quit() { shut(); st.match.leave(); },
+  speed() { const l = motion.names; motion.level = l[(l.indexOf(motion.level) + 1) % l.length]; store.set('motion', motion.level); motion.clear(); draw(); }, close: shut, showover() { open(overSheet, 'over'); }, log() { open(() => `<h2>What’s happened</h2><div class="log">${logs()}</div>${btn('Close', 'close', { cls: 'main' })}`, 'log'); },
+  help() { if (st.view === 'table') return open(() => learn(true), 'rules'); st.view = 'learn'; draw(); scrollTo(0, 0); }, level(id) { st.level = id; if (st.view === 'learn') { draw(); scrollTo(0, 0); } else open(() => learn(true), 'rules'); },
+  pile(p) { const { S, m } = G(), l = S.p[p].gr; if (!l.length) return; open(() => `<h2>${Number(p) === m.seat ? 'Your' : first(S.p[p].hero) + '’s'} graveyard</h2><div class="pilev">${l.slice().reverse().map((i) => face(S.name[i])).join('')}</div>${btn('Close', 'close', { cls: 'main' })}`, 'pile'); },
+  // ----- in a game
+  asblock(id) { const u = st.u, A = G().S.at; id = Number(id); u.rx = u.rx.filter((x) => x !== id); if (A.gc !== null && u.blk.length >= A.gc) u.blk = u.blk.slice(1); if (A.gc !== 0) u.blk.push(id); draw(); },
+  undo, allow() { st.match.answer(true); }, refuse() { st.match.answer(false); }, back() { st.u = blank(); st.note = ''; draw(); }, quiet() { const { S } = G(); st.hush = S.at || S.ac; send({ do: 'pass' }); }, pass() { send({ do: 'pass' }); }, inst(c) { begin({ do: 'play', c: Number(c) }); },
+  end() { const { S, p, q } = G(); st.note = ''; if ((free(S, p).length && q.hand.length) || canMag()) { st.u = { ...blank(), mode: 'end' }; if (canMag()) st.u.mag = q.mem.slice().sort((a, b) => memKeep(a) - memKeep(b))[0]; draw(); } else send({ do: 'end', set: null, mag: null }); },
+  mag() { const { q } = G(); st.u.mag = st.u.mag === null ? q.mem.slice().sort((a, b) => memKeep(a) - memKeep(b))[0] : null; draw(); },
+  power(a) { begin({ do: 'hero', a }); },
+  opt(i) { const u = st.u, o = u.q.opts[i]; if (u.q.multi !== undefined) { u.multi = u.q.multi ? toggle(u.multi, o.v, u.q.multi) : []; return draw(); } u.a[u.q.key] = o.v; settle(); draw(); }, optdone() { const u = st.u; u.a[u.q.key] = u.multi; settle(); draw(); },
+  payb(id) { const u = st.u; u.back = toggle(u.back, Number(id), u.k.rec + (u.k.link || 0)); draw(); },
+  hand(id) {
+    id = Number(id); const h = phase(), u = st.u, { S, d } = G(), n = S.name[id]; st.note = '';
+    if (h === 'pick' && ['hand', 'any'].includes(d.type) && d.from.includes(id)) return act.pick(id);
+    if (h === 'end') { const { p } = G(); if (!free(S, p).length) { st.note = 'Your wall is full.'; return draw(); } u.set = u.set === id ? null : id; return draw(); }
+    if (h === 'block' && !u.blk.includes(id) && canRx(id)) { u.rx = toggle(u.rx, id); return draw(); }
+    if (h === 'block') { const A = S.at; if (!u.blk.includes(id) && A.gc !== null && u.blk.length >= A.gc) { if (A.gc === 1) { u.blk = [id]; return draw(); } st.note = `Guard Crush ${A.gc}: you can block with ${A.gc} at most.`; draw(); return shake($(`[data-k=hd${id}]`)); } u.blk = toggle(u.blk, id); return draw(); }
+    if (h === 'move') {
+      if (u.q) { const i = u.q.opts.findIndex((o) => o.id === id); if (i >= 0) return act.opt(i); return; } if (id === u.a.c) return act.back();
+      if (u.k.pips.length && id !== u.a.card) { u.pitch = toggle(u.pitch, id, u.k.pips.length); u.back = u.back.filter((x) => u.pitch.includes(x) || G().q.mem.includes(x)); return draw(); } if (G().d.k !== 'main') return;
+    }
+    if (['main', 'react', 'move'].includes(h)) { const k = `[data-k=hd${id}]`; if (!begin({ do: 'play', c: id })) { if (touch()) st.note = `${n}: ${st.note}`; shake($(k)); } return; }
+    if (touch()) openCard(n);
+  },
+  slot(x) {
+    const [p, i] = x.split(':').map(Number), { S, m, d } = G(), w = S.p[p].wall[i], h = phase(), u = st.u, me = p === m.seat; if (!w) return; st.note = '';
+    if (h === 'move' && u.q) { const k = u.q.opts.findIndex((o) => o.slot === i); if (k >= 0 && (u.q.key === 'tgt' ? !me : me)) return act.opt(k); }
+    if (h === 'pick' && me && d.type === 'wall' && d.from.includes(i)) return act.pick(i); if (h === 'block' && me && w.tat) { u.tat = toggle(u.tat, i); return draw(); }
+    if (h === 'block' && me && isWallCard(w) && canRx(w.id)) { u.rx = toggle(u.rx, w.id); return draw(); }
+    if (me && ['main', 'react', 'block', 'move'].includes(h)) { if (!begin(w.min ? { do: 'hero', a: 'bite', at: i } : { do: 'play', c: w.id })) shake($(`[data-k=wl${i}]`)); return; } if (touch() && (me || w.up)) openCard(S.name[w.id]);
+  },
+  memo(x) {
+    const [p, id] = x.split(':').map(Number), { S, m, d } = G(), h = phase(), u = st.u, me = p === m.seat; st.note = '';
+    if (h === 'pick' && ((d.type === 'mem' && me) || (d.type === 'theirmem' && !me))) return act.pick(id); if (h === 'end' && me && canMag()) { u.mag = u.mag === id ? null : id; return draw(); }
+    if (h === 'move' && me) { if (u.q) { const i = u.q.opts.findIndex((o) => o.id === id); if (i >= 0) return act.opt(i); } else if ((u.k.rec || u.k.link) && id !== u.a.c) return act.payb(id); }
+    if (me && MEMORY[S.name[id]] && ['main', 'react', 'block'].includes(h)) { if (!begin({ do: 'mem', c: id })) shake($(`[data-k=mm${id}]`)); return; } if (touch()) openCard(S.name[id]);
+  },
+  bomb(id) { id = Number(id); const h = phase(), u = st.u, { S, d } = G(); if (h === 'pick' && d.type === 'bomb') return act.pick(id); if (h === 'move' && u.q?.key === 'b') { const i = u.q.opts.findIndex((o) => o.v === id); if (i >= 0) return act.opt(i); } if (touch()) openCard(S.name[id]); },
+  pick(x) { const { d } = G(), u = st.u; x = Number(x); if (!d.from.includes(x) || (d.loose && !d.loose(x))) { st.note = 'That one doesn’t fit.'; return draw(); } if (d.max === 1 && d.min === 1) return send({ v: [x] }); u.v = toggle(u.v, x, d.max); if (d.order && u.v.length === d.max - 1) u.v.push(d.from.find((i) => !u.v.includes(i))); draw(); },
+  go() { const u = st.u, h = phase(); if (h === 'pick') return send({ v: u.v }); if (h === 'block') { st.rx = u.rx.slice(); st.rxAt = G().S.at; return send({ blk: u.blk, tat: u.tat }); } if (h === 'end') return send({ do: 'end', set: u.set, mag: u.mag }); if (h === 'move' && !u.q) { const bad = unpaid(); if (bad) { st.note = bad; return draw(); } return send(ans()); } },
+  // ----- the deck builder
+  build() { const d = deckNow(), own = st.mine.includes(d); st.edit = JSON.parse(JSON.stringify(own ? d : { id: 'd' + secret().slice(0, 8), name: `My ${first(d.deck.hero)}`, deck: d.deck })); st.note = ''; st.filter = 'In your deck'; st.view = 'build'; draw(); scrollTo(0, 0); },
+  dhero(h) { const d = st.edit.deck; if (d.hero === h) return; d.hero = h; d.cards = starter(h).cards; st.edit.name = /^My /.test(st.edit.name) ? `My ${first(h)}` : st.edit.name; st.note = ''; draw(); }, fill() { st.edit.deck.cards = starter(st.edit.deck.hero).cards; draw(); }, empty() { st.edit.deck.cards = []; st.filter = 'All'; draw(); }, filter(f) { st.filter = f; draw(); },
+  more(n) { const d = st.edit.deck; if (d.cards.filter((x) => x === n).length < COPIES) d.cards.push(n); st.note = ''; draw(); }, less(n) { const l = st.edit.deck.cards, i = l.indexOf(n); if (i >= 0) l.splice(i, 1); st.note = ''; draw(); },
+  savedeck() { const e = st.edit; e.name = e.name.trim() || 'My deck'; st.mine = [...st.mine.filter((d) => d.id !== e.id), JSON.parse(JSON.stringify(e))]; store.set('decks', st.mine); st.deckId = e.id; store.set('deck', e.id); st.note = 'Saved.'; draw(); }, deldeck() { st.mine = st.mine.filter((d) => d.id !== st.edit.id); store.set('decks', st.mine); st.deckId = 'drew'; act.home(); },
+};
+async function seat(n) { st.key = secret(); let bad; try { bad = await st.table.claim(st.code, n, st.key); } catch { bad = SITE ? 'Couldn’t get through. Try again in a moment.' : 'This page can’t save a game. Ask the owner for editing access.'; } st.busy = ''; if (bad) { st.note = bad; return draw(); } st.view = 'waiting'; startNet(n); draw(); }
+
+const LESSON_FREE = new Set(['next', 'leave', 'close', 'home', 'help', 'level', 'speed', 'log', 'lesson', 'practice', 'showover', 'hero', 'pile', 'back']);
+// A click counts for whatever you pressed on, even if the mouse slips off its edge before you let go.
+let down = null; addEventListener('pointerdown', (e) => { const b = e.target.closest?.('[data-a]'); down = b && { b, k: b.dataset.k, x: e.clientX, y: e.clientY }; }, true);
+document.addEventListener('click', (e) => {
+  let b = e.target.closest('[data-a]'); const g = down; down = null; if (e.detail > 0 && g && g.b !== b && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 10) b = g.b.isConnected ? g.b : app.querySelector(`[data-k="${CSS.escape(g.k)}"]`); if (!b) return; const i = b.dataset.a.indexOf(':'), k = i < 0 ? b.dataset.a : b.dataset.a.slice(0, i), v = i < 0 ? undefined : b.dataset.a.slice(i + 1);
+  if (b.getAttribute('aria-disabled') === 'true') { if (k === 'power') { st.note = whyNot({ do: 'hero', a: v }) || ''; draw(); shake($(`[data-k=hp${v}]`)); } return; }
+  if (st.kind === 'lesson' && st.view === 'table' && !LESSON_FREE.has(k) && !st.match.keys.includes(b.dataset.k)) { if (touch() && b.dataset.card && !b.closest('.hand')) return openCard(b.dataset.card); st.note = st.match.talking ? '' : 'Not that one yet. Tap what’s glowing.'; draw(); shake($(`[data-k="${CSS.escape(b.dataset.k)}"]`)); return; }
+  act[k]?.(v);
+});
+addEventListener('input', (e) => { const v = e.target.value; if (e.target.id === 'name') { st.name = v; store.set('name', v); } if (e.target.id === 'code') st.code = v; if (e.target.id === 'dname') st.edit.name = v; });
+
+// ---------- dragging a card: into the middle to play, block or pitch, onto your wall to set it
+let dropped = 0, press = null;
+const label = (g) => (phase() === 'block' && g.hand && !canRx(Number(g.k.slice(2))) ? 'Block' : phase() === 'move' ? 'Pitch' : 'Play');
+app.addEventListener('pointerdown', (e) => {
+  const c = e.target.closest('.hand .card, .side.me .slot.full'); clearTimeout(press); if (e.pointerType !== 'mouse') { const n = spot(e.target); if (n) press = setTimeout(() => { if (!drag?.e && sheet.hidden) { drag = null; dropped = performance.now() + 400; openCard(n); } }, 480); }
+  if (!c || e.button > 0 || !mine() || st.kind === 'lesson' && !st.match.keys.includes(c.dataset.k)) return; drag = { k: c.dataset.k, x: e.clientX, y: e.clientY, e: null, id: e.pointerId, hand: c.matches('.card'), touch: e.pointerType !== 'mouse' };
+});
+addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return; const g = drag; g.cx = e.clientX; g.cy = e.clientY;
+  if (!g.e) {
+    if (Math.hypot(g.cx - g.x, g.cy - g.y) < (g.touch ? 10 : 8)) return; clearTimeout(press); const c = $(`[data-k="${CSS.escape(g.k)}"]`); if (!c) { drag = null; return; } const w = c.offsetWidth, h = c.offsetHeight, r = c.getBoundingClientRect(), m = $('.mid .dl');
+    const x = c.cloneNode(true); for (const a of ['data-m', 'data-k', 'data-a', 'style']) x.removeAttribute(a); x.className = 'dragged ' + (g.hand ? 'card' : 'slot full'); Object.assign(x.style, { left: r.left + r.width / 2 - w / 2 + 'px', top: r.top + r.height / 2 - h / 2 + 'px', width: w + 'px', height: h + 'px' });
+    Object.assign(g, { n: G().S.n, m: c.dataset.m, lx: g.cx, tilt: 0, at: null }); document.body.append(x); c.classList.add('lifted'); app.classList.add('dragging'); app.classList.toggle('canset', g.hand && ['main', 'end'].includes(phase())); if (m) m.textContent = label(g); peeked = null; paintPeek(); g.e = x; carry();
+  }
+});
+// Once a frame, however often the mouse reports.
+function carry() {
+  const g = drag; if (!g?.e) return; g.tilt += (Math.max(-9, Math.min(9, (g.cx - g.lx) * 0.7)) - g.tilt) * 0.2; g.lx = g.cx; g.e.style.transform = `translate3d(${g.cx - g.x}px, ${g.cy - g.y}px, 0) rotate(${g.tilt.toFixed(2)}deg)`;
+  if (g.cx !== g.ox || g.cy !== g.oy) { g.ox = g.cx; g.oy = g.cy; const t = over(g.cx, g.cy); if (t !== g.at) { g.at?.classList.remove('aimed'); t?.classList.add('aimed'); g.at = t; g.e.classList.toggle('go', !!t); } }
+  requestAnimationFrame(carry);
+}
+const over = (x, y) => { const t = document.elementFromPoint(x, y)?.closest('[data-drop]:not([data-drop=""])'); if (!t) return null; if (t.dataset.drop === 'wall') { if (!app.classList.contains('canset')) return null; return $('.side.me .wall'); } return t; };
+addEventListener('pointerup', (e) => {
+  clearTimeout(press); const d = drag; if (d && e.pointerId !== d.id) return; if (!d?.e) { drag = null; return; } dropped = performance.now(); const t = over(e.clientX, e.clientY), kind = t?.dataset.drop, slotN = t?.dataset.slot, id = Number(d.k.slice(2)), r = d.e.getBoundingClientRect(), near = Math.hypot(e.clientX - d.x, e.clientY - d.y) < 30;
+  drag = null; d.at?.classList.remove('aimed'); app.classList.remove('dragging', 'canset'); d.e.remove(); const was = $(`[data-k="${CSS.escape(d.k)}"]`); was?.classList.remove('lifted'); if (d.late) draw();
+  if (!was?.isConnected || G().S.n !== d.n) return; if (near && !t) return d.hand ? act.hand(id) : act.slot(`${st.match.seat}:${id}`);                 // a click with a shaky hand
+  if (!t) { was.animate([{ translate: `${e.clientX - d.x}px ${e.clientY - d.y}px` }, { translate: '0 0' }], { duration: motion.off ? 0 : 200, easing: 'cubic-bezier(.3,.8,.3,1)' }); return; }
+  const h = phase(); motion.drop = { key: d.m, r: { x: r.left, y: r.top, w: r.width, h: r.height } };
+  if (kind === 'wall') { const { S, p } = G(); if (!free(S, p).length) { st.note = 'Your wall is full.'; draw(); return; } st.u = { ...(h === 'end' ? st.u : blank()), mode: 'end', set: id }; if (h !== 'end' && canMag()) st.u.mag = G().q.mem.slice().sort((a, b) => memKeep(a) - memKeep(b))[0]; return draw(); }
+  if (!d.hand) { act.slot(`${st.match.seat}:${id}`); if (h === 'block') return; } else if (h === 'block') { if (!st.u.blk.includes(id) && !st.u.rx.includes(id)) act.hand(id); return; } else if (h === 'move' && !st.u.q) { if (!st.u.pitch.includes(id)) act.hand(id); return; } else act.hand(id);
+  if (kind === 'minion' && st.u.q?.key === 'tgt') { const i = st.u.q.opts.findIndex((o) => o.slot === Number(slotN)); if (i >= 0) act.opt(i); }
+  if (st.u.mode === 'move' && !st.u.q && st.kind !== 'lesson') act.go();                                 // nothing left to choose, so it's played
+});
+addEventListener('pointercancel', () => { clearTimeout(press); drag?.e?.remove(); drag?.at?.classList.remove('aimed'); drag = null; app.classList.remove('dragging', 'canset'); if (st.view === 'table') draw(); });
+addEventListener('click', (e) => { if (performance.now() - dropped < 60) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+// A new version of the page reloads it. This carries the game and any half-built deck across.
+let hotSave = null; const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ view: st.view, match: st.match && st.kind !== 'lesson' && !st.match.over ? saved() : null, edit: st.edit, name: st.name }));
+function boot(d = {}) {
+  const fits = (x) => x?.me?.mine?.[0]?.v === VERSION; hotSave = fits(d.match) ? d.match : null; if (!fits(store.get('match', null))) store.set('match', null);      // a game from before a rules change can't be finished
+  if (d.name) st.name = d.name; if (hotSave && ['table', 'coin', 'waiting'].includes(d.view)) return resume(); if (d.view === 'build' && d.edit) { st.edit = d.edit; st.view = 'build'; } draw();
+}
+let wide = small(); addEventListener('resize', () => { if (small() !== wide) { wide = small(); draw(); } });
+motion.use({ level: store.get('motion', null), face: (n) => face(n), slam: (n) => (C[n] ? face(n) : `<span class="cf sup"><b>${esc(n)}</b></span>`), big: (n) => face(n, { cls: 'bigf' }), back, first: (S, p) => first(S.p[p].hero), esc });
+// an invite link, on the open web: #join-abc123
+function invited() { const c = SITE && /^#join-([a-z0-9]{6})$/i.exec(location.hash)?.[1].toLowerCase(); if (!c) return false; history.replaceState(null, '', location.href.split('#')[0]); if (st.view === 'table' || st.view === 'waiting') return false; act.online(); st.code = c; draw(); return true; }
+addEventListener('hashchange', invited);
+if (hot?.ready) hot.ready((d) => boot(d || {})); else { boot(); invited(); }

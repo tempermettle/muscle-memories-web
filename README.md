@@ -2,7 +2,7 @@
 
 A two-player card game that plays like a fighting game. Every card is a move, a resource and a block.
 
-This is the web version: learn the game, build a deck and play a full duel against a bot, all in the browser. It is a static site with no server, accounts or tracking.
+This is the web version: learn the game, build a deck and play a full duel against a bot, all in the browser. It is a static site with no accounts or tracking.
 
 ![The duel table](docs/screenshot.png)
 
@@ -10,7 +10,7 @@ This is the web version: learn the game, build a deck and play a full duel again
 
 ## Two versions
 
-- `game/` is the current game, at the main address. It is plain files with no build step, and plays the Instinct format.
+- `game/` is the current game, at the main address. It is plain files with no build step, and plays the Instinct format. Two people can duel by sharing a code: PeerJS's free public server introduces the two browsers, and the moves then go between them.
 - `src/` is the older app, at `classic/`. It is still where you play Memento and Nostalgia, watch two bots, or open a deck somebody shared from it. The rest of this page is about this app.
 
 `npm run build` puts both in `dist/`.
@@ -51,4 +51,4 @@ Every push to `main` is checked, built and published to GitHub Pages. [docs/depl
 
 ## Rights
 
-All rights reserved. The game, its card text and its art may not be copied or reused without permission. The fonts have their own licences, listed in `src/fonts/LICENSES.md`.
+All rights reserved. The game, its card text and its art may not be copied or reused without permission. The new game includes [PeerJS](https://github.com/peers/peerjs), which is under the MIT licence. The fonts have their own licences, listed in `src/fonts/LICENSES.md`.
