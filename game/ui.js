@@ -9,6 +9,7 @@ import { secret } from './rand.js';
 import { LEVELS, explain } from './rules.js';
 import { LESSONS, Lesson } from './lessons.js';
 import { frameOf, costs } from './look.js';
+import { S as SY } from './sym.js';
 import { person, colour, nameOf, hand as handPic, PLACES, THINGS } from './cast.js';
 import { SCENES, HANDS, WOKE, frame } from './story.js';
 import { motion, before, after, shake } from './motion.js';
@@ -27,15 +28,16 @@ const STARTERS = DECKS.map((d) => ({ id: d.hero, name: HEROES[d.hero].n, deck: {
 const NAMES = Object.keys(C), HK = Object.keys(HEROES), COL = { F: '#c8402f', E: '#4d8a3a', A: '#7d8792', W: '#2f6db5', V: '#1f1f1f', P: '#7a4bb3' };
 const pic = (n) => `url(art/${NAMES.indexOf(n)}.webp)`, art = (n) => `<i class="art" style="background-image:${pic(n)}" aria-hidden="true"></i>`;
 const crest = (h, cls = '') => `<i class="crest ${cls}" style="background-position:${HK.indexOf(h) / 6 * 100}% 0" aria-hidden="true"></i>`;
+const img = (k, s, alt) => `<img class="el" src="${SY[k]}" width="${s}" height="${s}" alt="${alt}">`;
 const el = (e, s = 18) => {
   if (e.length > 1) return `<span class="or">${el(e[0], s)}${el(e[1], s)}</span>`;
-  const f = `fill="${COL[e]}" stroke="${e === 'V' ? '#777' : COL[e]}" stroke-width="1.4" stroke-linejoin="round"`, h = 'fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"', hexa = `<polygon points="12,2 21,7 21,17 12,22 3,17 3,7" ${f}/>`, circ = `<circle cx="12" cy="12" r="9.5" ${f}/>`;
-  return `<svg class="el" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="${ELEMENTS[e]}">${{ F: hexa + `<path d="M12 6 C15 10 16 12 14.5 15.5 C13.8 17 10.2 17 9.5 15.5 C8.5 13 10.5 11.5 10.5 9.5 C11.6 10.6 12 11.5 12 12.5 C13 11 13.2 8.5 12 6 Z" ${h}/>`, P: hexa + `<polyline points="13.5,6 9,12.5 15,11.5 10.5,18" ${h}/>`, V: circ + '<circle cx="12" cy="12" r="4" fill="#fff"/>', A: circ + `<path d="M6 9.5 H14.5 A2 2 0 1 0 12.5 7.5 M6 12.5 H17 M6 15.5 H13 A2 2 0 1 1 11 17.5" ${h}/>`, W: `<rect x="2.5" y="2.5" width="19" height="19" rx="5" ${f}/><path d="M12 6 C12 6 7.8 11 7.8 13.8 A4.2 4.2 0 0 0 16.2 13.8 C16.2 11 12 6 12 6 Z" ${h}/>`, E: `<polygon points="12,2 22,9.3 18.2,21.5 5.8,21.5 2,9.3" ${f}/><polyline points="6.5,17.5 10,11 12.5,14.5 14.5,12 17.5,17.5" ${h}/>` }[e]}</svg>`;
+  return img(e, s, ELEMENTS[e]);
 };
-const num = (n, s = 18) => `<svg class="el" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="${n ? `Any ${n === 1 ? 'card' : n + ' cards'}` : 'Free'}"><circle cx="12" cy="12" r="10.5" fill="#e4dccb" stroke="#8d8370" stroke-width="1.4"/><text x="12" y="17.6" font-size="16" font-weight="800" text-anchor="middle" fill="#221d15">${n}</text></svg>`;
+const stamp = (k, s, alt, z) => `<svg class="${k === 's' ? 'sh' : 'el'}" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="${alt}"><image href="${SY[k]}" width="24" height="24"/>${z}</svg>`;
+const num = (n, s = 18) => stamp('n', s, n ? `Any ${n === 1 ? 'card' : n + ' cards'}` : 'Free', `<text x="12" y="17.4" font-size="15" font-weight="800" text-anchor="middle" fill="#221d15">${n}</text>`);
 const cost = (pips, s) => { const any = pips.filter((e) => e === '*').length; return pips.filter((e) => e !== '*').map((e) => el(e, s)).join('') + (any ? num(any, s) : ''); };   // symbols first, then a number any cards can pay
-const rec = (s = 16, x) => `<svg class="el" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="Recovery"><rect x="4" y="1.5" width="16" height="21" rx="3" fill="#fff" stroke="#333" stroke-width="1.9"/>${x ? '<path d="M8.5 7l7 10M15.5 7l-7 10" ' : '<path d="M12 5.4 V14 M8.6 10.8 L12 14.2 L15.4 10.8 M8.4 18.3 H15.6" '}fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const shield = (n, s = 26) => `<svg class="sh" width="${s}" height="${s}" viewBox="0 0 24 24" role="img" aria-label="Blocks ${n}"><path d="M12 1.2 L22 4.6 V11.6 C22 17.4 17.6 21.2 12 23 C6.4 21.2 2 17.4 2 11.6 V4.6 Z" fill="#2f5f9e"/><text x="12" y="16.6" font-size="14" font-weight="800" text-anchor="middle" fill="#fff">${n}</text></svg>`;
+const rec = (s = 16, x) => img(x ? 'x' : 'r', s, 'Recovery');
+const shield = (n, s = 26) => stamp('s', s, `Blocks ${n}`, `<text x="12" y="16.4" font-size="13" font-weight="800" text-anchor="middle" fill="#fff" stroke="#0d2140" stroke-width="2" paint-order="stroke">${n}</text>`);
 const skin = (n) => { const e = C[n].e; return `--e:${COL[e[0]]};--e2:${COL[e.at(-1)]}`; };
 const typeOf = (c) => KINDS[c.k] + (c.c === 'G' ? '' : ', ' + CLASSES[c.c]);
 const KEY = /\b(Guard Crush \d|Multi-hit \d|Grab [\dX]|Tatami \d|Reel \d|Swap \d|Bank \d|Place \d|Reload \d|Prep \d|Recall \d|Flinch \d|Step In \d|Undertow|Follow-up|Burn|Tethered|Tether|Skim|Opening|Adapt|Null|Perfect Guard|On connect|On hit|On block|Sprung|Barren|Arc|Momentum|Rise|Flowing|Claw)\b/g;
@@ -141,7 +143,7 @@ function memory(p) {
   const l = q.mem.map((id) => {
     const n = S.name[id], pay = h === 'move' && !u.q && me && (u.k.rec || u.k.link) && u.a.c !== id && u.a.burn !== id, opt = h === 'move' && u.q?.opts.some((o) => o.id === id), pick = h === 'pick' && ((d.type === 'mem' && me) || (d.type === 'theirmem' && !me)) && d.from.includes(id), mag = h === 'end' && me && canMag(), use = me && ['main', 'react', 'block'].includes(h) && MEMORY[n] && !whyNot({ do: 'mem', c: id });
     const on = (pay && u.back.includes(id)) || (pick && u.v.includes(id)) || u.mag === id || (h === 'move' && u.a.do === 'mem' && u.a.c === id), stat = /◆ Static/.test(C[n].t);
-    return `<button class="mc ${pay || opt || pick || mag || use ? 'lit' : ''} ${on ? 'on' : ''}" data-m="k:${id}" data-a="memo:${p}:${id}" data-k="mm${id}" data-card="${esc(n)}" aria-label="${esc(n)}, in Memory">${face(n)}${C[n].t.includes('◆') ? `<span class="dia ${stat ? 'st' : ''}">◆</span>` : ''}${on ? `<span class="tags"><em class="on">${pay ? 'Pay' : 'This one'}</em></span>` : ''}<i class="hit"></i></button>`;
+    return `<button class="mc ${pay || opt || pick || mag || use ? 'lit' : ''} ${on ? 'on' : ''}" data-m="k:${id}" data-a="memo:${p}:${id}" data-k="mm${id}" data-card="${esc(n)}" aria-label="${esc(n)}, in Memory">${face(n)}${C[n].t.includes('◆') ? `<img class="dia ${stat ? 'st' : ''}" src="${SY.b}" alt="">` : ''}${on ? `<span class="tags"><em class="on">${pay ? 'Pay' : 'This one'}</em></span>` : ''}<i class="hit"></i></button>`;
   }).join('');
   return `<div class="mem ${me ? 'mine' : ''}" data-m="z:${p}:mem" style="--n:${Math.max(2, q.mem.length)}" aria-label="${me ? 'Your' : 'Their'} Memory, ${plural(q.mem.length, 'card')}"><span class="zl">Memory <b data-m="mn:${p}" data-n="${q.mem.length}">${q.mem.length}</b></span><div>${l || `<span class="none">${me ? 'Cards you pitch land here' : ''}</span>`}</div></div>`;
 }
