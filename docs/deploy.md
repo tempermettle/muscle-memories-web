@@ -60,10 +60,10 @@ Repeat this each time you want to update.
 For website builders with an **Embed** or **Custom HTML** block. Paste this in:
 
 ```html
-<iframe src="https://tempermettle.github.io/muscle-memories-web/?embed=1" title="Muscle Memories" style="width:100%; height:900px; border:0" allow="clipboard-write"></iframe>
+<iframe src="https://tempermettle.github.io/muscle-memories-web/classic/?embed=1" title="Muscle Memories" style="width:100%; height:900px; border:0" allow="clipboard-write"></iframe>
 ```
 
-`?embed=1` hides the game's own header.
+This embeds the older app, and `?embed=1` hides its header. To embed the new game, use the address without `classic/?embed=1`.
 
 **Saved data:** some browsers limit or clear what an embedded page can save. Players could lose saved decks, lesson progress or an unfinished duel. A deck's **Share** button gives a code that brings it back anywhere. If you can, link to the full page too.
 
@@ -71,6 +71,6 @@ For website builders with an **Embed** or **Custom HTML** block. Paste this in:
 
 - Open the address on a phone, and start a duel.
 - Share a deck link to another device and open it.
-- Turn on airplane mode and reload. The game should still open.
+- Open the older app at `classic/`, turn on airplane mode and reload. It should still open. The new game needs a connection.
 
 An update can take a moment to appear: close every tab with the game in it, then open it again.
