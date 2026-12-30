@@ -25,7 +25,7 @@ const preview = (site = process.env.SITE_URL): Plugin => ({
   apply: 'build',
   transformIndexHtml: () => {
     if (!site) return [];
-    const at = new URL(site.endsWith('/') ? site : `${site}/`);
+    const at = new URL('classic/', site.endsWith('/') ? site : `${site}/`);
     return [['og:url', at.href], ['og:image', new URL('social.png', at).href]]
       .map(([property, content]) => ({ tag: 'meta', attrs: { property: property!, content: content! }, injectTo: 'head' as const }));
   },
@@ -34,6 +34,8 @@ const preview = (site = process.env.SITE_URL): Plugin => ({
 // A relative base, so one build works at a domain root, in a subfolder or on GitHub Pages.
 export default defineConfig({
   base: './',
+  // The new game in `game/` has the main address. This app sits beside it. See scripts/assemble.mjs.
+  build: { outDir: 'dist/classic' },
   plugins: [react(), offline(), preview()],
   test: { include: ['src/**/*.test.ts'], testTimeout: 120000 },
 });
