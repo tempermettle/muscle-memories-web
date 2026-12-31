@@ -1,59 +1,91 @@
-// Learn by playing: three short guided duels on the real table, with the real rules. The hands are set up ahead of time.
-// One idea at a time, in as few words as it takes, shown on the table beside the thing it's about.
+// Learn by playing, in stages: Fundamentals, Basics, then any of three short advanced lessons. Real table, real rules. The hands are set up ahead of time.
+// Each stage has about three ideas, and you use each one twice. The first time, the right card glows. The second time (solo) you get only the goal,
+// and the glow comes after a wrong tap or 15 seconds. The rival's moves are written so that you can't lose.
 //
 // A step is one of these:
 //   { say, next }     the coach talks, and waits for the button
 //   { say, keys }     your move. keys(x) lists the buttons that glow, by data-k. test(x) is the answer they add up to.
 //   { rival, say }    the rival's move, which waits for the button. With auto: true it just happens.
 // and any of these:
+//   solo   you're on your own: no glow until you need it. allow(x) lists everything that's a fine choice, and hint is what to say if you're stuck.
 //   look   what a talking step is about: a selector
 //   part   which line of the lesson's parts this belongs to
 //   pick   you tap the cards you pitch yourself, instead of having them picked for you
+//   with   the card a guided step pitches
+//   hide   ending the turn asks which card to hide in your wall
 // Reactions nobody is being taught are passed automatically. A step with react: true wants the window.
-import { Game, autopay, quote, rage, linkCost } from './engine.js';
-import { HEROES, CARDS } from './cards.js';
+import { Game, autopay, covers, quote, rage, linkCost } from './engine.js';
+import { HEROES, CARDS, ELEMENTS } from './cards.js';
 const FILL = ['Rushing Fang', 'Scorch Cut', 'Ashen Edge', 'Spark Strike', 'Hollow Fang', 'Vaulting Kick', 'Umbral Rend', 'Nightfall Guard'];
 const pays = (x) => (x.u.mode === 'move' ? (x.linking ? ['go'] : x.left.length ? x.left.map((i) => 'hd' + i) : ['go']) : null);
 const play = (n, o = {}) => ({ keys: (x) => pays(x) || ['hd' + x.hand(n)], test: (x) => x.pay({ do: 'play', c: x.hand(n), ...o }) });
 const foe = (n, o = {}) => (x) => x.pay({ do: 'play', c: x.hand(n, 1), ...o }, 1);
-const tap = (tapIt, pitch = '', go = '', link = '') => (x) => (x.u.mode !== 'move' ? tapIt : x.linking ? link : x.left.length ? (typeof pitch === 'function' ? pitch(x) : pitch) : go);
+const tap = (tapIt, pitch = '', go = '', link = '') => (x) => (x.u.mode !== 'move' ? (typeof tapIt === 'function' ? tapIt(x) : tapIt) : x.linking ? link : x.left.length ? (typeof pitch === 'function' ? pitch(x) : pitch) : go);
 const blocks = (names) => ({ keys: (x) => { const l = names.map((n) => x.hand(n)).filter((i) => !x.u.blk?.includes(i)); return l.length ? ['hd' + l[0]] : ['go']; }, test: (x) => ({ blk: names.map((n) => x.hand(n)), tat: [] }) });
 const theirs = '.rv .mt', mem = '.mem.mine', table = '.mid .ex';
-const ends = { auto: true, rival: () => ({ do: 'end', set: null, mag: null }) };
+const ends = { auto: true, rival: () => ({ do: 'end', set: null, mag: null }) }, endTurn = { keys: () => ['end'], test: () => ({ do: 'end', set: null, mag: null }) };
+const mineHand = (x) => x.S.p[0].hand, nm = (x, i) => x.S.name[i], hd = (l) => l.map((i) => 'hd' + i);
+// Any attack you can pay for is a good answer.
+const canPlay = (x, i) => { const a = { do: 'play', c: i }, k = quote(x.S, 0, a, x.k); return !k.err && !!autopay(x.S, 0, a, k); };
+const attacks = (x) => mineHand(x).filter((i) => CARDS[nm(x, i)].k === 'a' && canPlay(x, i));
+const colour = (x) => { const k = quote(x.S, 0, x.u.a, x.k).pips?.[0]; return !k || k === '*' ? 'any card' : `a **${ELEMENTS[k[0]]}** card, to match the symbol`; };
+const fits = (x) => { const k = quote(x.S, 0, x.u.a, x.k).pips || []; return mineHand(x).filter((i) => i !== x.u.a.c && (x.u.pitch.includes(i) || k.some((e) => covers(x.S, [i], [e])))); };
+const freeAttack = (goal) => ({ solo: true, pick: true,
+  say: tap(goal, 'Now pay for it.', 'That’s paid for.', 'Pay for the Chain Link first.'), hint: (x) => tap(`Tap **${nm(x, attacks(x)[0])}**.`, () => `Pitch ${colour(x)}.`, 'Press the button to attack.', 'Press **Chain Link** to spend 1 Memory.')(x),
+  keys: (x) => pays(x) || hd(attacks(x).slice(0, 1)), allow: (x) => (x.u.mode === 'move' ? (x.linking ? ['go'] : [...hd(fits(x)), ...(x.left.length ? [] : ['go'])]) : hd(attacks(x))), test: (x) => x.pay({ do: 'play', c: attacks(x)[0] }) });
+const guard = (x, l) => l.reduce((n, i) => n + CARDS[nm(x, i)].b, 0), rest = (x) => mineHand(x).filter((i) => !x.u.blk?.includes(i));
+// Any cards that stop this much will do.
+const freeBlock = (need, goal, left, hint, spare = () => true) => ({ solo: true, say: (x) => (guard(x, x.u.blk || []) >= need ? 'That’s enough.' : x.u.blk?.length ? left : goal), hint: (x) => (guard(x, x.u.blk || []) >= need ? 'Press the button to block.' : hint),
+  keys: (x) => (guard(x, x.u.blk || []) >= need ? ['go'] : hd(rest(x).filter((i) => spare(x, i)).slice(0, 1))), allow: (x) => [...hd(x.u.blk || []), ...(guard(x, x.u.blk || []) >= need ? ['go'] : hd(rest(x)))],
+  test: (x) => { const l = []; for (const i of mineHand(x)) if (guard(x, l) < need && spare(x, i)) l.push(i); return { blk: l, tat: [] }; } });
+// The rival blocks with this many cards, if that doesn't save them from the last hit. Named cards are kept back for later.
+const atk = (x) => CARDS[x.S.at.name]?.a || 0, wall = (x, n, not = []) => x.S.p[1].hand.filter((i) => CARDS[nm(x, i)].b === 3 && !not.includes(nm(x, i))).slice(0, n);
+const losing = (x) => { const l = wall(x, 1); return { blk: atk(x) - 3 >= x.S.p[1].mettle ? l : [], tat: [] }; };
+const loses = (part) => ({ part, auto: true, rival: losing });
 // who is speaking stays the same until a step names somebody else.
 export const LESSONS = [
-{ id: 'fundamental', name: 'The basics', line: 'Attack, pay, attack again and block.', by: 'brie', parts: ['How you win', 'Attack', 'Pay for a card', 'Attack again', 'Block', 'Finish the fight'], done: 'That’s most of the game. In a full one you both start with 24 Mettle. New things get explained the first time they come up.',
-  you: { hero: 'drew', hand: ['Spark Strike', 'Rushing Fang', 'Scorch Cut', 'Ashen Edge', 'Hollow Fang', 'Nightfall Guard'], deck: ['Clotting Guard', 'Vaulting Kick', 'Long Slash', 'Hunger', 'Lingering Cut'] }, turn: 1, rival: { hero: 'anne', mettle: 13, hand: ['Sidestep', 'Ripple Strike', 'Gust Strike'], deck: ['Current Palm', 'Tailwind', 'Long Sweep', 'Door Kick', 'Iron Fan', 'Sidestep'] },
+{ id: 'fundamental', stage: 1, name: 'Fundamentals', line: 'Attack, pay for cards and block.', by: 'brie', parts: ['How you win', 'Attack', 'Pay for a card', 'Block', 'Now you try'], done: 'You can attack, pay and block, and that’s enough to play. Next, you can learn how to attack twice in a turn.',
+  you: { hero: 'drew', hand: ['Spark Strike', 'Rushing Fang', 'Scorch Cut', 'Ashen Edge', 'Hollow Fang', 'Nightfall Guard'], deck: ['Hunger', 'Long Slash', 'Ashen Edge', 'Vaulting Kick', 'Spark Strike', 'Scorch Cut'] }, turn: 1, rival: { hero: 'anne', mettle: 11, hand: ['Sidestep', 'Ripple Strike', 'Gust Strike', 'Door Kick', 'Iron Fan', 'Long Sweep'], deck: ['Current Palm', 'Tailwind', 'Long Sweep', 'Tether Hook', 'Iron Fan', 'Ripple Strike'] },
   steps: [
     { who: 'brie', part: 0, look: theirs, say: 'This is Anne’s **Mettle**. Bring it to 0 and you win.', next: 'How?' },
-    { part: (x) => (x.u.mode === 'move' ? 2 : 1), pick: true, say: tap('By attacking. Tap **Spark Strike**.', 'It costs 1, so give up 1 other card. That’s called **pitching**. Tap **Rushing Fang**.'), ...play('Spark Strike') },
-    { part: 2, look: table, say: 'It’s coming in for 5 damage. Anne will **block** with a card to stop 3 of it.', next: 'Keep going', rival: (x) => ({ blk: [x.hand('Gust Strike', 1)], tat: [] }) },
-    { part: 3, look: mem, say: 'The card you pitched is in your **Memory**. Spend it to attack again.', next: 'How?' },
-    { part: 3, pick: true, look: (x) => (x.linking ? '.mem.mine .mc.on' : x.u.mode === 'move' && !x.left.length ? `[data-k="hd${x.u.a.c}"]` : ''), say: tap('An attack that gets through can **Chain Link** into another one. Tap **Scorch Cut**.', 'Now pay for Scorch Cut. The flame means you pitch a **Fire** card. Tap **Ashen Edge**.', 'The arrow puts 1 Memory card on the bottom of your deck. The card you just pitched covers it.', 'Pay for the Chain Link first. It costs 1 Memory.'), ...play('Scorch Cut') },
-    { part: 3, look: table, say: '8 damage this time. Anne can only stop 3.', rival: (x) => ({ blk: [x.hand('Ripple Strike', 1)], tat: [] }) },
-    { part: 3, say: 'You’re out of moves, so end your turn. You’ll draw back up to 6 cards.', keys: () => ['end'], test: () => ({ do: 'end', set: null, mag: null }) },
+    { part: (x) => (x.u.mode === 'move' ? 2 : 1), pick: true, say: tap('By attacking. Tap **Spark Strike**.', 'It costs 1, so give up 1 other card. That’s called **pitching**. Tap **Rushing Fang**.', 'That’s paid for.'), with: 'Rushing Fang', ...play('Spark Strike') },
+    { part: 1, look: table, say: 'It’s coming in for 5 damage. Anne will **block** with a card to stop 3 of it.', next: 'Keep going', rival: (x) => ({ blk: [x.hand('Gust Strike', 1)], tat: [] }) },
+    { part: 1, say: 'That’s your attack, so end your turn. You draw back up to 6 cards.', ...endTurn },
     { auto: true, rival: foe('Door Kick', { mode: 0 }) },
-    { part: 4, say: (x) => (x.u.blk?.length === 2 ? 'Together they stop 6.' : x.u.blk?.length ? 'You can use more than one. Tap **Long Slash** too.' : 'Anne attacks for 8. The blue shield on a card is how much it blocks. Tap **Hunger**.'), ...blocks(['Hunger', 'Long Slash']) },
+    { part: 3, say: (x) => (x.u.blk?.length === 2 ? 'Together they stop 6.' : x.u.blk?.length ? 'You can use more than one. Tap **Long Slash** too.' : 'Anne attacks for 8. The blue shield on a card is how much it blocks. Tap **Hunger**.'), ...blocks(['Hunger', 'Long Slash']) },
     ends,
-    { part: 5, pick: true, say: tap('Anne has 5 Mettle left. Finish it with **Lingering Cut**.', (x) => (x.left.length > 1 ? 'Two Void symbols, so pitch 2 **Void** cards.' : 'One more.')), ...play('Lingering Cut') },
-    { part: 5, look: table, say: '**Guard Crush 1** means Anne can only block this with 1 card. That isn’t enough.', next: 'Finish it', rival: (x) => ({ blk: x.S.p[1].hand.slice(0, 1), tat: [] }) },
+    { part: 4, ...freeAttack('Your turn. Attack Anne with any card you like.') },
+    { part: 4, auto: true, rival: (x) => ({ blk: atk(x) > 5 ? wall(x, 1, ['Long Sweep']) : [], tat: [] }) },
+    { part: 4, say: 'Nice. End your turn.', ...endTurn },
+    { auto: true, rival: foe('Long Sweep') },
+    { part: 4, ...freeBlock(5, 'Anne attacks for 5. Stop all of it.', 'That stops 3. You need 2 more.', 'Tap any card to block with it. Check the blue shields.') },
+    ends,
+    { part: 4, ...freeAttack((x) => `Anne has ${x.S.p[1].mettle} Mettle left. Finish it.`) },
+    loses(4),
   ] },
-{ id: 'basic', name: 'Hold the line', line: 'Reactions, supers and counters.', by: 'cass', parts: ['Block', 'React', 'Counter a super', 'Use your Memory', 'Win'], done: 'Block first, then react. And a card hidden in your wall can surprise your rival.',
-  you: { hero: 'drew', mettle: 9, hand: ['Nightfall Guard', 'Rushing Fang', 'Hunger', 'Scorch Cut', 'Heavy Slash'], wall: ['Flash Step'], mem: ['Heavy Slash'], deck: ['Spark Strike', 'Ashen Edge', 'Vaulting Kick', 'Low Slash', 'Umbral Rend'] }, rival: { hero: 'anne', mettle: 9, hand: ['Ankle Cutter', 'Sidestep', 'Tether Hook', 'Ripple Strike', 'Current Palm'], mem: ['Iron Fan', 'Long Sweep'], deck: ['Gust Strike', 'Swell', 'Tailwind', 'Long Sweep', 'Iron Fan', 'Sleeve Blade'] }, first: 1,
+{ id: 'basic', stage: 2, name: 'Basics', line: 'Attack twice, react, and hide a card.', by: 'cass', parts: ['React', 'Chain Link', 'Hide a card', 'Now you try'], done: 'Now you know the moves you’ll use in every game. The advanced lessons are short, and you can take them in any order, whenever you like.',
+  you: { hero: 'drew', mettle: 9, hand: ['Hunger', 'Nightfall Guard', 'Vaulting Kick', 'Hollow Fang', 'Scorch Cut', 'Rushing Fang'], deck: ['Clotting Guard', 'Ashen Edge', 'Long Slash', 'Heavy Slash', 'Scorch Cut', 'Ashen Edge', 'Spark Strike', 'Heavy Slash', 'Spark Strike', 'Scorch Cut', 'Ashen Edge'] }, turn: 1, first: 1, rival: { hero: 'anne', mettle: 9, hand: ['Sleeve Blade', 'Gust Strike', 'Door Kick', 'Ripple Strike', 'Current Palm', 'Long Sweep'], deck: ['Iron Fan', 'Swell', 'Tailwind', 'Long Sweep', 'Iron Fan', 'Sleeve Blade', 'Gust Strike', 'Ripple Strike'] },
   steps: [
-    { auto: true, rival: foe('Tether Hook') },
-    { who: 'cass', part: 0, say: (x) => (x.u.blk?.length ? 'That leaves 1. You’ll stop it in a second.' : 'Anne attacks for 4. Block with **Hunger**.'), ...blocks(['Hunger']) },
-    { part: 1, say: tap('After blocks, you can play a **Reaction**. Tap **Nightfall Guard**. It stops 4 more.'), react: true, ...play('Nightfall Guard') },
-    { part: 1, look: theirs, say: 'You stopped all of it. That’s a **Perfect Guard**, so Nightfall Guard did 1 damage to Anne.', next: 'Next' },
-    { auto: true, rival: (x) => x.pay({ do: 'hero', a: 'sanzu', tgt: null }, 1) },
-    { part: 2, look: table, say: 'This is Anne’s **super**, a fighter’s strongest move. It hits 5 times. Don’t block it, because you have something better.', keys: () => ['go'], test: () => ({ blk: [], tat: [] }) },
-    { part: 2, say: (x) => (x.u.mode !== 'move' ? 'You have a card hidden in your **wall**. Anne can’t see what it is. Tap **Flash Step**.' : x.u.q ? 'It can **counter** the super, which cancels it. Pick that.' : ''), react: true, keys: (x) => (x.u.mode !== 'move' ? ['wl0'] : x.u.q ? ['opt:0'] : ['go']), test: (x) => x.pay({ do: 'play', c: x.S.p[0].wall[0].id, pick: -1 }) },
+    { auto: true, rival: (x) => foe('Sleeve Blade')(x) },
+    { who: 'cass', part: 0, say: (x) => (x.u.blk?.length ? 'That leaves 2. You’ll stop those in a second.' : 'Anne attacks for 5. Block with **Hunger**.'), ...blocks(['Hunger']) },
+    { part: 0, say: tap('After blocks, you can still play a **Defence Reaction**. Tap **Nightfall Guard**. It stops 4 more.', '', 'It’s free.'), react: true, ...play('Nightfall Guard') },
     ends,
-    { part: 3, say: (x) => (x.u.mode === 'move' ? 'Your next attack gets +2 ATK, for free.' : 'Your turn. A ◆ means a card does something while it’s in your Memory. Tap **Heavy Slash**.'), keys: (x) => (x.u.mode === 'move' ? ['go'] : ['mm' + x.S.p[0].mem[0]]), test: (x) => x.pay({ do: 'mem', c: x.S.p[0].mem[0] }) },
-    { part: 4, say: tap('Now attack with **Scorch Cut**.', '', 'It does 10 damage now, and Anne has 7 Mettle left.'), ...play('Scorch Cut') },
-    { part: 4, look: table, say: 'Anne can only stop 3 of it.', next: 'Finish it', rival: (x) => ({ blk: [x.S.p[1].hand.find((i) => x.S.name[i] !== 'Sidestep')], tat: [] }) },
+    { part: 1, say: tap('Your turn. Attack with **Vaulting Kick**.', '', 'You’re pitching **Hollow Fang** for it.'), with: 'Hollow Fang', ...play('Vaulting Kick') },
+    { auto: true, rival: (x) => ({ blk: wall(x, 1, ['Door Kick']), tat: [] }) },
+    { part: 1, look: mem, say: 'The card you pitched is in your **Memory**. When an attack gets through, you can spend 1 Memory to attack again. That’s a **Chain Link**.', next: 'Do it' },
+    { part: 1, pick: true, with: 'Rushing Fang', look: (x) => (x.linking ? '.mem.mine .mc.on' : x.u.mode === 'move' && !x.left.length ? `[data-k="hd${x.u.a.c}"]` : ''), say: tap('Tap **Scorch Cut**.', 'Now pay for Scorch Cut as usual. The flame means a **Fire** card. Tap **Rushing Fang**.', 'The arrow puts 1 Memory card on the bottom of your deck. The card you just pitched covers it.', 'Pay for the Chain Link first. It costs 1 Memory.'), ...play('Scorch Cut') },
+    { auto: true, rival: (x) => ({ blk: wall(x, 2, ['Door Kick']), tat: [] }) },
+    { part: 2, hide: true, say: (x) => (x.u.mode !== 'end' ? 'You can hide 1 card in your **wall** when you end your turn. Anne can’t see what it is.' : x.u.set === null ? 'Tap **Clotting Guard**. It’s another Defence Reaction.' : 'You’ll still draw back up to 6.'), keys: (x) => (x.u.mode !== 'end' ? ['end'] : x.u.set === null ? ['hd' + x.hand('Clotting Guard')] : ['go']), test: (x) => ({ do: 'end', set: x.hand('Clotting Guard'), mag: null }) },
+    { auto: true, rival: (x) => foe('Door Kick', { mode: 1 })(x) },
+    { part: 3, solo: true, say: (x) => (x.u.blk?.length ? 'That leaves 3, and you have something for those.' : 'Anne attacks for 6, and you can only block this one with 1 card. Pick one.'), hint: (x) => (x.u.blk?.length ? 'Press the button to block.' : 'Tap any card in your hand.'), keys: (x) => (x.u.blk?.length ? ['go'] : hd(mineHand(x).slice(0, 1))), allow: (x) => [...hd(mineHand(x)), ...(x.u.blk?.length ? ['go'] : [])], test: (x) => ({ blk: mineHand(x).slice(0, 1), tat: [] }) },
+    { part: 3, solo: true, react: true, say: (x) => (x.u.mode === 'move' ? 'It’s free.' : 'Stop the rest of it.'), hint: 'You hid a **Defence Reaction** in your wall. Tap it.', keys: (x) => (x.u.mode === 'move' ? ['go'] : ['wl0']), test: (x) => x.pay({ do: 'play', c: x.S.p[0].wall[0].id }) },
+    ends,
+    { part: 3, ...freeAttack((x) => `Anne has ${x.S.p[1].mettle} Mettle left. Start with any attack.`) },
+    { auto: true, rival: (x) => { const left = x.S.p[1].mettle; let n = 0; while (atk(x) - 3 * n >= left) n++; return { blk: wall(x, n), tat: [] }; } },
+    { part: 3, ...freeAttack((x) => `It got through, and Anne has ${x.S.p[1].mettle} left. Attack again.`) },
+    loses(3),
   ] },
-{ id: 'advanced', name: 'Blood Rage', line: 'Drew’s abilities and super.', by: 'brie', parts: ['What Memory does for you', 'Attack', 'Stand back up', 'Fill your Memory', 'Use your super', 'Finish it'], done: 'Don’t stay in Blood Rage for long, because it costs you 2 Mettle every turn. Each fighter has different abilities. Tap a fighter’s portrait to read theirs.',
+{ id: 'advanced', stage: 3, name: 'Supers', line: 'Fill your Memory and use your strongest move.', by: 'brie', parts: ['What Memory does for you', 'Attack', 'Stand back up', 'Fill your Memory', 'Use your super', 'Finish it'], done: 'Don’t stay in Blood Rage for long, because it costs you 2 Mettle every turn. Each fighter has different abilities. Tap a fighter’s portrait to read theirs.',
   you: { hero: 'drew', mettle: 10, hand: ['Hunger', 'Hollow Fang', 'Rushing Fang', 'Vaulting Kick', 'Ashen Edge', 'Fade Strike'], mem: ['Low Slash'], deck: ['Clotting Guard', 'Scorch Cut', 'Long Slash', 'Bite'] }, rival: { hero: 'ari', mettle: 12, hand: ['Swoop', 'Hilt Bash', 'Plunge'], deck: ['Gale Strike', 'Flyby', 'Barrel Roll', 'Iron Strike', 'Freefall', 'Full Weight'] },
   steps: [
     { who: 'cass', part: 0, look: mem, say: 'With 4 cards in Memory, Drew goes into **Blood Rage** and can use a **super**. You have 1.', next: 'Get me to 4' },
@@ -67,21 +99,55 @@ export const LESSONS = [
     { part: 5, say: 'It empties your Memory, but you keep 1 card. Pick one.', keys: (x) => x.S.p[0].mem.map((i) => 'mm' + i), test: (x) => ({ v: x.S.p[0].mem.slice(0, 1) }) },
     { part: 5, say: tap('Arielle has 5 Mettle left. That card pays for a Chain Link, so tap **Fade Strike**.', '', '', 'Chain Link first.'), ...play('Fade Strike') },
   ] },
+{ id: 'grab', stage: 3, name: 'Grabs', line: 'Attacks that can’t be blocked.', by: 'anne', parts: ['What a Grab needs', 'Grab', 'Make room', 'Now you try'], done: 'It works the other way too. If your rival has Grabs, keep cards in your wall so they can’t reach you.',
+  you: { hero: 'drew', mettle: 12, hand: ['Bite', 'Hollow Fang', 'Umbral Rend', 'Vaulting Kick', 'Bite', 'Hollow Guard'], deck: ['Hollow Fang', 'Vaulting Kick', 'Hollow Guard'] }, rival: { hero: 'ari', mettle: 8, hand: ['Swoop', 'Hilt Bash', 'Plunge', 'Barrel Roll'], wall: ['Ground Brace'], deck: ['Gale Strike', 'Flyby', 'Iron Strike', 'Freefall', 'Full Weight'] },
+  steps: [
+    { who: 'anne', part: 0, look: '.side.rv .wall', say: 'A **Grab** can’t be blocked, but your rival’s wall can keep you too far away. Arielle has 1 card there.', next: 'Is that too many?' },
+    { part: 1, say: tap('**Bite** is a Grab 1. It works if their wall has 1 card or fewer, so you’re close enough. Tap it.', '', 'It does 2 damage, and you gain 2 Mettle.'), keys: (x) => pays(x) || hd(mineHand(x).filter((i) => nm(x, i) === 'Bite').slice(0, 1)), with: 'Hollow Fang', test: (x) => x.pay({ do: 'play', c: x.hand('Bite') }) },
+    { part: 1, say: 'It got through. End your turn.', ...endTurn },
+    { auto: true, rival: (x) => ({ do: 'end', set: x.hand('Barrel Roll', 1), mag: null }) },
+    { part: 2, look: '.side.rv .wall', say: 'Arielle hid another card. That makes 2, so Bite would miss.', next: 'What can I do?' },
+    { part: 2, say: tap('Knock one out. Tap **Umbral Rend**. If it hits, it takes a card from their wall.', '', 'Arielle will block some of it, but it only has to hit.'), with: 'Vaulting Kick', ...play('Umbral Rend') },
+    { auto: true, rival: (x) => ({ blk: wall(x, 1), tat: [] }) },
+    { part: 3, solo: true, say: tap('There’s 1 card left in their wall, and Arielle has 2 Mettle. Finish it.', '', 'You’re close enough.', 'Pay for the Chain Link first.'), hint: tap('Grab them. Tap **Bite**.', '', 'Press the button to play it.', 'Press **Chain Link**.'), with: 'Hollow Guard', ...play('Bite') },
+  ] },
+{ id: 'counter', stage: 3, name: 'Counters and Instants', line: 'Cancel a super, and play cards for free.', by: 'cass', parts: ['Counter a super', 'Play an Instant', 'Now you try'], done: 'Reactions can cancel an Action or a super, but not a normal attack. Keep one hidden in your wall and nobody will see it coming.',
+  you: { hero: 'drew', mettle: 12, hand: ['Flash Step', 'Flash Step', 'Hunger', 'Hunger', 'Scorch Cut', 'Ashen Edge'], deck: ['Vaulting Kick', 'Rushing Fang', 'Heavy Slash', 'Scorch Cut', 'Ashen Edge', 'Spark Strike', 'Heavy Slash', 'Spark Strike'] }, turn: 1, first: 1, rival: { hero: 'anne', mettle: 9, hand: ['Sidestep', 'Ripple Strike', 'Gust Strike', 'Current Palm'], mem: ['Iron Fan', 'Long Sweep', 'Iron Fan', 'Tatami Flip'], deck: ['Gust Strike', 'Swell', 'Tailwind', 'Long Sweep', 'Iron Fan', 'Sleeve Blade'] },
+  steps: [
+    { auto: true, rival: (x) => x.pay({ do: 'hero', a: 'sanzu', tgt: null }, 1) },
+    { who: 'cass', part: 0, look: table, say: 'This is Anne’s **super**, a fighter’s strongest move. Don’t block it, because you have something better.', keys: () => ['go'], test: () => ({ blk: [], tat: [] }) },
+    { part: 0, react: true, say: (x) => (x.u.mode !== 'move' ? 'Tap **Flash Step**.' : x.u.q ? 'It can **counter** the super, which cancels it. Pick that.' : 'It’s free.'), keys: (x) => (x.u.mode !== 'move' ? ['hd' + x.hand('Flash Step')] : x.u.q ? ['opt:0'] : ['go']), test: (x) => x.pay({ do: 'play', c: x.hand('Flash Step'), pick: -1 }) },
+    ends,
+    { part: 1, say: tap('Your turn. **Hunger** is an **Instant**. It doesn’t use up your fighter’s move, so play it before you attack.', '', 'It’s free.'), ...play('Hunger') },
+    { part: 1, say: (x) => (x.u.v?.length ? 'You’ll draw a card for it.' : 'Put **Vaulting Kick** into your Memory.'), keys: (x) => (x.u.v?.length ? ['go'] : ['hd' + x.hand('Vaulting Kick')]), test: (x) => ({ v: [x.hand('Vaulting Kick')] }) },
+    { part: 1, with: 'Ashen Edge', say: tap('You’re still standing, so attack with **Scorch Cut**.', '', 'That’s paid for.'), ...play('Scorch Cut') },
+    { auto: true, rival: (x) => ({ blk: wall(x, 1), tat: [] }) },
+    { part: 1, say: 'End your turn.', ...endTurn },
+    { auto: true, rival: (x) => x.pay({ do: 'hero', a: 'sanzu', tgt: null }, 1) },
+    { part: 2, solo: true, say: 'Here comes the super again. Don’t block.', hint: 'Press the button.', keys: () => ['go'], test: () => ({ blk: [], tat: [] }) },
+    { part: 2, solo: true, react: true, say: (x) => (x.u.mode !== 'move' ? 'Cancel it.' : x.u.q ? 'Which one cancels it?' : 'It’s free.'), hint: (x) => (x.u.mode !== 'move' ? 'Tap your other **Flash Step**.' : x.u.q ? 'Pick the counter.' : 'Press the button to play it.'), keys: (x) => (x.u.mode !== 'move' ? ['hd' + x.hand('Flash Step')] : x.u.q ? ['opt:0'] : ['go']), test: (x) => x.pay({ do: 'play', c: x.hand('Flash Step'), pick: -1 }) },
+    ends,
+    { part: 2, solo: true, say: tap('Your turn. You have another Instant, so play it first.', '', 'It’s free.'), hint: tap('Tap **Hunger**.', '', 'Press the button to play it.'), ...play('Hunger') },
+    { part: 2, solo: true, say: (x) => (x.u.v?.length ? 'You’ll draw a card.' : 'Put a card into your Memory.'), hint: 'Any card will do.', keys: (x) => (x.u.v?.length ? ['go'] : hd(mineHand(x).slice(0, 1))), allow: (x) => (x.u.v?.length ? [...hd(x.u.v), 'go'] : hd(mineHand(x))), test: (x) => ({ v: mineHand(x).slice(0, 1) }) },
+    { part: 2, ...freeAttack((x) => `Anne has ${x.S.p[1].mettle} Mettle left. Finish it.`) },
+    loses(2),
+  ] },
 ];
 
-// Things a real game brings up that the first lesson leaves out. Each is said once, the first time it matters.
+// Things a real game brings up. Each is said once, the first time it matters, unless you've had the lesson it's in (by).
 const usable = (S, p, can) => [...S.p[p].hand.map((i) => ['hd' + i, i]), ...S.p[p].wall.map((w, n) => (w && !w.min && !w.tat ? ['wl' + n, w.id] : null)).filter(Boolean)].filter(([, i]) => can({ do: 'play', c: i }));
 const inHand = (S, p, k, can) => S.p[p].hand.find((i) => k.includes(CARDS[S.name[i]].k) && (!can || can({ do: 'play', c: i })));
 export const TIPS = [
-  { id: 'block', on: 'block', at: () => '.hand', say: 'Block with cards you don’t need. You draw back up at the end of your turn, so spare cards cost you nothing.' },
-  { id: 'react', on: 'react', if: (S, p, can) => usable(S, p, can).length, at: (S, p, can) => `[data-k="${usable(S, p, can)[0][0]}"]`, say: 'The lit cards can be played right now, as an answer. Use one, or press the button to let it go.' },
-  { id: 'rage', on: 'main', if: (S, p) => rage(S, p), at: () => '.mem.mine', say: 'You’re in **Blood Rage**. You’ll lose 2 Mettle if your next turn starts like this, so spend some Memory first.' },
-  { id: 'super', on: 'main', if: (S, p, can, sup) => sup, at: (S, p, can, sup) => `[data-k="hp${sup}"]`, say: 'You can afford your **super**, your fighter’s strongest move.' },
-  { id: 'link', on: 'main', if: (S, p) => !S.p[p].stood && S.p[p].t.linkable && linkCost(S, p) && S.p[p].mem.length >= linkCost(S, p), at: () => '.mem.mine', say: 'Your attack got through, so you can **Chain Link**. Spend 1 Memory, then play another card for its usual cost.' },
+  { id: 'block', by: 'fundamental', on: 'block', at: () => '.hand', say: 'Block with cards you don’t need. You draw back up at the end of your turn, so spare cards cost you nothing.' },
+  { id: 'react', by: 'basic', on: 'react', if: (S, p, can) => usable(S, p, can).length, at: (S, p, can) => `[data-k="${usable(S, p, can)[0][0]}"]`, say: 'The lit cards can be played right now, as an answer. Use one, or press the button to let it go.' },
+  { id: 'inst', by: 'counter', on: 'main', if: (S, p, can) => S.p[p].stood && inHand(S, p, 'i', can) !== undefined, at: (S, p, can) => `[data-k="hd${inHand(S, p, 'i', can)}"]`, say: 'This card is an **Instant**. Playing it doesn’t use up your fighter’s move, so you can still attack after it.' },
+  { id: 'rage', by: 'advanced', on: 'main', if: (S, p) => rage(S, p), at: () => '.mem.mine', say: 'You’re in **Blood Rage**. You’ll lose 2 Mettle if your next turn starts like this, so spend some Memory first.' },
+  { id: 'super', by: 'advanced', on: 'main', if: (S, p, can, sup) => sup, at: (S, p, can, sup) => `[data-k="hp${sup}"]`, say: 'You can afford your **super**, your fighter’s strongest move.' },
+  { id: 'link', by: 'basic', on: 'main', if: (S, p) => !S.p[p].stood && S.p[p].t.linkable && linkCost(S, p) && S.p[p].mem.length >= linkCost(S, p), at: () => '.mem.mine', say: 'Your attack got through, so you can **Chain Link**. Spend 1 Memory, then play another card for its usual cost.' },
   { id: 'rested', on: 'main', if: (S, p) => !S.p[p].stood && !S.p[p].t.linkable, at: () => '.who.me .ch', say: 'Your fighter is **rested**. An attack does that, and you can’t Chain Link after one that’s fully blocked. End your turn if nothing’s lit.' },
-  { id: 'grab', on: 'main', if: (S, p, can) => S.p[p].stood && inHand(S, p, 'g', can) !== undefined, at: (S, p, can) => `[data-k="hd${inHand(S, p, 'g', can)}"]`, say: 'This card is a **Grab**. It can’t be blocked, but it only works if your rival’s wall has few enough cards. The number after Grab is the limit.' },
+  { id: 'grab', by: 'grab', on: 'main', if: (S, p, can) => S.p[p].stood && inHand(S, p, 'g', can) !== undefined, at: (S, p, can) => `[data-k="hd${inHand(S, p, 'g', can)}"]`, say: 'This card is a **Grab**. It can’t be blocked, but it only works if your rival’s wall has few enough cards. The number after Grab is the limit.' },
   { id: 'dia', on: 'main', if: (S, p, can) => S.p[p].mem.some((c) => can({ do: 'mem', c })), at: (S, p, can) => `[data-k="mm${S.p[p].mem.find((c) => can({ do: 'mem', c }))}"]`, say: 'This card has a ◆ ability, and you can use it from your Memory. Point at the card to read it, or hold it on a phone.' },
-  { id: 'set', on: 'end', at: () => '.side.me .wall', say: 'You can hide 1 card in your **wall** before you end your turn. You’ll draw back up, so it’s an extra card for later.' },
+  { id: 'set', by: 'basic', on: 'end', at: () => '.side.me .wall', say: 'You can hide 1 card in your **wall** before you end your turn. You’ll draw back up, so it’s an extra card for later.' },
 ];
 
 function build(L) {
@@ -106,13 +172,20 @@ export class Lesson {
   get part() { const v = this.step?.part; return typeof v === 'function' ? v(this.x) : v ?? this.L.parts.length; }
   get x() {
     const S = this.g.S, u = this.u(), find = (n, p = 0) => must(S.p[p].hand.find((i) => S.name[i] === n), n);
-    return { S, u, linking: u.mode === 'move' && !u.q && u.linked === false, left: (u.want?.pitch || []).filter((i) => !u.pitch.includes(i)), hand: find, pay: (a, p = 0) => { const w = this.g.d.k, k = quote(S, p, a, w), pay = !k.err && autopay(S, p, a, k); return pay ? { ...a, ...pay } : must(undefined, k.err || 'a payment'); } };
+    return { S, u, linking: u.mode === 'move' && !u.q && u.linked === false, k: this.g.d?.k, left: (u.want?.pitch || []).length > u.pitch?.length ? u.want.pitch.filter((i) => !u.pitch.includes(i)).slice(0, u.want.pitch.length - u.pitch.length) : [], hand: find, pay: (a, p = 0) => { const w = this.g.d.k, k = quote(S, p, a, w), pay = !k.err && autopay(S, p, a, k, p ? undefined : this.keep); return pay ? { ...a, ...pay } : must(undefined, k.err || 'a payment'); } };
   }
-  get say() { const s = this.step?.say; return typeof s === 'function' ? s(this.x) : s || ''; }
+  get solo() { return !!this.step?.solo && !this.busy; }
+  get shown() { return !this.solo || this.hinted === this.i; }
+  hint() { if (!this.shown) { this.hinted = this.i; this.change(); } }
+  get allow() { return this.step?.allow && !this.busy ? this.step.allow(this.x) : this.keys; }
+  get keep() { const w = this.step?.with; return w ? (i) => (this.g.S.name[i] === w ? 0 : 1) : undefined; }      // the card a guided step pitches
+  get say() { const s = this.solo && this.shown ? this.step.hint : this.step?.say; return typeof s === 'function' ? s(this.x) : s || ''; }
   get keys() { const s = this.step; return !s || this.busy ? [] : this.talking ? ['next'] : s.keys ? s.keys(this.x) : []; }
   sub(a, me) { const i = this.i, x = this.g.submit(a); if (x.error) { if (!me) this.stuck = x.error; return x.error; } this.did.push({ i, a, me }); return null; }
   settle() { while (this.g.d && (this.g.d.k === 'auto' || (this.g.d.k === 'react' && !(this.step?.react && this.g.d.who === 0)))) if (this.sub(this.g.d.k === 'auto' ? {} : { do: 'pass' })) return; }
-  flow() {      // moves nobody has to press a button for wait until the last one has been shown
+  flow() {
+    if (this.over) this.i = this.L.steps.length;      // the fight can end a step early
+    // moves nobody has to press a button for wait until the last one has been shown
     this.settle(); if (!this.step?.auto || this.stuck) return; const g = this.g; this.busy = true;
     this.later(() => { if (this.g !== g || !this.busy) return; this.busy = false; this.sub(this.step.rival(this.x)); this.i++; this.flow(); this.change(); });
   }

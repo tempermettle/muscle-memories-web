@@ -4,9 +4,9 @@ import { CARDS as C, HEROES } from './cards.js';
 import { Game, quote, autopay, card, free, wallCount, minions, isWallCard, range, rage, tied, declared, tally, targets, live, MEMORY, POWERS, sum, hits, has, minAtk, RAGE, SUPER } from './engine.js';
 
 export const RIVALS = {
-  timmy: { n: 'Timmy', line: 'Swings big. Forgets to block.', level: 'Start here', card: 0.35, guard: 0.45, fx: 0.4, noise: 1.8, hold: 0.6, decks: ['drew', 'paul', 'ari'] },
-  johnny: { n: 'Johnny', line: 'Lives for the long combo.', level: 'Medium', card: 0.75, guard: 0.85, fx: 1.35, noise: 0.8, hold: 0.8, ahead: 3, wide: 4, decks: ['cass', 'art', 'brie', 'ari'] },
-  spike: { n: 'Spike', line: 'Counts everything. Plays to win.', level: 'Hard', card: 0.95, guard: 1, fx: 1, noise: 0.05, hold: 0.9, blk: 1.1, esc: 0.4, ahead: 14, wide: 7, decks: ['anne', 'drew', 'paul', 'art'] },
+  timmy: { n: 'Timmy', line: 'Swings big. Forgets to block.', level: 'Easy', card: 0.35, guard: 0.45, fx: 0.4, noise: 2.6, hold: 0.6, rest: 0.85, most: 1, decks: ['paul', 'brie', 'drew'] },
+  johnny: { n: 'Johnny', line: 'Lives for the long combo.', level: 'Medium', card: 0.6, guard: 0.65, fx: 1.1, noise: 1.8, hold: 0.75, rest: 0.65, most: 2, decks: ['cass', 'art', 'paul', 'drew'] },
+  spike: { n: 'Spike', line: 'Counts everything. Plays to win.', level: 'Hard', card: 0.95, guard: 1, fx: 1, noise: 0.05, hold: 0.9, blk: 1.1, esc: 0.4, ahead: 14, wide: 7, decks: ['anne', 'ari', 'cass', 'drew'] },
 };
 const top = (l, f) => { let b, v = -Infinity; for (const x of l) { const n = f(x); if (n > v) { v = n; b = x; } } return b; };
 
@@ -142,6 +142,7 @@ export function botMove(g, who = 'spike', rnd = Math.random) {
     if (q.hero === 'paul' && !r.magnet && q.mem.length) a.mag = q.mem.slice().sort((x, y) => memWorth(S, p)(x) - memWorth(S, p)(y))[0]; return a;
   }
   function main() {
+    if (W.rest && !q.stood && rnd() < W.rest) return finish();      // an easy rival is often happy with one attack
     const l = options(S, p, 'main').map((o) => ({ o, v: value(o) - price(o) + jig() })), best = top(l, (x) => x.v);
     // Your hand fills back up when your turn ends, so an unused card is a wasted one: a move only has to be worth something.
     const spare = (x) => x.v + ((x.o.a.pitch || []).length + (x.o.a.do === 'play' && q.hand.includes(x.o.a.c) ? 1 : 0)) * W.card * W.hold;
@@ -153,7 +154,7 @@ export function botMove(g, who = 'spike', rnd = Math.random) {
   function saved(n, cut) { const A = S.at; if (!A || A.by === p || A.tgt) return -9; const T = tally(S), now = T.dmg, then = A.hits === 1 ? Math.max(0, now - n) : cut ? T.through.reduce((x, t) => x + Math.max(0, t - n), 0) : tally(S, [n]).dmg; return now ? hpw(now, q.mettle) - hpw(then, q.mettle) + (then === 0 ? fullBonus() : 0) : -9; }
   function fullBonus() { const A = S.at, txt = C[A.name]?.t.split('//')[0] || ''; return (/On hit/.test(txt) ? 1.2 : 0) + (S.p[A.by].hero === 'ari' && S.p[A.by].blade ? 1 : 0) + (S.p[A.by].t.sting ? 1 : 0); }
   function block() {
-    const A = S.at, now = hpw(tally(S).dmg, q.mettle), hand = q.hand.slice().sort((x, y) => worth(S, p, x) - worth(S, p, y)), max = Math.min(A.gc ?? 9, hand.length, 5), tat = q.wall.map((w, i) => (w?.tat ? i : -1)).filter((i) => i >= 0);
+    const A = S.at, now = hpw(tally(S).dmg, q.mettle), hand = q.hand.slice().sort((x, y) => worth(S, p, x) - worth(S, p, y)), max = Math.min(A.gc ?? 9, hand.length, W.most ?? 5), tat = q.wall.map((w, i) => (w?.tat ? i : -1)).filter((i) => i >= 0);
     let best = { v: -0.01, a: { blk: [], tat: [] } };
     for (let nt = 0; nt <= Math.min(1, tat.length); nt++) for (let n = 0; n <= max; n++) {
       if (!n && !nt) continue; const l = hand.slice(0, n), A0 = A.tat; A.tat = tat.slice(0, nt).map((i) => q.wall[i].id); const T = tally(S, l.map((i) => card(S, i).b)); A.tat = A0;
