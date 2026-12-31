@@ -17,10 +17,12 @@ export const motion = {
   get busy() { return waits > 0; },
   get left() { return waits ? Math.max(0, until - performance.now()) : 0; },
   use(k) { kit = k; document.body.append(layer); this.level = k.level; os.addEventListener?.('change', () => root.classList.toggle('still', this.off)); },
+  slow: 1,                                                // lessons play a little slower
   drop: null,                                             // where a dragged card was let go
   clear() { layer.replaceChildren(); landing.clear(); last = null; },
 };
-const k = () => LEVELS[motion.level] || 0;
+const k = () => (LEVELS[motion.level] || 0) * motion.slow;
+const sound = (n, ms = 0) => kit.sound?.(n, ms * k());
 const hold = (ms) => { until = Math.max(until, performance.now() + ms); waits++; setTimeout(() => { waits--; }, ms); };          // the practice rival waits for this
 const run = (e, frames, ms, o = {}) => (motion.off || !e ? null : e.animate(frames, { duration: ms * k(), easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'backwards', ...o, delay: (o.delay || 0) * k() }));
 const SLAM = 'cubic-bezier(.2,1.4,.4,1)';
@@ -68,7 +70,7 @@ export function after(app, was, o) {                         // o = { S, me, d }
   const els = new Map(); for (const e of app.querySelectorAll('[data-m]')) if (e.dataset.m && !els.has(e.dataset.m)) els.set(e.dataset.m, e);
   for (const e of els.values()) for (const x of e.getAnimations()) if (x.id === 'slide') x.cancel();
   const S = o.S, me = o.me, had = last && S && last.S === S ? last : null, now = S ? { S, z: zones(S, me), n: S.n, at: S.at } : null; last = now; const t = performance.now(), hide = new Map();
-  if (!S) { landing.clear(); return; } if (!had) { landing.clear(); if (o.d?.who === me && o.d.k === 'main') banner('Your turn', 'me', 200); return; }
+  if (!S) { landing.clear(); return; } if (!had) { landing.clear(); if (o.d?.who === me && o.d.k === 'main') { banner('Your turn', 'me', 200); if (!motion.off) hold(1000 * k()); } return; }
   const place = (key) => { const e = els.get(key); return e ? at(e) : was.get(key)?.r || null; }, from = (key) => was.get(key)?.r || place(key), pt = (p) => els.get('pt:' + p), land = (key, ms) => { if (!motion.off) landing.set(key, Math.max(landing.get(key) || 0, t + ms * k())); };
   let T = 0; const moved = had.n !== now.n;
   if (moved) {
@@ -80,13 +82,13 @@ export function after(app, was, o) {                         // o = { S, me, d }
     for (const e of S.ev) switch (e.t) {
       case 'play': case 'memory': {
         const f = L.find((x) => x.id === e.id), key = f?.b.el || `z:${e.p}:gr`, r0 = from(had.z.get(e.id)?.el || `z:${e.p}:hand`), r1 = place(key), ff = { id: e.id, face: e.name, a: {}, b: {}, p: e.p }; used.add(e.id);
-        if (e.p !== me && !(f?.a.loc.startsWith('wall') && S.pub[e.id] && false)) { if (motion.off) { held(e.name); break; } if (r0 && r1) { const ms = k() < 1 ? 2400 : 1500; stage(ff, r0, r1, T, ms); if (f) land(key, T + ms - 20); T += ms; } }
-        else if (r0 && r1) { fly(ff, r0, r1, T, 340); if (f) land(key, T + 320); T += 260; } pays(); break;
+        if (e.p !== me && !(f?.a.loc.startsWith('wall') && S.pub[e.id] && false)) { if (motion.off) { held(e.name); break; } if (r0 && r1) { const ms = k() < 1 ? 2400 : k() > 1 ? 1300 : 1500; sound(S.at?.id === e.id ? 'attack' : 'card', T); stage(ff, r0, r1, T, ms); if (f) land(key, T + ms - 20); T += ms; } }
+        else if (r0 && r1) { sound('card', T); fly(ff, r0, r1, T, 340); if (f) land(key, T + 320); T += 260; } pays(); break;
       }
-      case 'link': pays(); callout('Chain Link', '', T); T += 520; break;
-      case 'super': pays(); callout(e.name, 'gold', T); T += 750; break;
-      case 'counter': callout('Countered', 'cold', T); T += 750; break;
-      case 'boom': callout('Boom', 'hot', T); T += 400; break;
+      case 'link': pays(); sound('link', T); callout('Chain Link', '', T); T += 520; break;
+      case 'super': pays(); sound('super', T); callout(e.name, 'gold', T); T += 750; break;
+      case 'counter': sound('counter', T); callout('Countered', 'cold', T); T += 750; break;
+      case 'boom': sound('boom', T); callout('Boom', 'hot', T); T += 400; break;
       case 'result': T = result(e, S, me, had, els, was, T, place); if (e.dmg && !e.tgt) hide.set('mt:' + (1 - e.p), T - 260); break;
       case 'hurt': { const q = S.ev.indexOf(e), r = S.ev[q - 1]; if (r?.t === 'result' && r.dmg === e.n && !r.out) break; float(place('pt:' + e.p), '-' + e.n, 'bad', T); shake(pt(e.p), T, 400); ring(place('pt:' + e.p), 'bad', T); hide.set('mt:' + e.p, T); T += 260; break; }
       case 'heal': float(place('mt:' + e.p), '+' + e.n, 'good', T); break;
@@ -98,11 +100,11 @@ export function after(app, was, o) {                         // o = { S, me, d }
       case 'miss': callout('Out of range', 'cold', T); T += 700; break;
       case 'grab': callout('Grabbed', '', T); T += 350; break;
       case 'stuck': float(place('pt:' + e.p), 'Can’t stand', 'bad', T); break;
-      case 'crumb': { const w = S.p[e.p].wall[e.i]; if (w) shake(els.get('k:' + w.id), T, 300); break; }
+      case 'crumb': { const w = S.p[e.p].wall[e.i]; if (w) shake(els.get('k:' + w.id), T, 300); else { const f = L.find((x) => x.a.loc === 'wall' + e.p && x.b.loc === 'gr' + e.p); if (f) { sound('leave', T); float(from(f.a.el), 'No life left', 'bad', T); T += 300; } } break; }
       case 'rise': { const w = S.p[e.p].wall[e.i]; callout('Rise', 'gold', T); if (w) pop(els.get('k:' + w.id), 1.2, T); T += 400; break; }
-      case 'turn': pays(); if (S.win === null && !S.at) { banner(e.p === me ? 'Your turn' : `${kit.first(S, e.p)}’s turn`, e.p === me ? 'me' : 'rv', T + 100); T += 500; } break;
+      case 'turn': pays(); if (S.win === null && !S.at) { sound('turn', T + 100); banner(e.p === me ? 'Your turn' : `${kit.first(S, e.p)}’s turn`, e.p === me ? 'me' : 'rv', T + 100); T += 500; } break;
     }
-    pays(); if (S.win !== null && S.how === 'ko') { callout('K.O.', 'hot ko', T); T += 700; }
+    pays(); if (S.win !== null && S.how === 'ko') { sound(S.win === me ? 'victory' : 'defeat', T + 200); callout('K.O.', 'hot ko', T); T += 700; }
     // everything else that moved: blockers coming in, cards going to the graveyard, new cards from the deck
     const rest = L.filter((f) => !used.has(f.id)), blk = rest.filter((f) => f.b.loc === 'mid'), out = rest.filter((f) => f.b.loc.startsWith('gr')), other = rest.filter((f) => !blk.includes(f) && !out.includes(f));
     blk.forEach((f, i) => go(f, T + i * 80, 360)); if (blk.length) T += 300 + blk.length * 80;
@@ -121,9 +123,15 @@ function result(e, S, me, had, els, was, T, place) {
   if (e.out || !goal) return T; if (motion.off) { if (e.full) callout(e.perfect ? 'Perfect Guard' : 'Blocked', 'cold'); return T; }
   const c = put(kit.slam(e.name), 'slam'), x = goal.x + goal.w / 2 - 46, y = goal.y + goal.h / 2 - 64, sx = r0.x + r0.w / 2 - 46, sy = r0.y + r0.h / 2 - 64, f = e.full ? 0.5 : 1;
   run(c, [{ translate: `${sx}px ${sy}px`, scale: 1, rotate: '0deg', opacity: 1 }, { translate: `${sx}px ${sy + (y < sy ? 34 : -34)}px`, scale: 0.86, rotate: '-4deg', opacity: 1, offset: 0.3, easing: SLAM }, { translate: `${sx + (x - sx) * f}px ${sy + (y - sy) * f}px`, scale: 1.1, rotate: '3deg', opacity: 1, offset: 0.8 }, { translate: `${sx + (x - sx) * f}px ${sy + (y - sy) * f}px`, scale: 1, opacity: 0 }], 620, { delay: T, fill: 'both' }); gone(c, T + 620);
-  const hit = T + 420;
-  if (e.dmg) { float(goal, '-' + e.dmg, 'bad', hit); shake(e.tgt ? els.get('k:' + A?.tgt?.id) : els.get('pt:' + df), hit, 400, e.dmg >= 8 ? 1.6 : 1); ring(goal, 'bad', hit); if (e.dmg >= 8) shake(document.querySelector('.board'), hit, 300, 0.7); return hit + 380; }
-  callout(e.perfect ? 'Perfect Guard' : 'Blocked', e.perfect ? 'gold' : 'cold', hit - 60); ring(place('blk') || goal, 'cold', hit); return hit + 600;
+  const hit = T + 420, ko = S.win !== null;
+  if (e.dmg) { float(goal, '-' + e.dmg, 'bad', hit); shake(e.tgt ? els.get('k:' + A?.tgt?.id) : els.get('pt:' + df), hit, 400, e.dmg >= 8 ? 1.6 : 1); ring(goal, 'bad', hit); if (e.dmg >= 8) shake(document.querySelector('.board'), hit, 300, 0.7); sound('hit', hit); return verdict(e, S, me, hit + 260, ko); }
+  sound('block', hit); callout(e.perfect ? 'Perfect Guard' : 'Blocked', e.perfect ? 'gold' : 'cold', hit - 60); ring(place('blk') || goal, 'cold', hit); return hit + 600;
+}
+
+// What that attack came to, held up long enough to read.
+function verdict(e, S, me, T, ko) {
+  if (ko || k() < 1) return T + 120; const m = centre(), v = put(kit.verdict(e, S, me), 'verdict ' + (e.p === me ? 'good' : 'bad')), ms = 1250; v.style.left = m.x + 'px'; v.style.top = m.y + 'px';
+  run(v, [{ opacity: 0, translate: '-50% -40%' }, { opacity: 1, translate: '-50% -50%', offset: 0.12 }, { opacity: 1, translate: '-50% -50%', offset: 0.9 }, { opacity: 0, translate: '-50% -54%' }], ms, { delay: T, fill: 'both' }); gone(v, T + ms); return T + ms - 100;
 }
 
 // ---------- cards in the air

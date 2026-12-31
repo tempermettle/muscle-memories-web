@@ -23,7 +23,12 @@ const PHOTO = {
   P: 'You’re at the end of the table, pointing at the camera. That’s what your hand was remembering this morning. You were telling everybody where to look.',
 };
 export const SCENES = {
-  intro: { then: 0, last: 'Ring the bell', lines: [
+  short: { then: 0, last: 'Show me how', lines: [
+    { at: 'wall', on: [], t: 'The champion had never lost a fight. Last night, you beat them.' },
+    { at: 'gym', thing: 'belt', t: 'You woke up wearing their belt, and nobody in town can remember the fight. That includes you, Drew.' },
+    { thing: null, on: ['brie', 'anne'], who: 'brie', mood: 'glad', t: 'Your body still remembers how it moved, though. Fight Anne, and some of it might come back. I’ll help you.' },
+  ] },
+  intro: { then: 0, next: 'two', last: 'Ring the bell', lines: [
     { at: 'road', on: [], t: 'On all three continents, fighters dream of beating the same person. That person is the champion, who has never lost a fight.' },
     { t: 'The champion fights in a gym in one small town. Every year, challengers travel there from all over the world, and every one of them has lost.' },
     { at: 'wall', t: 'After each fight, the gym takes a photo of the challenger with the champion. There are twenty-four on the wall. The champion moved in all of them, so there’s no clear picture of their face.' },
@@ -45,7 +50,7 @@ export const SCENES = {
     { on: ['cass', 'anne'], who: 'cass', mood: 'calm', t: 'Then that’s our plan. The two of you will fight, and if any of last night comes back to you, tell me right away so I can write it down.' },
     { on: ['brie', 'anne'], who: 'brie', mood: 'glad', t: 'I’ll stand in your corner, Drew, and tell you what to do one step at a time. It’s all right if you’ve forgotten how to fight. I’ll start from the beginning.' },
   ] },
-  two: { then: 1, last: 'Start round two', lines: [
+  two: { then: 1, next: 'three', last: 'Start round two', lines: [
     { at: 'flash', on: ['anne', 'champ'], t: 'It works. As the fight ends, two seconds of last night come back to you. You’re in this same ring, and Anne’s rope is pulled tight. Anne is holding one end, and the other end is tied to the champion.' },
     { t: 'The champion is falling backward. Anne is pulling on the rope to stop them from hitting the floor.' },
     { at: 'gym', on: ['cass', 'anne'], who: 'anne', mood: 'sad', t: 'I remember it too, and it isn’t what I expected. I thought I’d been fighting the champion. But I was using my rope to hold them up, so I must have been trying to help them.' },
@@ -54,7 +59,7 @@ export const SCENES = {
     { on: ['brie', 'anne'], who: 'brie', mood: 'cross', t: 'Not until you’ve both eaten something. You’ve just had a hard fight, and there’s fresh bread next door.' },
     { on: ['cass', 'anne'], who: 'cass', mood: 'calm', t: 'I’ll coach you for this round, Drew. You’re both tired, so you’ll each start with only 9 Mettle. Brie taught you how to attack. I’m going to teach you how to defend yourself.' },
   ] },
-  three: { then: 2, last: 'Fight for the parcel', lines: [
+  three: { then: 2, next: 'end', last: 'Fight for the parcel', lines: [
     { at: 'flash', on: ['champ'], t: 'The same memory comes back, and this time it lasts a moment longer. The champion is still leaning back on Anne’s rope. They look straight at you, and they speak.' },
     { t: '“Let me go,” the champion says. Then the rope breaks, and the memory ends.' },
     { at: 'gym', on: ['cass', 'anne'], thing: 'rope', who: 'anne', mood: 'cross', t: 'So that’s how my rope broke. Look closely at the end of it. If somebody had used a knife, the cut would be clean. These are tooth marks. Somebody bit through it.' },
