@@ -123,15 +123,19 @@ function ask(a) {
 function settle() {                               // once nothing's left to choose, suggest a payment
   const u = st.u, { S, p } = G(); st.note = ''; u.q = ask(u.a); if (u.q) { if (u.q.opts.length === 1 && !u.q.multi) { u.a[u.q.key] = u.q.opts[0].v; return settle(); } u.multi = []; return; }
   u.k = quote(S, p, u.a, win()); const pay = !u.k.err && autopay(S, p, u.a, u.k, keep, memKeep); if (!pay) { st.note = u.k.err || `You need ${need(u.k.pips)} to pitch.`; st.u = blank(); return; }
-  u.back = [...pay.link, ...pay.rec]; u.pitch = pay.pitch; if (st.kind === 'lesson' && st.match.step?.pick && pay.pitch.length) { u.want = { pitch: pay.pitch, back: u.back }; u.pitch = []; u.back = []; }
+  u.link = pay.link; u.linked = !pay.link.length; u.back = pay.rec; u.pitch = pay.pitch; if (st.kind === 'lesson' && st.match.step?.pick && pay.pitch.length) { u.want = { pitch: pay.pitch, back: u.back }; u.pitch = []; u.back = []; }
 }
-const blank = () => ({ mode: null, v: [], blk: [], tat: [], pitch: [], back: [], set: null, mag: null, rx: [] });
+const blank = () => ({ mode: null, v: [], blk: [], tat: [], pitch: [], link: [], linked: false, back: [], set: null, mag: null, rx: [] });
 // Defence Reactions you've lined up while choosing blocks. They get played as soon as the blocks are in.
 const canRx = (id) => { const { S, p } = G(); return st.kind !== 'lesson' && !!S.at && card(S, id)?.k === 'd' && !quote(S, p, { do: 'play', c: id }, 'react').err; };
 const stops = (u) => { const { S, p } = G(); return [...u.blk.map((id) => ({ n: card(S, id).b, id })), ...u.rx.map((id) => ({ n: drBlock(S, p, S.name[id]), id }))]; };
 // The exchange, counting blocks you've picked but not confirmed.
 const sofar = () => { const { S, p } = G(), A = S.at, u = st.u; if (phase() !== 'block' || A.by === p) return tally(S); const keep = A.tat; A.tat = u.tat.map((i) => S.p[p].wall[i].id); const T = tally(S, stops(u)); A.tat = keep; return T; };
-const ans = () => { const u = st.u, { q } = G(), k = u.k, l = u.back.slice(), link = []; for (let i = 0; i < (k.link || 0); i++) { const j = l.findIndex((x) => q.mem.includes(x)); if (j >= 0) link.push(l.splice(j, 1)[0]); } return { ...u.a, pitch: u.pitch, rec: l, link }; };
+const ans = () => { const u = st.u; return { ...u.a, pitch: u.pitch, rec: u.back, link: u.link }; };
+// A Chain Link is paid for first, on its own. Then comes the card's own cost.
+const linking = () => { const u = st.u; return u.mode === 'move' && !u.q && !u.linked; };
+const funds = () => { const u = st.u; return [...G().q.mem, ...u.pitch].filter((i) => i !== u.a.c && i !== u.a.burn && !u.link.includes(i)); };
+function refill() { const u = st.u, l = funds(); u.back = u.back.filter((i) => l.includes(i)); for (const i of l.sort((a, b) => memKeep(a) - memKeep(b))) if (u.back.length < u.k.rec && !u.back.includes(i)) u.back.push(i); }
 const unpaid = () => { const { S, p } = G(), u = st.u; if (u.pitch.length < u.k.pips.length) return `Pitch ${need(u.k.pips)}.`; return checkPay(S, p, ans(), u.k); };
 function begin(a) { const bad = whyNot(a); if (bad) { st.note = bad; draw(); return false; } st.u = { ...blank(), mode: 'move', a }; settle(); draw(); return !!st.u.mode; }
 
@@ -148,9 +152,9 @@ function slot(p, i) {
 function memory(p) {
   const { S, m } = G(), q = S.p[p], me = p === m.seat, h = phase(), u = st.u, d = G().d;
   const l = q.mem.map((id) => {
-    const n = S.name[id], pay = h === 'move' && !u.q && me && (u.k.rec || u.k.link) && u.a.c !== id && u.a.burn !== id, opt = h === 'move' && u.q?.opts.some((o) => o.id === id), pick = h === 'pick' && ((d.type === 'mem' && me) || (d.type === 'theirmem' && !me)) && d.from.includes(id), mag = h === 'end' && me && canMag(), use = me && ['main', 'react', 'block'].includes(h) && MEMORY[n] && !whyNot({ do: 'mem', c: id });
-    const on = (pay && u.back.includes(id)) || (pick && u.v.includes(id)) || u.mag === id || (h === 'move' && u.a.do === 'mem' && u.a.c === id), stat = /◆ Static/.test(C[n].t);
-    return `<button class="mc ${pay || opt || pick || mag || use ? 'lit' : ''} ${on ? 'on' : ''}" data-m="k:${id}" data-a="memo:${p}:${id}" data-k="mm${id}" data-card="${esc(n)}" aria-label="${esc(n)}, in Memory">${face(n)}${C[n].t.includes('◆') ? `<img class="dia ${stat ? 'st' : ''}" src="${SY.b}" alt="">` : ''}${on ? `<span class="tags"><em class="on">${pay ? 'Pay' : 'This one'}</em></span>` : ''}<i class="hit"></i></button>`;
+    const n = S.name[id], pay = h === 'move' && !u.q && me && (linking() || u.k.rec) && u.a.c !== id && u.a.burn !== id && !(u.linked && u.link.includes(id)), gone = h === 'move' && !u.q && me && u.linked && u.link.includes(id), opt = h === 'move' && u.q?.opts.some((o) => o.id === id), pick = h === 'pick' && ((d.type === 'mem' && me) || (d.type === 'theirmem' && !me)) && d.from.includes(id), mag = h === 'end' && me && canMag(), use = me && ['main', 'react', 'block'].includes(h) && MEMORY[n] && !whyNot({ do: 'mem', c: id });
+    const on = (pay && (linking() ? u.link : u.back).includes(id)) || (pick && u.v.includes(id)) || u.mag === id || (h === 'move' && u.a.do === 'mem' && u.a.c === id), stat = /◆ Static/.test(C[n].t);
+    return `<button class="mc ${pay || opt || pick || mag || use ? 'lit' : ''} ${on ? 'on' : ''} ${gone ? 'gone' : ''}" data-m="k:${id}" data-a="memo:${p}:${id}" data-k="mm${id}" data-card="${esc(n)}" aria-label="${esc(n)}, in Memory">${face(n)}${C[n].t.includes('◆') ? `<img class="dia ${stat ? 'st' : ''}" src="${SY.b}" alt="">` : ''}${on || gone ? `<span class="tags"><em class="${gone ? '' : 'on'}">${gone ? 'Spent' : pay ? (linking() ? 'Link' : 'Pay') : 'This one'}</em></span>` : ''}<i class="hit"></i></button>`;
   }).join('');
   return `<div class="mem ${me ? 'mine' : ''}" data-m="z:${p}:mem" style="--n:${Math.max(2, q.mem.length)}" aria-label="${me ? 'Your' : 'Their'} Memory, ${plural(q.mem.length, 'card')}"><span class="zl" data-say="Memory. Cards ${me ? 'you' : 'they'} pitch land here, and ${me ? 'you' : 'they'} spend them on Chain Links, Recovery and supers. Spent cards go to the bottom of the deck.">Memory <b data-m="mn:${p}" data-n="${q.mem.length}">${q.mem.length}</b></span><div>${l || `<span class="none">${me ? 'Cards you pitch land here' : ''}</span>`}</div></div>`;
 }
@@ -177,9 +181,9 @@ function who(p) {
 function hand() {
   const { S, m, q, d, p } = G(), h = phase(), u = st.u, n = q.hand.length, mid = (n - 1) / 2, T0 = h === 'block' ? sofar() : null, TH = T0?.atk.length > 1 ? T0 : null;
   return q.hand.map((id, i) => {
-    const nm = S.name[id], pay = h === 'move' && !u.q && u.k.pips.length && id !== u.a.c && id !== u.a.card, opt = h === 'move' && u.q?.opts.some((o) => o.id === id), pick = h === 'pick' && ['hand', 'any'].includes(d.type) && d.from.includes(id) && (!d.loose || d.loose(id));
+    const nm = S.name[id], pay = h === 'move' && !u.q && !linking() && u.k.pips.length && id !== u.a.c && id !== u.a.card, opt = h === 'move' && u.q?.opts.some((o) => o.id === id), pick = h === 'pick' && ['hand', 'any'].includes(d.type) && d.from.includes(id) && (!d.loose || d.loose(id));
     const no = ['main', 'react', 'block'].includes(h) ? whyNot({ do: 'play', c: id }) : 1, can = pay || opt || pick || h === 'end' || h === 'block' || !no;
-    const tag = u.pitch.includes(id) ? 'Pitch' : u.blk.includes(id) ? (TH ? (TH.spare.includes(id) ? 'Not needed' : `Hit ${TH.by.findIndex((x) => x.includes(id)) + 1}`) : 'Block') : u.rx.includes(id) ? 'React' : u.set === id ? 'Set' : (h === 'move' && u.a.c === id) || u.v.includes(id) ? 'This one' : u.multi?.includes(id) || u.a?.card === id ? 'Set' : '';
+    const tag = u.pitch.includes(id) && !linking() ? 'Pitch' : u.blk.includes(id) ? (TH ? (TH.spare.includes(id) ? 'Not needed' : `Hit ${TH.by.findIndex((x) => x.includes(id)) + 1}`) : 'Block') : u.rx.includes(id) ? 'React' : u.set === id ? 'Set' : (h === 'move' && u.a.c === id) || u.v.includes(id) ? 'This one' : u.multi?.includes(id) || u.a?.card === id ? 'Set' : '';
     return `<button class="card ${can ? 'lit' : ''} ${tag ? 'on' : ''}" style="--i:${i - mid};--d:${Math.abs(i - mid)}" data-m="c:${id}" data-a="hand:${id}" data-k="hd${id}" data-card="${esc(nm)}" aria-label="${esc(nm)}, ${typeOf(C[nm])}, Startup ${C[nm].s}, Recovery ${C[nm].r}${C[nm].a ? `, ${C[nm].a} ATK` : ''}, blocks ${C[nm].b}. ${esc(plain(nm))}">${face(nm)}${tag ? `<span class="tg">${tag}</span>` : ''}<i class="hit"></i></button>`;
   }).join('') || `<p class="none">Your hand is empty.${S.who === p && !S.at ? ' End your turn to draw back up.' : ''}</p>`; void m;
 }
@@ -241,7 +245,7 @@ let said = '', saidN = 0;
 const tipBox = (say, b, who) => { if (said !== say) { said = say; saidN++; } return `<div class="tip" data-k="tip${saidN}" role="status"><i></i>${who ? `<span class="mug" style="${tint(who)}">${person(who, 'calm', { small: true })}</span>` : ''}<p>${rich(say)}</p>${b}</div>`; };
 function goLabel() {
   const h = phase(), u = st.u; if (h === 'block') { const T = sofar(), n = u.blk.length; return n ? (T.dmg ? `Block, take ${T.dmg}` : 'Block it all') : 'Don’t block'; }
-  if (h === 'pick') return `Go with ${u.v.length === 1 ? 'this' : 'these ' + u.v.length}`; const c = u.a?.do === 'play' ? card(G().S, u.a.c) : null; return c?.k === 'a' ? 'Attack' : c && u.a.do === 'play' ? 'Play it' : 'Use it';
+  if (h === 'pick') return `Go with ${u.v.length === 1 ? 'this' : 'these ' + u.v.length}`; if (linking()) return 'Chain Link'; const c = u.a?.do === 'play' ? card(G().S, u.a.c) : null; return c?.k === 'a' ? 'Attack' : c && u.a.do === 'play' ? 'Play it' : 'Use it';
 }
 function tip() {
   const m = st.match; st.tip = null; if (m.stuck || !sheet.hidden && sheet.dataset.kind === 'over') return '';
@@ -285,7 +289,7 @@ function moves() {
   if (alarm()) return h2(`${rv} is attacking`) + '<p>Look at the attack, then choose what blocks it.</p>';
   if (h === 'wait') return h2(d.who === p ? 'One second' : { main: `${rv}’s turn`, block: `${rv} is choosing blockers`, react: `${rv} can answer`, pick: `${rv} is choosing`, auto: `${rv} is turning up a card` }[d.k]) + '<p class="dots" aria-hidden="true"><i></i><i></i><i></i></p>' + note();
   if (h === 'main') {
-    const lk = linkCost(S, p), t = q.stood ? 'Your fighter is standing. Play an attack or an Action.' : q.t.linkable && !q.t.noStand ? (lk ? (q.mem.length >= lk ? `Your fighter is rested. Play another and it Chain Links for ${lk} Memory.` : 'Your fighter is rested, and your Memory is too empty to Chain Link.') : 'Your fighter is rested, but your next Chain Link is free.') : 'Your fighter is rested.';
+    const lk = linkCost(S, p), t = q.stood ? 'Your fighter is standing. Play an attack or an Action.' : q.t.linkable && !q.t.noStand ? (lk ? (q.mem.length >= lk ? `Your fighter is rested. Spend ${lk} Memory to Chain Link into another card.` : 'Your fighter is rested, and your Memory is too empty to Chain Link.') : 'Your fighter is rested, but your next Chain Link is free.') : 'Your fighter is rested.';
     const any = q.hand.some((c) => !whyNot({ do: 'play', c })) || q.wall.some((w) => isWallCard(w) && !whyNot({ do: 'play', c: w.id })) || POWERS[q.hero].some((x) => !whyNot({ do: 'hero', a: x.a }));
     return h2('Your turn') + `<p>${t}</p>` + note() + powers(any) + btn('End turn', 'end', { cls: any ? '' : 'main' });
   }
@@ -314,9 +318,10 @@ const optRow = (o, on, a) => btn(`${o.n ? art(o.n) : o.e ? el(o.e, 24) : ''}<spa
 function movePanel() {
   const { S, p, q } = G(), u = st.u, a = u.a, n = a.do === 'hero' ? power(S, p, a.a).n : S.name[a.c], c = a.do === 'hero' ? null : C[n], bk = btn('Never mind', 'back');
   if (u.q) return h2(esc(n)) + `<p>${esc(u.q.title)}</p>` + note() + `<div class="rows">${u.q.opts.map((o, i) => optRow(o, u.q.multi ? u.multi.includes(o.v) : undefined, 'opt:' + i)).join('')}</div>` + (u.q.multi !== undefined ? btn(u.q.key === 'vent' ? `Cyclone Cut for ${4 + 3 * u.multi.length}` : u.multi.length ? `Set ${plural(u.multi.length, 'card')}` : 'Set nothing', 'optdone', { cls: 'main' }) : '') + bk;
-  const k = u.k, bad = unpaid(), kinds = { a: 'Attack', b: 'Throw it', m: 'Play it' }, all = [...q.mem.filter((i) => i !== a.c && i !== a.burn), ...(k.rec ? u.pitch.filter((i) => i !== a.burn) : [])], tot = k.rec + (k.link || 0);
-  const link = k.link ? `Chain Link ${k.link}` : '', owe = [link, k.rec ? `Recovery ${k.rec}` : ''].filter(Boolean).join(' and ');
-  return h2(esc(n)) + (c ? `<div class="mt1">${small() ? text(n) : ''}</div>` : `<p>${esc(power(S, p, a.a).t)}</p>`) + note() + (k.pips.length ? `<p class="pay"><b>Pitch</b> ${cost(k.pips, 18)} ${u.pitch.map((i) => `<span class="cn" data-card="${esc(S.name[i])}">${esc(S.name[i])}</span>`).join(', ')}</p>` : '') + (k.link === 0 ? '<p class="pay">This Chain Links for free.</p>' : '') + (tot ? `<p class="pay"><b>${owe}</b> ${tot === 1 ? 'This card goes' : 'These go'} to the bottom of your deck.</p><div class="cps">${all.map((i) => chip(i, u.back.includes(i), 'payb:' + i)).join('')}</div>` : '')
+  const k = u.k, more = k.pips.length || k.rec;
+  if (linking()) return h2('Chain Link') + note() + `<p>Your fighter is rested. Spend ${k.link} Memory to stand up and go again with <b>${esc(n)}</b>.</p>` + (more ? `<p class="dim">You’ll pay for ${esc(n)} next.</p>` : '') + `<div class="cps">${q.mem.filter((i) => i !== a.c && i !== a.burn).map((i) => chip(i, u.link.includes(i), 'payb:' + i)).join('')}</div>` + btn((u.link.length < k.link ? 'Pick a Memory card' : 'Chain Link') + '<kbd>Space</kbd>', 'go', { cls: 'main', off: u.link.length < k.link }) + bk;
+  const bad = unpaid(), kinds = { a: 'Attack', b: 'Throw it', m: 'Play it' }, tot = k.rec;
+  return h2(esc(n)) + (k.link ? '<p class="done">Chain Link paid. Now pay for the card.</p>' : '') + (c ? `<div class="mt1">${small() ? text(n) : ''}</div>` : `<p>${esc(power(S, p, a.a).t)}</p>`) + note() + (k.pips.length ? `<p class="pay"><b>Pitch</b> ${cost(k.pips, 18)} ${u.pitch.map((i) => `<span class="cn" data-card="${esc(S.name[i])}">${esc(S.name[i])}</span>`).join(', ')}</p>` : '') + (k.link === 0 ? '<p class="pay">This Chain Links for free.</p>' : '') + (tot ? `<p class="pay"><b>Recovery ${k.rec}</b> ${tot === 1 ? 'This card goes' : 'These go'} to the bottom of your deck.</p><div class="cps">${funds().map((i) => chip(i, u.back.includes(i), 'payb:' + i)).join('')}</div>` : '')
     + (!k.pips.length && !tot && k.link === null ? '<p class="pay">It’s free.</p>' : '') + btn(bad ? esc(bad) : c ? (a.do === 'mem' ? 'Use it' : kinds[c.k] || 'Play it') + '<kbd>Space</kbd>' : 'Do it<kbd>Space</kbd>', 'go', { cls: 'main', off: !!bad }) + bk;
 }
 function pickPanel(d) {
@@ -572,7 +577,7 @@ const act = {
   mag() { const { q } = G(); st.u.mag = st.u.mag === null ? q.mem.slice().sort((a, b) => memKeep(a) - memKeep(b))[0] : null; draw(); },
   power(a) { begin({ do: 'hero', a }); },
   opt(i) { const u = st.u, o = u.q.opts[i]; if (u.q.multi !== undefined) { u.multi = u.q.multi ? toggle(u.multi, o.v, u.q.multi) : []; return draw(); } u.a[u.q.key] = o.v; settle(); draw(); }, optdone() { const u = st.u; u.a[u.q.key] = u.multi; settle(); draw(); },
-  payb(id) { const u = st.u; u.back = toggle(u.back, Number(id), u.k.rec + (u.k.link || 0)); draw(); },
+  payb(id) { const u = st.u, k = linking() ? 'link' : 'back'; id = Number(id); if (k === 'back' && u.link.includes(id)) return; u[k] = toggle(u[k], id, k === 'link' ? u.k.link : u.k.rec); draw(); },
   hand(id) {
     id = Number(id); const h = phase(), u = st.u, { S, d } = G(), n = S.name[id]; st.note = '';
     if (h === 'pick' && ['hand', 'any'].includes(d.type) && d.from.includes(id)) return act.pick(id);
@@ -581,7 +586,7 @@ const act = {
     if (h === 'block') { const A = S.at; if (!u.blk.includes(id) && A.gc !== null && u.blk.length >= A.gc) { if (A.gc === 1) { u.blk = [id]; return draw(); } st.note = `Guard Crush ${A.gc}: you can block with ${A.gc} at most.`; draw(); return shake($(`[data-k=hd${id}]`)); } u.blk = toggle(u.blk, id); return draw(); }
     if (h === 'move') {
       if (u.q) { const i = u.q.opts.findIndex((o) => o.id === id); if (i >= 0) return act.opt(i); return; } if (id === u.a.c) return act.back();
-      if (u.k.pips.length && id !== u.a.card) { u.pitch = toggle(u.pitch, id, u.k.pips.length); play('pick'); if (u.want) { u.back = u.pitch.length === u.want.pitch.length ? u.want.back.slice() : []; return draw(); } u.back = u.back.filter((x) => u.pitch.includes(x) || G().q.mem.includes(x)); return draw(); } if (G().d.k !== 'main') return;
+      if (!linking() && u.k.pips.length && id !== u.a.card) { u.pitch = toggle(u.pitch, id, u.k.pips.length); play('pick'); if (u.want) { u.back = u.pitch.length === u.want.pitch.length ? u.want.back.slice() : []; return draw(); } if (u.pitch.length === u.k.pips.length) refill(); else u.back = u.back.filter((x) => funds().includes(x)); return draw(); } if (G().d.k !== 'main') return;
     }
     if (['main', 'react', 'move'].includes(h)) { const k = `[data-k=hd${id}]`; if (!begin({ do: 'play', c: id })) { if (touch()) st.note = `${n}: ${st.note}`; shake($(k)); } return; }
     if (touch()) openCard(n);
@@ -596,12 +601,12 @@ const act = {
   memo(x) {
     const [p, id] = x.split(':').map(Number), { S, m, d } = G(), h = phase(), u = st.u, me = p === m.seat; st.note = '';
     if (h === 'pick' && ((d.type === 'mem' && me) || (d.type === 'theirmem' && !me))) return act.pick(id); if (h === 'end' && me && canMag()) { u.mag = u.mag === id ? null : id; return draw(); }
-    if (h === 'move' && me) { if (u.q) { const i = u.q.opts.findIndex((o) => o.id === id); if (i >= 0) return act.opt(i); } else if ((u.k.rec || u.k.link) && id !== u.a.c) return act.payb(id); }
+    if (h === 'move' && me) { if (u.q) { const i = u.q.opts.findIndex((o) => o.id === id); if (i >= 0) return act.opt(i); } else if ((linking() || u.k.rec) && id !== u.a.c && id !== u.a.burn) return act.payb(id); }
     if (me && MEMORY[S.name[id]] && ['main', 'react', 'block'].includes(h)) { if (!begin({ do: 'mem', c: id })) shake($(`[data-k=mm${id}]`)); return; } if (touch()) openCard(S.name[id]);
   },
   bomb(id) { id = Number(id); const h = phase(), u = st.u, { S, d } = G(); if (h === 'pick' && d.type === 'bomb') return act.pick(id); if (h === 'move' && u.q?.key === 'b') { const i = u.q.opts.findIndex((o) => o.v === id); if (i >= 0) return act.opt(i); } if (touch()) openCard(S.name[id]); },
   pick(x) { const { d } = G(), u = st.u; x = Number(x); if (!d.from.includes(x) || (d.loose && !d.loose(x))) { st.note = 'That one doesn’t fit.'; return draw(); } if (d.max === 1 && d.min === 1) return send({ v: [x] }); u.v = toggle(u.v, x, d.max); if (d.order && u.v.length === d.max - 1) u.v.push(d.from.find((i) => !u.v.includes(i))); draw(); },
-  go() { const u = st.u, h = phase(); if (h === 'pick') return send({ v: u.v }); if (h === 'block') { st.rx = u.rx.slice(); st.rxAt = G().S.at; return send({ blk: u.blk, tat: u.tat }); } if (h === 'end') return send({ do: 'end', set: u.set, mag: u.mag }); if (h === 'move' && !u.q) { const bad = unpaid(); if (bad) { st.note = bad; return draw(); } return send(ans()); } },
+  go() { const u = st.u, h = phase(); if (h === 'pick') return send({ v: u.v }); if (h === 'block') { st.rx = u.rx.slice(); st.rxAt = G().S.at; return send({ blk: u.blk, tat: u.tat }); } if (h === 'end') return send({ do: 'end', set: u.set, mag: u.mag }); if (h === 'move' && !u.q) { if (linking()) { if (u.link.length < u.k.link) return; u.linked = true; play('pick'); if (!u.want) refill(); if (u.k.pips.length || u.k.rec) return draw(); } const bad = unpaid(); if (bad) { st.note = bad; return draw(); } return send(ans()); } },
   // ----- the deck builder
   build() { const d = deckNow(), own = st.mine.includes(d); st.edit = JSON.parse(JSON.stringify(own ? d : { id: 'd' + secret().slice(0, 8), name: `My ${first(d.deck.hero)}`, deck: d.deck })); st.note = ''; st.filter = 'In your deck'; st.view = 'build'; draw(); scrollTo(0, 0); },
   dhero(h) { const d = st.edit.deck; if (d.hero === h) return; d.hero = h; d.cards = starter(h).cards; st.edit.name = /^My /.test(st.edit.name) ? `My ${first(h)}` : st.edit.name; st.note = ''; draw(); }, fill() { st.edit.deck.cards = starter(st.edit.deck.hero).cards; draw(); }, empty() { st.edit.deck.cards = []; st.filter = 'All'; draw(); }, filter(f) { st.filter = f; draw(); },
@@ -654,7 +659,7 @@ addEventListener('pointerup', (e) => {
   if (kind === 'wall') { const { S, p } = G(); if (!free(S, p).length) { st.note = 'Your wall is full.'; draw(); return; } st.u = { ...(h === 'end' ? st.u : blank()), mode: 'end', set: id }; if (h !== 'end' && canMag()) st.u.mag = G().q.mem.slice().sort((a, b) => memKeep(a) - memKeep(b))[0]; return draw(); }
   if (!d.hand) { act.slot(`${st.match.seat}:${id}`); if (h === 'block') return; } else if (h === 'block') { if (!st.u.blk.includes(id) && !st.u.rx.includes(id)) act.hand(id); return; } else if (h === 'move' && !st.u.q) { if (!st.u.pitch.includes(id)) act.hand(id); return; } else act.hand(id);
   if (kind === 'minion' && st.u.q?.key === 'tgt') { const i = st.u.q.opts.findIndex((o) => o.slot === Number(slotN)); if (i >= 0) act.opt(i); }
-  if (st.u.mode === 'move' && !st.u.q && st.kind !== 'lesson') act.go();                                 // nothing left to choose, so it's played
+  if (st.u.mode === 'move' && !st.u.q && !linking() && st.kind !== 'lesson') act.go();                                 // nothing left to choose, so it's played
 });
 addEventListener('pointercancel', () => { clearTimeout(press); drag?.e?.remove(); drag?.at?.classList.remove('aimed'); drag = null; app.classList.remove('dragging', 'canset'); if (st.view === 'table') draw(); });
 addEventListener('click', (e) => { if (performance.now() - dropped < 60) { e.stopPropagation(); e.preventDefault(); } }, true);

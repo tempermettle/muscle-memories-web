@@ -13,10 +13,10 @@
 import { Game, autopay, quote, rage, linkCost } from './engine.js';
 import { HEROES, CARDS } from './cards.js';
 const FILL = ['Rushing Fang', 'Scorch Cut', 'Ashen Edge', 'Spark Strike', 'Hollow Fang', 'Vaulting Kick', 'Umbral Rend', 'Nightfall Guard'];
-const pays = (x) => (x.u.mode === 'move' ? (x.left.length ? x.left.map((i) => 'hd' + i) : ['go']) : null);
+const pays = (x) => (x.u.mode === 'move' ? (x.linking ? ['go'] : x.left.length ? x.left.map((i) => 'hd' + i) : ['go']) : null);
 const play = (n, o = {}) => ({ keys: (x) => pays(x) || ['hd' + x.hand(n)], test: (x) => x.pay({ do: 'play', c: x.hand(n), ...o }) });
 const foe = (n, o = {}) => (x) => x.pay({ do: 'play', c: x.hand(n, 1), ...o }, 1);
-const tap = (tapIt, pitch = '', go = '') => (x) => (x.u.mode !== 'move' ? tapIt : x.left.length ? (typeof pitch === 'function' ? pitch(x) : pitch) : go);
+const tap = (tapIt, pitch = '', go = '', link = '') => (x) => (x.u.mode !== 'move' ? tapIt : x.linking ? link : x.left.length ? (typeof pitch === 'function' ? pitch(x) : pitch) : go);
 const blocks = (names) => ({ keys: (x) => { const l = names.map((n) => x.hand(n)).filter((i) => !x.u.blk?.includes(i)); return l.length ? ['hd' + l[0]] : ['go']; }, test: (x) => ({ blk: names.map((n) => x.hand(n)), tat: [] }) });
 const theirs = '.rv .mt', mem = '.mem.mine', table = '.mid .ex';
 const ends = { auto: true, rival: () => ({ do: 'end', set: null, mag: null }) };
@@ -29,7 +29,7 @@ export const LESSONS = [
     { part: (x) => (x.u.mode === 'move' ? 2 : 1), pick: true, say: tap('By attacking. Tap **Spark Strike**.', 'It costs 1, so give up 1 other card. That’s called **pitching**. Tap **Rushing Fang**.'), ...play('Spark Strike') },
     { part: 2, look: table, say: 'It’s coming in for 5 damage. Anne will **block** with a card to stop 3 of it.', next: 'Keep going', rival: (x) => ({ blk: [x.hand('Gust Strike', 1)], tat: [] }) },
     { part: 3, look: mem, say: 'The card you pitched is in your **Memory**. Spend it to attack again.', next: 'How?' },
-    { part: 3, pick: true, say: tap('An attack that gets through can **Chain Link** into another one. Tap **Scorch Cut**.', 'The flame means you pitch a **Fire** card. Tap **Ashen Edge**.', 'This spends 2 Memory: 1 for the Chain Link, and 1 for the arrow on the card.'), ...play('Scorch Cut') },
+    { part: 3, pick: true, look: (x) => (x.linking ? '.mem.mine .mc.on' : x.u.mode === 'move' && !x.left.length ? `[data-k="hd${x.u.a.c}"]` : ''), say: tap('An attack that gets through can **Chain Link** into another one. Tap **Scorch Cut**.', 'Now pay for Scorch Cut. The flame means you pitch a **Fire** card. Tap **Ashen Edge**.', 'The arrow puts 1 Memory card on the bottom of your deck. The card you just pitched covers it.', 'Pay for the Chain Link first. It costs 1 Memory.'), ...play('Scorch Cut') },
     { part: 3, look: table, say: '8 damage this time. Anne can only stop 3.', rival: (x) => ({ blk: [x.hand('Ripple Strike', 1)], tat: [] }) },
     { part: 3, say: 'You’re out of moves, so end your turn. You’ll draw back up to 6 cards.', keys: () => ['end'], test: () => ({ do: 'end', set: null, mag: null }) },
     { auto: true, rival: foe('Door Kick', { mode: 0 }) },
@@ -65,7 +65,7 @@ export const LESSONS = [
     { part: 4, say: (x) => (x.u.mode === 'move' ? 'It does 10 damage for 2 Memory.' : 'You’re in **Blood Rage**. Tap your super, **Remnant Edge**.'), keys: (x) => (x.u.mode === 'move' ? ['go'] : ['hpedge']), test: (x) => x.pay({ do: 'hero', a: 'edge', tgt: null }) },
     { auto: true, rival: (x) => ({ blk: x.S.p[1].hand.slice(0, 1), tat: [] }) },
     { part: 5, say: 'It empties your Memory, but you keep 1 card. Pick one.', keys: (x) => x.S.p[0].mem.map((i) => 'mm' + i), test: (x) => ({ v: x.S.p[0].mem.slice(0, 1) }) },
-    { part: 5, say: tap('Arielle has 5 Mettle left. That card pays for a Chain Link, so tap **Fade Strike**.'), ...play('Fade Strike') },
+    { part: 5, say: tap('Arielle has 5 Mettle left. That card pays for a Chain Link, so tap **Fade Strike**.', '', '', 'Chain Link first.'), ...play('Fade Strike') },
   ] },
 ];
 
@@ -77,7 +77,7 @@ export const TIPS = [
   { id: 'react', on: 'react', if: (S, p, can) => usable(S, p, can).length, at: (S, p, can) => `[data-k="${usable(S, p, can)[0][0]}"]`, say: 'The lit cards can be played right now, as an answer. Use one, or press the button to let it go.' },
   { id: 'rage', on: 'main', if: (S, p) => rage(S, p), at: () => '.mem.mine', say: 'You’re in **Blood Rage**. You’ll lose 2 Mettle if your next turn starts like this, so spend some Memory first.' },
   { id: 'super', on: 'main', if: (S, p, can, sup) => sup, at: (S, p, can, sup) => `[data-k="hp${sup}"]`, say: 'You can afford your **super**, your fighter’s strongest move.' },
-  { id: 'link', on: 'main', if: (S, p) => !S.p[p].stood && S.p[p].t.linkable && linkCost(S, p) && S.p[p].mem.length >= linkCost(S, p), at: () => '.mem.mine', say: 'Your attack got through, so you can **Chain Link**. Play another card, and it costs 1 extra from your Memory.' },
+  { id: 'link', on: 'main', if: (S, p) => !S.p[p].stood && S.p[p].t.linkable && linkCost(S, p) && S.p[p].mem.length >= linkCost(S, p), at: () => '.mem.mine', say: 'Your attack got through, so you can **Chain Link**. Spend 1 Memory, then play another card for its usual cost.' },
   { id: 'rested', on: 'main', if: (S, p) => !S.p[p].stood && !S.p[p].t.linkable, at: () => '.who.me .ch', say: 'Your fighter is **rested**. An attack does that, and you can’t Chain Link after one that’s fully blocked. End your turn if nothing’s lit.' },
   { id: 'grab', on: 'main', if: (S, p, can) => S.p[p].stood && inHand(S, p, 'g', can) !== undefined, at: (S, p, can) => `[data-k="hd${inHand(S, p, 'g', can)}"]`, say: 'This card is a **Grab**. It can’t be blocked, but it only works if your rival’s wall has few enough cards. The number after Grab is the limit.' },
   { id: 'dia', on: 'main', if: (S, p, can) => S.p[p].mem.some((c) => can({ do: 'mem', c })), at: (S, p, can) => `[data-k="mm${S.p[p].mem.find((c) => can({ do: 'mem', c }))}"]`, say: 'This card has a ◆ ability, and you can use it from your Memory. Point at the card to read it, or hold it on a phone.' },
@@ -102,11 +102,11 @@ export class Lesson {
   get over() { return this.g.S.win !== null; }
   get talking() { return !this.busy && !!(this.step?.next || this.step?.rival); }
   get button() { return this.step?.next || 'Next'; }
-  get look() { return this.step?.look || ''; }
+  get look() { const v = this.step?.look; return (typeof v === 'function' ? v(this.x) : v) || ''; }
   get part() { const v = this.step?.part; return typeof v === 'function' ? v(this.x) : v ?? this.L.parts.length; }
   get x() {
     const S = this.g.S, u = this.u(), find = (n, p = 0) => must(S.p[p].hand.find((i) => S.name[i] === n), n);
-    return { S, u, left: (u.want?.pitch || []).filter((i) => !u.pitch.includes(i)), hand: find, pay: (a, p = 0) => { const w = this.g.d.k, k = quote(S, p, a, w), pay = !k.err && autopay(S, p, a, k); return pay ? { ...a, ...pay } : must(undefined, k.err || 'a payment'); } };
+    return { S, u, linking: u.mode === 'move' && !u.q && u.linked === false, left: (u.want?.pitch || []).filter((i) => !u.pitch.includes(i)), hand: find, pay: (a, p = 0) => { const w = this.g.d.k, k = quote(S, p, a, w), pay = !k.err && autopay(S, p, a, k); return pay ? { ...a, ...pay } : must(undefined, k.err || 'a payment'); } };
   }
   get say() { const s = this.step?.say; return typeof s === 'function' ? s(this.x) : s || ''; }
   get keys() { const s = this.step; return !s || this.busy ? [] : this.talking ? ['next'] : s.keys ? s.keys(this.x) : []; }
