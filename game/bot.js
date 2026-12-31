@@ -171,7 +171,7 @@ export function botMove(g, who = 'spike', rnd = Math.random) {
       else if (a.do === 'play' && c.k === 'd') { const e = card(S, a.c).b, b = blockOf(n); v = saved(b) + (c.t.includes('Deal 2') || (/deal 2/.test(c.t) && tied(S, p)) ? 1.8 : 0) + (tally(S).dmg <= b && tally(S).dmg ? fx(c.t, 0.8) : 0); void e; }
       else if (a.do === 'mem' && n === 'Crimson Cleave') v = saved(2, 1);
       else if (n === 'Phase Shift') v = saved(3, 1);
-      else if ((a.do === 'play' && c.k === 'r') || n === 'Spiral Rend') { if (A && A.by === p) { const b = (A.name && n === 'Tailwind' ? 3 : A.src === 'bomb' && n === 'Fan the Flames' ? 3 : 2) * A.hits, T = tally(S), gap = T.stopped - T.total; v = A.tgt ? -1 : T.dmg > 0 ? hpw(T.dmg + b, r.mettle) - hpw(T.dmg, r.mettle) + 0.2 : gap < b ? b - gap + fx(C[A.name]?.t || '', 0.8) : -5; if (r.hand.length > 3) v -= 0.4; } }
+      else if ((a.do === 'play' && c.k === 'r') || n === 'Spiral Rend') { if (A && A.by === p) { const b = (A.name && n === 'Tailwind' ? 3 : 2) * A.hits, T = tally(S), gap = T.stopped - T.total; v = A.tgt ? -1 : T.dmg > 0 ? hpw(T.dmg + b, r.mettle) - hpw(T.dmg, r.mettle) + 0.2 : gap < b ? b - gap + fx(C[A.name]?.t || '', 0.8) : -5; if (r.hand.length > 3) v -= 0.4; if (n === 'Fan the Flames' && A.src === 'bomb') v += 0.7; } }
       else if (a.pick !== undefined && a.pick !== 'wall') v = threat(a.pick);
       else if (a.pick === 'wall') v = q.hand.length > 3 ? 1.6 + fx(c.t.split('either way')[1] || '', 1) * 0.5 : -1;
       if (v > -5) l.push({ a, v: v - price(o) * 0.9 + jig() });
