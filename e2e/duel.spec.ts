@@ -328,7 +328,12 @@ test('on a small phone, the prompt, its button and your hand are always on scree
       expect(s.wide).toBeGreaterThan(330);
       if (s.card) expect(s.card).toBeLessThan(560);
       if (s.button) { expect(s.button[0]).toBeGreaterThan(s.dock); expect(s.button[1]).toBeLessThan(640); }
-      if (s.blocking) { expect(s.attack).toBeGreaterThanOrEqual(0); expect(s.attack).toBeLessThan(s.dock - 60); }
+      if (s.blocking) {
+        // The page scrolls to a new attack just after it appears, so give that a moment.
+        const top = () => page.evaluate(() => document.querySelector('.xc-card')?.getBoundingClientRect().top ?? -1);
+        await expect.poll(top, { timeout: 1500 }).toBeLessThan(s.dock - 60);
+        expect(await top()).toBeGreaterThanOrEqual(0);
+      }
     }
     await step(page, n, press, () => press('.action-bar .big-btn')).catch((e: Error) => { if (!/Timeout|detached|not visible|not stable/i.test(e.message)) throw e; });
   }
