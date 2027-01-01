@@ -1,4 +1,4 @@
-// The rules of Muscle Memories, v26-1 (Instinct). No page code in here, and nothing random that isn't seeded.
+// The rules of Muscle Memories, v26-2 (Instinct). No page code in here, and nothing random that isn't seeded.
 //
 // A Game asks for one decision at a time (game.d) and game.submit(answer) moves it on.
 // Cards are numbered. S.name[id] is null when this browser isn't allowed to know what the card is: a rival's hand,
@@ -81,9 +81,9 @@ export const MEMORY = {
 };
 // What heroes can do, and what it takes. use: your fighter's action. sup: a super.
 export const POWERS = {
-  drew: [{ a: 'step', n: 'Shadowstep', t: 'After your attack or Action without Recovery, stand. Once per turn.' }, { a: 'edge', n: 'Remnant Edge', sup: 1, use: 1, t: 'Attack for 10 with Guard Crush 2, Blood Rage only. Then all but 1 of your Memory goes to the bottom of your deck.' }],
+  drew: [{ a: 'step', n: 'Shadowstep', t: 'After your attack or Action without Recovery, put 1 Memory on the bottom of your deck to stand. Once per turn.' }, { a: 'edge', n: 'Remnant Edge', sup: 1, use: 1, t: 'Attack for 10 with Guard Crush 2, Blood Rage only. Then all but 1 of your Memory goes to the bottom of your deck.' }],
   anne: [{ a: 'hook', n: 'Hook Throw', use: 1, t: 'Tether them. Once per turn.' }, { a: 'sanzu', n: 'Sanzu Crossing', sup: 1, use: 1, re: 1, t: 'Attack for 1, 3 times. Or as a Reaction: deal 1 damage 3 times. 5 times if they’re tethered.' }],
-  art: [{ a: 'fuse', n: 'Short Fuse', t: 'Take a fuse counter off one of your live bombs. Once per turn.' }, { a: 'fire', n: 'Firestorm', sup: 1, t: 'Throw up to 2 bombs from hand, free. Then every live bomb of yours on their wall goes off.' }, { a: 'eye', n: 'Eye of the Storm', sup: 1, re: 1, t: 'When you’re attacked: the attack gets -4 ATK. Then you may plant a bomb.' }],
+  art: [{ a: 'fuse', n: 'Short Fuse', t: 'Take a fuse counter off one of your live bombs. Once per turn, and not on your first turn.' }, { a: 'fire', n: 'Firestorm', sup: 1, t: 'Throw up to 2 bombs from hand, free. Then every live bomb of yours on their wall goes off. Not on your first turn.' }, { a: 'eye', n: 'Eye of the Storm', sup: 1, re: 1, t: 'When you’re attacked: the attack gets -4 ATK. Then you may plant a bomb.' }],
   ari: [{ a: 'latch', n: 'Latch', t: 'Put a wall card on the bottom of your deck to stand.' }, { a: 'blade', n: 'Swap Blades', t: 'Put a wall card on the bottom of your deck to get your blade back.' }, { a: 'refuel', n: 'Refuel', use: 1, t: 'Set up to 2 hand cards into your wall and get your blade back.' }, { a: 'cyclone', n: 'Cyclone Cut', sup: 1, use: 1, t: 'Attack for 4 with Guard Crush 2. +3 ATK for each wall card you put on the bottom of your deck.' }, { a: 'gale', n: 'Gale Force', sup: 1, t: 'Latch is free this turn. Get your blade back.' }],
   cass: [{ a: 'case', n: 'Case Swap', t: 'Put a wall card on the bottom of your deck, then choose Void or Plasma. Reveal until you find one, and put it face up into your wall. Once per turn.' }, { a: 'charge', n: 'Recharge', t: 'Only with no Memory: lose 4 Mettle to Bank 1. Once per turn.' }, { a: 'scan', n: 'Deep Scan', sup: 1, inst: 1, t: 'Look at your top 5 cards. Put 1 into your Memory and the rest on the bottom.' }, { a: 'test', n: 'Test Case', sup: 1, t: 'Put up to the top 2 cards of your deck face up into your wall.' }],
   brie: [{ a: 'bite', n: 'Send a minion', t: 'A standing minion rests and attacks. It doesn’t use your action.' }, { a: 'rise', n: 'Rise', t: 'Put a minion from your graveyard into your wall, standing. It attacks at once, free.' }, { a: 'batch', n: 'Fresh Batch', sup: 1, t: 'Rise 2 more times this turn, for no Memory.' }, { a: 'peace', n: 'Peace Offering', sup: 1, re: 1, t: 'When you’re attacked: destroy one of your minions. The attack gets -4 ATK.' }],
@@ -119,7 +119,7 @@ export function declared(S, p, name, o = {}) {           // o = { wall, mode, bu
     case 'Freefall': if (!wallCount(S, p) || (wallCount(S, p) === 1 && o.leaving)) add(3, 'empty wall'); break;
     case 'Full Weight': if (wallCount(S, p) - (o.leaving ? 1 : 0) >= 3) add(2, 'full wall'); break;
     case 'Gravity Well': if (o.wall) add(2, 'Sprung'); break;
-    case 'Charged Orb': case 'Ion Probe': case 'Null Bolt': if (o.wall) add(3, 'Sprung'); break;
+    case 'Charged Orb': case 'Ion Probe': case 'Null Bolt': if (o.wall) add(2, 'Sprung'); break;
     case 'Dark Current': if (r.mem.length <= 3) add(2, 'Barren'); break;
     case 'Hearth Strike': if (r.mettle < q.mettle) add(2, 'Momentum'); break;
     case 'Rolling Pin': add(Math.min(3, minions(S, p).length), 'minions'); break;
@@ -229,12 +229,12 @@ export function quote(S, p, a, win) {
     if (x.sup) out.rec = SUPER;
     const slot = () => (a.at !== undefined && !isWallCard(q.wall[a.at]) && !q.wall[a.at]?.tat ? 'Pick a card in your wall.' : null), any = q.wall.some((w) => w && !w.min);
     const e = {
-      step: () => once() || (rage(S, p) ? 'You can’t Shadowstep in Blood Rage.' : q.stood ? 'You’re already standing.' : t.noStand ? 'Your fighter can’t stand again this turn.' : !t.last ? 'Only right after your attack or Action card without Recovery.' : null),
+      step: () => { out.rec = 1; return once() || (rage(S, p) ? 'You can’t Shadowstep in Blood Rage.' : q.stood ? 'You’re already standing.' : t.noStand ? 'Your fighter can’t stand again this turn.' : !t.last ? 'Only right after your attack or Action card without Recovery.' : null); },
       edge: () => (q.mem.length - (out.link || 0) < RAGE ? 'Only in Blood Rage, with 4 or more cards in Memory.' : null),
       hook: () => { out.pips = ['AW']; return once() || (tied(S, p) ? 'They’re already tethered.' : null); },
       sanzu: () => null,
-      fuse: () => { out.rec = has(S, p, 'Pilot Light') ? 0 : 1; const l = live(S, p); return once() || (!l.length ? 'You’ve no live bombs.' : a.b !== undefined && !l.some((b) => b.id === a.b) ? 'Pick one of your live bombs.' : null); },
-      fire: () => null,
+      fuse: () => { out.rec = has(S, p, 'Pilot Light') ? 0 : 1; const l = live(S, p); return once() || (early(S, p) ? 'Your bombs can’t go off on your first turn.' : !l.length ? 'You’ve no live bombs.' : a.b !== undefined && !l.some((b) => b.id === a.b) ? 'Pick one of your live bombs.' : null); },
+      fire: () => (early(S, p) ? 'Your bombs can’t go off on your first turn.' : null),
       eye: () => (!A || A.by === p ? 'Only when you’re being attacked.' : null),
       latch: () => (q.stood ? 'You’re already standing.' : t.noStand ? 'Your fighter can’t stand again this turn.' : t.gale ? null : !any ? 'You need a card in your wall.' : slot()),
       blade: () => (q.blade ? 'You already have your blade.' : !any ? 'You need a card in your wall.' : slot()),
@@ -258,6 +258,7 @@ export function quote(S, p, a, win) {
   if (q.mem.length - self + out.pips.length < out.rec + (out.link || 0) + burn || q.mem.length - self < (out.link || 0)) return { ...out, err: `You need ${out.rec + (out.link || 0) + burn} in Memory.` };
   return out;
 }
+export const early = (S, p) => S.who === p && S.turn <= 2;                                          // your own first turn, when your bombs' fuses don't burn
 export const live = (S, p) => [0, 1].flatMap((h) => S.p[h].live.filter((b) => b.own === p).map((b) => ({ ...b, on: h })));
 // Does this exact payment cover it?
 export function checkPay(S, p, a, k) {
@@ -391,7 +392,7 @@ export class Game {
     yield* this.mine(p); const id = q.wall[i].id; q.wall[i] = null; this.arm(p, id, 'planted');
   }
   arm(p, id, how) { const S = this.S, n = this.show(id); S.p[1 - p].live.push({ id, own: p, fuse: FUSE(n) }); this.ev('bomb', { p: 1 - p, id }); this.say(p, `{P} ${how} ${n}.`); }
-  tick(id) { for (const q of this.S.p) for (const b of q.live) if (b.id === id && b.fuse > 0) { b.fuse--; this.ev('tick', { id }); } }
+  tick(id) { for (const q of this.S.p) for (const b of q.live) if (b.id === id && b.fuse > 0 && !early(this.S, b.own)) { b.fuse--; this.ev('tick', { id }); } }
   *tickOne(p, why) { const l = live(this.S, p).filter((b) => b.fuse > 0).map((b) => b.id), [id] = l.length === 1 ? l : yield* this.pick(p, 'bomb', l, why, 'Which bomb loses a fuse counter?'); if (id !== undefined) this.tick(id); }
   vent(p, i) { const q = this.S.p[p], w = q.wall[i]; q.wall[i] = null; this.bury(p, [w.id]); }
   counter(x) { x.out = true; this.ev('counter', { name: x.name, by: 1 - x.by }); this.say(1 - x.by, `{P} countered ${x.name}.`); }
@@ -640,7 +641,7 @@ export class Game {
       switch (x.name) {
         case 'Tailwind': add(3); break;
         case 'Pull Under': add(2); A.und = true; break;
-        case 'Fan the Flames': add(A.src === 'bomb' ? 3 : 2); break;
+        case 'Fan the Flames': add(2); if (A.src === 'bomb') yield* this.bank(p); break;
         case 'Thermal': add(2); A.thermal = (A.thermal || 0) + 1; break;
         case 'Swell': add(2); A.swell = (A.swell || 0) + 1; break;
         case 'Thorn Catch': this.hurt(r, 2, x.name); if (tied(S, p)) this.counter(A); break;

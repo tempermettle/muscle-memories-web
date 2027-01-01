@@ -42,7 +42,7 @@ export function options(S, p, win) {
     if (x.a === 'latch' || x.a === 'blade') add(q.t.gale && x.a === 'latch' ? h : { ...h, at: w[0] });
     else if (x.a === 'case') { for (const el of ['V', 'P']) if (w.length) add({ ...h, at: w[0], el }); }
     else if (x.a === 'fuse') { for (const b of live(S, p)) add({ ...h, b: b.id }); }
-    else if (x.a === 'refuel') { const l = q.hand.slice().sort((y, z) => setWorth(S, p, z) - setWorth(S, p, y)); add({ ...h, set: l.slice(0, Math.min(2, free(S, p).length)) }); }
+    else if (x.a === 'refuel') { const l = q.hand.slice().sort((y, z) => setWorth(S, p, z) - setWorth(S, p, y)); const set = l.slice(0, Math.min(2, free(S, p).length)); if (set.length || !q.blade) add({ ...h, set }); }   // one that does nothing could go round forever with a free Latch
     else if (x.a === 'cyclone') for (const n of [0, 1, 2, 3]) { if (n <= w.length) add({ ...h, vent: w.slice(0, n) }); }
     else if (x.a === 'bite') { for (const at of minions(S, p)) for (const tgt of foes) add({ ...h, at, tgt }); }
     else if (x.a === 'rise') { for (const c of new Set(q.gr.filter((i) => card(S, i).k === 'm'))) for (const tgt of foes) add({ ...h, c, tgt }); }
@@ -171,7 +171,7 @@ export function botMove(g, who = 'spike', rnd = Math.random) {
       else if (a.do === 'play' && c.k === 'd') { const e = card(S, a.c).b, b = blockOf(n); v = saved(b) + (c.t.includes('Deal 2') || (/deal 2/.test(c.t) && tied(S, p)) ? 1.8 : 0) + (tally(S).dmg <= b && tally(S).dmg ? fx(c.t, 0.8) : 0); void e; }
       else if (a.do === 'mem' && n === 'Crimson Cleave') v = saved(2, 1);
       else if (n === 'Phase Shift') v = saved(3, 1);
-      else if ((a.do === 'play' && c.k === 'r') || n === 'Spiral Rend') { if (A && A.by === p) { const b = (A.name && n === 'Tailwind' ? 3 : A.src === 'bomb' && n === 'Fan the Flames' ? 3 : 2) * A.hits, T = tally(S), gap = T.stopped - T.total; v = A.tgt ? -1 : T.dmg > 0 ? hpw(T.dmg + b, r.mettle) - hpw(T.dmg, r.mettle) + 0.2 : gap < b ? b - gap + fx(C[A.name]?.t || '', 0.8) : -5; if (r.hand.length > 3) v -= 0.4; } }
+      else if ((a.do === 'play' && c.k === 'r') || n === 'Spiral Rend') { if (A && A.by === p) { const b = (A.name && n === 'Tailwind' ? 3 : 2) * A.hits, T = tally(S), gap = T.stopped - T.total; v = A.tgt ? -1 : T.dmg > 0 ? hpw(T.dmg + b, r.mettle) - hpw(T.dmg, r.mettle) + 0.2 : gap < b ? b - gap + fx(C[A.name]?.t || '', 0.8) : -5; if (r.hand.length > 3) v -= 0.4; if (n === 'Fan the Flames' && A.src === 'bomb') v += 0.7; } }
       else if (a.pick !== undefined && a.pick !== 'wall') v = threat(a.pick);
       else if (a.pick === 'wall') v = q.hand.length > 3 ? 1.6 + fx(c.t.split('either way')[1] || '', 1) * 0.5 : -1;
       if (v > -5) l.push({ a, v: v - price(o) * 0.9 + jig() });
