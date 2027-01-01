@@ -119,7 +119,7 @@ export function declared(S, p, name, o = {}) {           // o = { wall, mode, bu
     case 'Freefall': if (!wallCount(S, p) || (wallCount(S, p) === 1 && o.leaving)) add(3, 'empty wall'); break;
     case 'Full Weight': if (wallCount(S, p) - (o.leaving ? 1 : 0) >= 3) add(2, 'full wall'); break;
     case 'Gravity Well': if (o.wall) add(2, 'Sprung'); break;
-    case 'Charged Orb': case 'Ion Probe': case 'Null Bolt': if (o.wall) add(3, 'Sprung'); break;
+    case 'Charged Orb': case 'Ion Probe': case 'Null Bolt': if (o.wall) add(2, 'Sprung'); break;
     case 'Dark Current': if (r.mem.length <= 3) add(2, 'Barren'); break;
     case 'Hearth Strike': if (r.mettle < q.mettle) add(2, 'Momentum'); break;
     case 'Rolling Pin': add(Math.min(3, minions(S, p).length), 'minions'); break;

@@ -45,7 +45,7 @@ const loses = (part) => ({ part, auto: true, rival: losing });
 // who is speaking stays the same until a step names somebody else.
 export const LESSONS = [
 { id: 'fundamental', stage: 1, name: 'Fundamentals', line: 'Attack, pay for cards and block.', by: 'brie', parts: ['How you win', 'Attack', 'Pay for a card', 'Block', 'Now you try'], done: 'You can attack, pay and block, and that’s enough to play. Next, you can learn how to attack twice in a turn.',
-  you: { hero: 'drew', hand: ['Spark Strike', 'Rushing Fang', 'Scorch Cut', 'Ashen Edge', 'Hollow Fang', 'Nightfall Guard'], deck: ['Hunger', 'Long Slash', 'Ashen Edge', 'Vaulting Kick', 'Spark Strike', 'Scorch Cut'] }, turn: 1, rival: { hero: 'anne', mettle: 11, hand: ['Sidestep', 'Ripple Strike', 'Gust Strike', 'Door Kick', 'Iron Fan', 'Long Sweep'], deck: ['Current Palm', 'Tailwind', 'Long Sweep', 'Tether Hook', 'Iron Fan', 'Ripple Strike'] },
+  you: { hero: 'drew', hand: ['Spark Strike', 'Rushing Fang', 'Scorch Cut', 'Ashen Edge', 'Hollow Fang', 'Nightfall Guard'], deck: ['Hunger', 'Long Slash', 'Ashen Edge', 'Vaulting Kick', 'Spark Strike', 'Scorch Cut'] }, turn: 1, rival: { hero: 'anne', mettle: 10, hand: ['Sidestep', 'Ripple Strike', 'Gust Strike', 'Door Kick', 'Iron Fan', 'Long Sweep'], deck: ['Current Palm', 'Tailwind', 'Long Sweep', 'Tether Hook', 'Iron Fan', 'Ripple Strike'] },
   steps: [
     { who: 'brie', part: 0, look: theirs, say: 'This is Anne’s **Mettle**. Bring it to 0 and you win.', next: 'How?' },
     { part: (x) => (x.u.mode === 'move' ? 2 : 1), pick: true, say: tap('By attacking. Tap **Spark Strike**.', 'It costs 1, so give up 1 other card. That’s called **pitching**. Tap **Rushing Fang**.', 'That’s paid for.'), with: 'Rushing Fang', ...play('Spark Strike') },
@@ -100,7 +100,7 @@ export const LESSONS = [
     { part: 5, say: tap('Arielle has 5 Mettle left. That card pays for a Chain Link, so tap **Fade Strike**.', '', '', 'Chain Link first.'), ...play('Fade Strike') },
   ] },
 { id: 'grab', stage: 3, name: 'Grabs', line: 'Attacks that can’t be blocked.', by: 'anne', parts: ['What a Grab needs', 'Grab', 'Make room', 'Now you try'], done: 'It works the other way too. If your rival has Grabs, keep cards in your wall so they can’t reach you.',
-  you: { hero: 'drew', mettle: 12, hand: ['Bite', 'Hollow Fang', 'Umbral Rend', 'Vaulting Kick', 'Bite', 'Hollow Guard'], deck: ['Hollow Fang', 'Vaulting Kick', 'Hollow Guard'] }, rival: { hero: 'ari', mettle: 8, hand: ['Swoop', 'Hilt Bash', 'Plunge', 'Barrel Roll'], wall: ['Ground Brace'], deck: ['Gale Strike', 'Flyby', 'Iron Strike', 'Freefall', 'Full Weight'] },
+  you: { hero: 'drew', mettle: 12, hand: ['Bite', 'Hollow Fang', 'Umbral Rend', 'Vaulting Kick', 'Bite', 'Hollow Guard'], deck: ['Hollow Fang', 'Vaulting Kick', 'Hollow Guard'] }, rival: { hero: 'ari', mettle: 7, hand: ['Swoop', 'Hilt Bash', 'Plunge', 'Barrel Roll'], wall: ['Ground Brace'], deck: ['Gale Strike', 'Flyby', 'Iron Strike', 'Freefall', 'Full Weight'] },
   steps: [
     { who: 'anne', part: 0, look: '.side.rv .wall', say: 'A **Grab** can’t be blocked, but your rival’s wall can keep you too far away. Arielle has 1 card there.', next: 'Is that too many?' },
     { part: 1, say: tap('**Bite** is a Grab 1. It works if their wall has 1 card or fewer, so you’re close enough. Tap it.', '', 'It does 2 damage, and you gain 2 Mettle.'), keys: (x) => pays(x) || hd(mineHand(x).filter((i) => nm(x, i) === 'Bite').slice(0, 1)), with: 'Hollow Fang', test: (x) => x.pay({ do: 'play', c: x.hand('Bite') }) },

@@ -42,7 +42,7 @@ export function options(S, p, win) {
     if (x.a === 'latch' || x.a === 'blade') add(q.t.gale && x.a === 'latch' ? h : { ...h, at: w[0] });
     else if (x.a === 'case') { for (const el of ['V', 'P']) if (w.length) add({ ...h, at: w[0], el }); }
     else if (x.a === 'fuse') { for (const b of live(S, p)) add({ ...h, b: b.id }); }
-    else if (x.a === 'refuel') { const l = q.hand.slice().sort((y, z) => setWorth(S, p, z) - setWorth(S, p, y)); add({ ...h, set: l.slice(0, Math.min(2, free(S, p).length)) }); }
+    else if (x.a === 'refuel') { const l = q.hand.slice().sort((y, z) => setWorth(S, p, z) - setWorth(S, p, y)); const set = l.slice(0, Math.min(2, free(S, p).length)); if (set.length || !q.blade) add({ ...h, set }); }   // one that does nothing could go round forever with a free Latch
     else if (x.a === 'cyclone') for (const n of [0, 1, 2, 3]) { if (n <= w.length) add({ ...h, vent: w.slice(0, n) }); }
     else if (x.a === 'bite') { for (const at of minions(S, p)) for (const tgt of foes) add({ ...h, at, tgt }); }
     else if (x.a === 'rise') { for (const c of new Set(q.gr.filter((i) => card(S, i).k === 'm'))) for (const tgt of foes) add({ ...h, c, tgt }); }

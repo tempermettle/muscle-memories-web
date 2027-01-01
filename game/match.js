@@ -13,7 +13,7 @@ import { Game, audit, deckProblems } from './engine.js';
 import { sha256, secret } from './rand.js';
 import { HEROES } from './cards.js';
 
-export const VERSION = 'v26-2.0';
+export const VERSION = 'v26-2.1';
 const str = (x, n) => typeof x === 'string' && x.length <= n;
 const lockOf = (sec, deck) => sha256('deck|' + sec + '|' + JSON.stringify([deck.hero, deck.cards]));
 export const coinOf = (seed) => (parseInt(sha256('coin|' + seed).slice(0, 8), 16) % 2 ? 'tails' : 'heads');
