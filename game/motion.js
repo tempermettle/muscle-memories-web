@@ -105,7 +105,7 @@ export function after(app, was, o) {                         // o = { S, me, d }
       case 'rise': { const w = S.p[e.p].wall[e.i]; callout('Rise', 'gold', T); if (w) pop(els.get('k:' + w.id), 1.2, T); T += 400; break; }
       case 'turn': pays(); if (S.win === null && !S.at) { sound('turn', T + 100); banner(e.p === me ? 'Your turn' : `${kit.first(S, e.p)}’s turn`, e.p === me ? 'me' : 'rv', T + 100); T += 500; } break;
     }
-    pays(); if (S.win !== null && S.how === 'ko') { sound(S.win === me ? 'victory' : 'defeat', T + 200); callout('K.O.', 'hot ko', T); T += 700; }
+    pays(); if (S.win !== null && S.how === 'ko') { callout('K.O.', 'hot ko', T); T += 700; }
     // everything else that moved: blockers coming in, cards going to the graveyard, new cards from the deck
     const rest = L.filter((f) => !used.has(f.id)), blk = rest.filter((f) => f.b.loc === 'mid'), out = rest.filter((f) => f.b.loc.startsWith('gr')), other = rest.filter((f) => !blk.includes(f) && !out.includes(f));
     blk.forEach((f, i) => go(f, T + i * 80, 360)); if (blk.length) T += 300 + blk.length * 80;
