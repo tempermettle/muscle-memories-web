@@ -151,7 +151,6 @@ export const TIPS = [
   { id: 'rested', on: 'main', if: (S, p) => !S.p[p].stood && !S.p[p].t.linkable, at: () => '.who.me .ch', say: 'Your fighter is **rested**. An attack does that, and you can’t Chain Link after one that’s fully blocked. End your turn if nothing’s lit.' },
   { id: 'grab', by: 'grab', on: 'main', if: (S, p, can) => S.p[p].stood && inHand(S, p, 'g', can) !== undefined, at: (S, p, can) => `[data-k="hd${inHand(S, p, 'g', can)}"]`, say: 'This card is a **Grab**. It can’t be blocked, but it only works if your rival’s wall has few enough cards. The number after Grab is the limit.' },
   { id: 'dia', on: 'main', if: (S, p, can) => S.p[p].mem.some((c) => can({ do: 'mem', c })), at: (S, p, can) => `[data-k="mm${S.p[p].mem.find((c) => can({ do: 'mem', c }))}"]`, say: 'This card has a ◆ ability, and you can use it from your Memory. Point at the card to read it, or hold it on a phone.' },
-  { id: 'set', by: 'basic', on: 'end', at: () => '.side.me .wall', say: 'You can set 1 card face down in your **wall** before you end your turn. You’ll draw back up, so it’s an extra card for later.' },
 ];
 
 function build(L) {

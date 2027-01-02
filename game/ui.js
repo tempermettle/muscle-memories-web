@@ -225,6 +225,7 @@ function howMulti(T) {
 function idle() {
   const { S, m, p } = G(), h = phase(), e = st.last;
   if (h === 'move' && !st.u.q && !linking() && !unpaid()) { const a = st.u.a, c = a.do === 'play' && card(S, a.c); return `<button class="ex playhere" data-a="go" data-k="mid">${c ? (c.k === 'a' ? 'Attack with' : 'Play') : 'Use'} ${esc(a.do === 'hero' ? power(S, p, a.a).n : S.name[a.c])}</button>`; }
+  if (h === 'end' && st.kind !== 'lesson' && canSet()) return `<div class="ex empty asks"><h3>${st.u.set === null ? 'Do you want to set a card?' : `Set ${esc(S.name[st.u.set])}?`}</h3><p>${st.u.set === null ? 'Tap a card in your hand to put it face down in your wall. You can play it on a later turn, and you’ll still draw back up.' : 'It goes face down in your wall. Tap another card to change your mind.'}</p></div>`;
   const t = h === 'main' ? 'Tap a lit card in your hand to play it' : h === 'move' || h === 'end' ? '' : S.who === p ? '' : `${first(S.p[1 - p].hero)}’s turn`;
   return `<div class="ex empty">${e ? `<p class="lastr">${e}</p>` : ''}${t ? `<p>${t}</p>` : ''}</div>`; void m;
 }
@@ -294,6 +295,7 @@ function watch() {
   app.classList.add('watch'); watching = setTimeout(watch, left + (st.kind === 'lesson' ? 350 : 60));
 }
 const note = () => (st.note ? `<p class="warn" role="alert">${esc(st.note)}</p>` : '');
+const canSet = () => { const { S, p, q } = G(); return free(S, p).length > 0 && q.hand.length > 0; };
 const canMag = () => { const { q, r } = G(); return q.hero === 'paul' && !r.magnet && q.mem.length > 0; };
 const chip = (id, on, a) => btn(`${art(G().S.name[id])}<span>${esc(G().S.name[id])}</span>`, a, { on, cls: 'cp', card: G().S.name[id], k: 'cp' + id });
 function moves() {
@@ -309,7 +311,10 @@ function moves() {
     const any = q.hand.some((c) => !whyNot({ do: 'play', c })) || q.wall.some((w) => isWallCard(w) && !whyNot({ do: 'play', c: w.id })) || POWERS[q.hero].some((x) => !whyNot({ do: 'hero', a: x.a }));
     return h2('Your turn') + `<p>${t}</p>` + note() + powers(any) + btn('End turn', 'end', { cls: any ? '' : 'main' });
   }
-  if (h === 'end') return h2('End your turn') + `<p>${free(S, p).length && q.hand.length ? (u.set !== null ? `${esc(S.name[u.set])} goes face down into your wall.` : 'Set a card first? Tap one to put it face down into your wall. You’ll draw back up, so it’s an extra card.') : 'You draw back up to ' + q.grasp + '.'}</p>` + note() + (canMag() ? btn(`Magnetize ${u.mag === null ? 'for 1 Memory' : 'is on'}<small>Deal 1 damage, and their wall counts 1 smaller for your Grabs.</small>`, 'mag', { on: u.mag !== null, cls: 'pw' }) : '') + btn(u.set !== null ? 'Set it and end turn' : 'End turn', 'go', { cls: 'main' }) + btn('Not yet', 'back');
+  if (h === 'end') {
+    const ask = canSet(), id = u.set;
+    return h2(!ask ? 'End your turn' : id === null ? 'Set a card?' : `Set ${esc(S.name[id])}?`) + (ask ? '' : `<p>You draw back up to ${q.grasp}.</p>`) + note() + (canMag() ? btn(`Magnetize ${u.mag === null ? 'for 1 Memory' : 'is on'}<small>Deal 1 damage, and their wall counts 1 smaller for your Grabs.</small>`, 'mag', { on: u.mag !== null, cls: 'pw' }) : '') + btn(!ask ? 'End turn' : id === null ? 'No, end my turn' : 'Set it and end turn', 'go', { cls: 'main' }) + btn('Keep playing', 'back');
+  }
   if (h === 'move') return movePanel();
   if (h === 'block') {
     const A = S.at, T = sofar(), many = T.atk.length > 1, n = u.blk.length + u.tat.length, rx = u.rx, dr = [...q.hand, ...q.wall.filter(isWallCard).map((w) => w.id)].some(canRx), did = [n ? `block with ${n}` : '', rx.length ? 'react' : ''].filter(Boolean).join(' and '), Did = did[0]?.toUpperCase() + did.slice(1), inst = q.hand.some((c) => !whyNot({ do: 'play', c }));

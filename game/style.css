@@ -181,3 +181,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } legend { font: 400 25px var(--
 @media (max-width: 699px) { .playhere { min-height: 48px; padding: 8px 12px; font-size: 18px; } .sethere { font-size: 8.5px; } .side::before { inset: 0 -3px -2px; } }
 /* low, wide windows: the attack in the middle fits between the two sides */
 @media (min-width: 900px) and (max-height: 660px) { .xm, .xc.main { height: 19.5dvh; width: 13.9dvh; } }
+/* ending your turn asks whether you want to set a card */
+.asks { max-width: 430px; text-align: center; padding: 6px 12px; } .asks h3 { font: 400 28px/1.1 var(--serif); color: var(--ink); } .asks p { font-size: 14.5px; line-height: 1.35; }
+@media (max-width: 699px) { .asks h3 { font-size: 22px; } .asks p { font-size: 13px; } }
+@media (min-width: 700px) and (max-height: 480px) { .asks p { display: none; } .asks h3 { font-size: 20px; } }
