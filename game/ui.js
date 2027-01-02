@@ -15,11 +15,14 @@ import { SCENES, HANDS, WOKE, frame } from './story.js';
 import { motion, before, after, shake } from './motion.js';
 import { play, setSound } from './sound.js';
 import { aim } from './aim.js';
+import { finale } from './finale.js';
+import { recorder } from './record.js';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), sheet = $('#sheet');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const SITE = 'site' in document.documentElement.dataset, KEYS = SITE ? 'mmo.' : 'mm.';      // the open web version shares its address with the older app, so it saves under its own name
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(KEYS + k)) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem(KEYS + k) : localStorage.setItem(KEYS + k, JSON.stringify(v)); } catch { /* private window: it just won't be remembered */ } } };
+const games = recorder({ store, facts: () => ({ foe: st.kind === 'bot' ? st.foe : undefined, touch: touch(), wide: innerWidth >= 700 }) });      // recording games. Switched off: see record.js
 const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`, and = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l.at(-1)), first = (h) => HEROES[h].n.split(' ')[0];
 const small = () => innerWidth < 700, touch = () => matchMedia('(hover: none)').matches;
 
@@ -233,7 +236,7 @@ function tableView() {
   const { S, m, p } = G(), o = 1 - p, r = S.p[o];
   return `<header class="bar"><button class="mk" data-a="leave" data-k="leave">${small() ? 'MM' : 'Muscle Memories'}</button><span class="tn">Turn ${S.turn}</span><span class="sp"></span>${st.status ? `<span class="warn">${esc(st.status)}</span>` : ''}${st.kind === 'lesson' ? btn('Undo', 'undo', { off: !m.canUndo && !st.u.mode, cls: 'un' }) : btn('Undo', 'undo', { off: !(st.kind === 'bot' ? st.marks.length : m.canAsk) && !st.u.mode, cls: 'un' })}${small() ? btn('Log', 'log', { cls: 'q' }) : ''}${btn(`Motion: ${{ full: 'full', quick: 'quick', off: 'off' }[motion.level]}`, 'speed', { cls: 'q' })}${btn(small() ? `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7.5v5h3l4 3.5V4L6 7.5z" fill="currentColor"/><path d="${store.get('sound', true) ? 'M13 7.5q2 2.5 0 5M15.5 5q4 5 0 10' : 'M13 7.5l5 5M18 7.5l-5 5'}"/></svg>` : `Sound: ${store.get('sound', true) ? 'on' : 'off'}`, 'sound', { cls: 'q', label: `Sound is ${store.get('sound', true) ? 'on' : 'off'}` })}${btn('Rules', 'help', { cls: 'q' })}${btn('Leave', 'leave', { cls: 'q', k: 'lv' })}</header>
   <div class="rail">${who(o)}${turnMark()}${who(p)}</div>
-  <div class="board ${m.over ? 'over' : ''}">
+  <div class="board">
     <div class="rhand" data-say="${esc(first(r.hero))}’s hand. ${plural(r.hand.length, 'card')}." aria-hidden="true" style="--n:${r.hand.length}">${r.hand.map((id, i) => `<i style="--i:${i - (r.hand.length - 1) / 2}" ${S.pub[id] ? `class="seen" data-card="${esc(S.name[id])}"` : ''}>${S.pub[id] ? face(S.name[id]) : ''}</i>`).join('')}</div>
     ${side(o)}${front(o)}
     <div class="mid" data-drop="play">${exchange()}<b class="dl">Play</b></div>
@@ -376,15 +379,15 @@ const views = {
       <div class="cta">${s ? btn('Back to your duel', 'resume', { cls: 'main big' }) : ''}${btn('Learn the basics', 'lesson:0', { k: 'learnplay', cls: nx === 0 && !s ? 'main big' : 'big' })}${btn('Play a rival', 'practice', { cls: nx !== 0 && !s ? 'main big' : 'big' })}${btn('Play a person', 'online', { cls: 'big' })}</div></div></header>
       <nav class="more">${btn('How to play', 'help')}${btn('Cards and decks', 'build')}${btn('Read the full story', 'story:intro')}</nav>
       <section class="roster"><h2>Fighters</h2><div>${HK.map((h) => btn(`${crest(h)}<b>${esc(HEROES[h].n)}</b><small>${HEROES[h].cls}</small><span class="els">${[...HEROES[h].el].map((e) => el(e, 18)).join('')}</span>`, 'meet:' + h, { cls: 'fig' })).join('')}</div></section>
-      ${done.length ? `<p class="less">Lessons: ${LESSONS.map((l, i) => `<button class="lk" data-a="lesson:${i}" data-k="ls${i}">${esc(l.name)}${done.includes(l.id) ? ', done' : ''}</button>`).join(' ')}</p>` : ''}<p class="fine">Rules ${VERSION.split('.')[0]}${SITE ? '. <a href="classic/">Memento and Nostalgia, in the older version</a>' : ''}</p></div>`;
+      ${done.length ? `<p class="less">Lessons: ${LESSONS.map((l, i) => `<button class="lk" data-a="lesson:${i}" data-k="ls${i}">${esc(l.name)}${done.includes(l.id) ? ', done' : ''}</button>`).join(' ')}</p>` : ''}<p class="fine">Rules ${VERSION.split('.')[0]}${SITE ? '. <a href="classic/">Memento and Nostalgia, in the older version</a>' : ''}</p>${notice()}</div>`;
   },
   learn: () => learn(false),
-  practice: () => `<div class="set"><h1>Play a rival</h1><fieldset class="rivals"><legend>Who’s across the table?</legend>${Object.entries(RIVALS).map(([k, r]) => btn(`<b>${r.n}</b><em>${r.level}</em><small>${r.line}</small>`, 'who:' + k, { on: st.who === k, cls: 'rvl' })).join('')}</fieldset><p class="dim">They all play by the same rules as you, and they can’t see your hand. Win twice and you’ll move up to the next one.</p>${picker('deck:', deckNow().id, 'You’re playing')}${picker('rdeck:', st.rdeck, 'They’re playing')}<div class="bb stick">${btn('Flip for who goes first', 'startbot', { cls: 'main big' })}${btn('Back', 'home', { cls: 'big' })}</div></div>`,
+  practice: () => `<div class="set"><h1>Play a rival</h1><fieldset class="rivals"><legend>Who’s across the table?</legend>${Object.entries(RIVALS).map(([k, r]) => btn(`<b>${r.n}</b><em>${r.level}</em><small>${r.line}</small>`, 'who:' + k, { on: st.who === k, cls: 'rvl' })).join('')}</fieldset><p class="dim">They all play by the same rules as you, and they can’t see your hand. Win twice and you’ll move up to the next one.</p>${picker('deck:', deckNow().id, 'You’re playing')}${picker('rdeck:', st.rdeck, 'They’re playing')}<div class="bb stick">${btn('Flip for who goes first', 'startbot', { cls: 'main big' })}${btn('Back', 'home', { cls: 'big' })}</div>${notice()}</div>`,
   online: () => { const t = st.table; return `<div class="set"><h1>Play a person</h1>${t === undefined ? '<p>Checking the line…</p>' : t === null ? `<p>This page can’t carry a game between two people from where you’ve opened it. You can still play a rival.</p>${btn('Play a rival', 'practice', { cls: 'main' })}` : `
     <p>You both need to be here at the same time. ${SITE ? 'Your browsers connect straight to each other.' : 'They need this page shared with them, and permission to edit it.'}</p><label class="fl">Your name<input id="name" maxlength="24" autocomplete="nickname" value="${esc(st.name)}" placeholder="What should they call you?"></label>${picker('deck:', deckNow().id, 'You’re playing')}
     <div class="two"><section><h2>Start a game</h2><p>You get a code to send them. They call the coin.</p>${btn('Get a code', 'host', { cls: 'main', off: !!st.busy })}</section>
     <section><h2>Join one</h2><label class="fl">The code they sent<input id="code" maxlength="60" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(st.code)}"></label><p>Call the coin:</p><div class="bb">${btn('Heads', 'call:heads', { on: st.call === 'heads' })}${btn('Tails', 'call:tails', { on: st.call === 'tails' })}</div>${btn('Sit down', 'join', { cls: 'main', off: !!st.busy })}</section></div>`}
-    ${st.busy ? `<p>${esc(st.busy)}</p>` : ''}${note()}${btn('Back', 'home')}</div>`; },
+    ${st.busy ? `<p>${esc(st.busy)}</p>` : ''}${note()}${btn('Back', 'home')}${notice()}</div>`; },
   waiting: () => `<div class="set midv"><h1>${st.match.stuck ? 'That didn’t work' : 'Waiting for your rival'}</h1>${st.match.stuck ? `<p>${esc(st.match.stuck)}</p>` : st.match.seat ? '<p>You’re in. Your half of the coin is on its way to them.</p>' : `<p>Send them ${SITE ? 'the link, or ' : ''}this code. They open this page, choose Play a person and type it in.</p><p class="code">${esc(st.code)}</p><div class="bb">${SITE ? btn('Copy an invite link', 'invite', { cls: 'main' }) : ''}${btn('Copy the code', 'copy', { cls: SITE ? '' : 'main' })}</div><p class="dim">Keep this page open.</p>`}${st.status ? `<p class="warn">${esc(st.status)}</p>` : ''}${st.note ? `<p>${esc(st.note)}</p>` : ''}${btn('Give up on this game', 'drop')}</div>`,
   coin: () => `<div class="set midv coinv"><h1 id="ct" aria-live="polite">${st.match ? 'It’s in the air' : 'Call it'}</h1><div class="stage"><div class="toss"><div class="coin">${Array.from({ length: 9 }, (_, i) => `<i style="transform:translateZ(${i - 4}px)"></i>`).join('')}<b class="hd2">${el('F', 64)}<span>Heads</span></b><b class="tl">${el('V', 64)}<span>Tails</span></b></div></div><div class="shade"></div></div><p id="cs">${st.match ? '' : 'Win it and you go first.'}</p><div class="bb" id="cb">${st.match ? '' : btn('Heads', 'flipbot:heads', { cls: 'main big' }) + btn('Tails', 'flipbot:tails', { cls: 'main big' })}</div></div>`,
   table: tableView, build: buildView,
@@ -475,21 +478,29 @@ function morph(a, b) {
 }
 function draw() {
   if (drag?.e) { drag.late = true; return; }                    // never under a card in the air
-  if (holding) return; const m = st.match; if (m?.g && st.view === 'table' && (st.un !== m.g.S.n || st.asks !== m.asks)) fresh();
+  // during the ending, a draw would put back the cards that are flying
+  if (holding || (finale.on && st.view === 'table')) return; const m = st.match; if (m?.g && st.view === 'table' && (st.un !== m.g.S.n || st.asks !== m.asks)) fresh();
   const f = document.activeElement, k = f?.dataset?.k, id = f?.id, sel = f?.selectionStart, sc = {}; app.querySelectorAll('[data-scroll]').forEach((e) => { sc[e.dataset.scroll] = [e.scrollTop, e.scrollHeight - e.clientHeight - e.scrollTop < 40]; });
   if (m?.g && st.painted !== m) { st.painted = m; fetchArt([...Object.keys(C).filter((n) => m.g.S.p.some((x) => HEROES[x.hero].deck.includes(n))), ...(m.deck?.cards || [])]); }
+  if (['home', 'practice', 'online'].includes(st.view)) games.told();
   const was = before(app), h = st.view === 'table' ? phase() : ''; app.className = `v-${st.view} h-${h}` + (st.kind === 'lesson' ? ' lesson' : '') + (h && st.setup ? ` setup s${st.setup.i}` : '') + (st.drawn !== st.view ? ' enter' : ''); const same = st.drawn === st.view && st.view !== 'story'; st.drawn = st.view; if (same) { const t = document.createElement('template'); t.innerHTML = views[st.view](); morph(app, t.content); } else app.innerHTML = views[st.view]();
   app.querySelectorAll('[data-scroll]').forEach((e) => { const s = sc[e.dataset.scroll]; if (e.dataset.scroll === 'log') e.scrollTop = !s || s[1] ? 1e6 : s[0]; else if (s && st.lastDo === st.un + h) e.scrollTop = s[0]; }); st.lastDo = st.un + h; st.logged = st.view === 'table' ? m.g.S.log.length : Infinity;
   if (id && $('#' + id) && /name|code/.test(id)) { const e = $('#' + id); e.focus({ preventScroll: true }); try { e.setSelectionRange(sel, sel); } catch { /* not a text field */ } } else if (k) (app.querySelector(`[data-k="${CSS.escape(k)}"]`) || $('.tip .b.main') || $('.do .b.main'))?.focus?.({ preventScroll: true });
-  if ((st.kind === 'lesson' ? m?.done : m?.over) && st.view === 'table' && !st.over) { st.over = true; setTimeout(() => st.over && open(overSheet, 'over'), st.kind === 'lesson' ? 900 : motion.off ? 900 : motion.left + 1500); }
-  else if (sheet.dataset.kind === 'over' && !sheet.hidden) sheet.firstElementChild.innerHTML = overSheet();
+  const ended = st.view === 'table' && (st.kind === 'lesson' ? m?.done : m?.over), justOver = ended && !st.over; if (st.view === 'table' && m?.g && !ended) st.lived = m;
+  if (!justOver && sheet.dataset.kind === 'over' && !sheet.hidden) sheet.firstElementChild.innerHTML = overSheet();
   fit(); paintPeek(); after(app, was, { S: st.view === 'table' && !(st.setup?.i < LAST) ? m?.g?.S : null, me: m?.seat, d: st.setup || (st.kind === 'lesson' && m?.step?.hello) ? null : m?.g?.d });
+  if (justOver) { st.over = true; clearTimeout(st.ending); st.ending = setTimeout(() => st.over && st.match === m && ending(m), Math.max(700, motion.left + (motion.off ? 600 : 750))); }
   if (st.kind === 'lesson' && st.view === 'table') for (const x of m.done || !m.shown ? [] : m.keys) app.querySelectorAll(`[data-k="${CSS.escape(x)}"]`).forEach((e) => { e.classList.add('glow'); if (e.closest('.do') && !m.talking) e.scrollIntoView({ block: 'nearest' }); });
   if (st.view === 'table') { placeTip(); watch(); nudge(); } aimLine();
 }
+// The last hit has been shown, so celebrate or blow up (finale.js), and then open the end screen. A game that was already over when the page loaded goes straight there.
+function ending(m) {
+  const S = m.g.S, show = () => { if (st.match !== m || !st.over) return; draw(); open(overSheet, 'over'); }; if (st.lived !== m) return show(); if (!sheet.hidden) shut(); motion.clear();
+  const won = st.kind === 'lesson' || S.win === m.seat; finale.play({ won, word: !won ? 'You lose' : S.win === m.seat ? 'You win' : 'Well done', tints: [...HEROES[S.p[m.seat].hero].el].map((e) => LINE[e][0]), done: show });
+}
 // On your own in a lesson: the glow comes back if you haven't found it after 15 seconds.
 let nudging = null, nudged = '';
-function nudge() { const m = st.match, k = st.kind === 'lesson' && !m.done && m.solo && !m.shown ? m.i + '|' + st.u.mode + st.u.pitch.length + st.u.blk.length : ''; if (k === nudged) return; nudged = k; clearTimeout(nudging); if (k) nudging = setTimeout(() => { if (st.match === m) m.hint(); }, 15000 + motion.left); }
+function nudge() { const m = st.match, k = st.kind === 'lesson' && !m.done && m.solo && !m.shown ? m.i + '|' + st.u.mode + st.u.pitch.length + st.u.blk.length : ''; if (k === nudged) return; nudged = k; clearTimeout(nudging); if (k) nudging = setTimeout(() => { if (st.match === m) { games.help(m); m.hint(); } }, 15000 + motion.left); }
 // Card text either fits or stops at the end of a line, so nothing is cut through the middle.
 const FITS = new Map();
 function fit() {
@@ -507,7 +518,7 @@ function fresh() {
   if (d.k === 'react') { const any = [...q.hand, ...q.wall.filter(isWallCard).map((w) => w.id)].some((c) => !whyNot({ do: 'play', c })) || q.mem.some((c) => MEMORY[S.name[c]] && !whyNot({ do: 'mem', c })) || POWERS[q.hero].some((x) => (x.re || x.inst) && !whyNot({ do: 'hero', a: x.a })); st.none = !any || st.hush; if (st.none) later({ do: 'pass' }, S.ac?.kind === 'end' ? 120 : 450); }
   if (d.k === 'pick') { const from = d.loose ? d.from.filter(d.loose) : d.from, only = !from.length ? (d.min ? null : []) : d.min === from.length && d.type !== 'peek' ? from : null; if (only) later({ v: only }, 350); } void p;
 }
-function send(a, auto) { if (!auto) sawTip(); const n = st.match.g?.history.length, bad = st.match.play(a, auto); if (!bad && !auto && st.kind === 'bot') st.marks.push(n); if (bad) { st.note = bad; draw(); shake($('.do')); return false; } return true; }
+function send(a, auto) { if (!auto) sawTip(); const n = st.match.g?.history.length, bad = st.match.play(a, auto); if (bad) games.refused(st.match, bad); if (!bad && !auto && st.kind === 'bot') st.marks.push(n); if (bad) { st.note = bad; draw(); shake($('.do')); return false; } return true; }
 
 // ---------- a closer look
 let peeked = null;
@@ -559,6 +570,10 @@ async function flip() {
   $('#ct').textContent = m.coin === 'heads' ? 'Heads' : 'Tails'; $('#cs').textContent = `${m.seat === 1 ? 'You' : m.rival.name} called ${m.call}. ${mineFirst ? 'You go first.' : `${m.rival.name} goes first.`}`; $('#cb').innerHTML = btn('Take your seat', 'sit', { cls: 'main big' }); $('#cb button').focus();
 }
 
+// Said wherever a game can start, once recording is switched on. Nothing is recorded until this has been on the screen once.
+const notice = () => (games.can ? `<p class="less">${games.wanted ? 'Games are recorded, without names, to help make Muscle Memories better.' : 'Your games aren’t being recorded.'} <button class="lk" data-a="records" data-k="records">${games.wanted ? 'What’s recorded, and how to turn it off' : 'Turn recording on'}</button></p>` : '');
+const recordSheet = () => `<h2>Recording games</h2><p>When you play here, Muscle Memories keeps the cards, the moves, how long each one took and who won. Lessons and games against a rival count too. That shows which cards are too strong and where new players get stuck.</p><p>It doesn’t keep your name or anything that says who you are. It notes whether you’re on a phone, and how many games you’ve played on this device.</p><p>A game against a friend is only recorded if you both have this on when you start.</p><p><b>Recording is ${games.wanted ? 'on' : 'off'}.</b></p><div class="bb">${btn(games.wanted ? 'Turn it off' : 'Turn it on', 'record')}${btn('Close', 'close', { cls: 'main' })}</div>`;
+
 // ---------- starting and saving
 // Win twice at a level and you move up. Picking a rival yourself starts the count again.
 const NEXT = { timmy: 'johnny', johnny: 'spike' };
@@ -568,12 +583,12 @@ function count() {
 }
 function uncount() { if (st.counted !== st.match || !st.counted || st.match.g.S.win !== st.match.seat || !NEXT[st.foe]) return; if (st.up) { st.who = st.up; store.set('who', st.who); store.set('wins', 1); st.up = null; } else if (st.foe === st.who) store.set('wins', 0); }      // undoing a winning move
 function changed() {
-  const m = st.match; if (!m) return; if (st.kind === 'lesson') { if (st.view !== 'table') return; if (m.done && !taught().includes(m.L.id)) store.set('lessons', [...taught(), m.L.id]); return draw(); }
+  const m = st.match; if (!m) return; try { if (st.kind === 'lesson') games.lesson(m); else if (!holding || m.over) games.game(m, st.kind, st.bot?.m); } catch (e) { console.warn('Not recorded:', e); } if (st.kind === 'lesson') { if (st.view !== 'table') return; if (m.done && !taught().includes(m.L.id)) store.set('lessons', [...taught(), m.L.id]); return draw(); }
   count(); if (m.g || st.kind !== 'bot') store.set('match', m.over && m.checked !== null ? null : saved()); if (st.view === 'waiting' && m.g) { flip(); return; }
   if (m.stuck && st.view === 'coin') { holding = false; st.view = m.g ? 'table' : 'waiting'; } draw();
 }
 const saved = () => ({ kind: st.kind, code: st.code, key: st.key, who: st.foe, me: st.match.save(), bot: st.bot?.m.save(), marks: st.marks });
-function clear() { st.match?.close(); st.bot?.close(); st.match = st.bot = null; st.over = false; st.hush = st.rxAt = null; st.rx = []; st.marks = []; motion.clear(); st.un = -1; st.asks = undefined; st.heeded = st.tipped = null; motion.slow = 1; st.status = ''; st.note = ''; st.last = ''; st.u = blank(); clearTimeout(st.setup?.t); st.setup = null; st.from = 0; holding = false; peeked = null; }
+function clear() { finale.stop(); clearTimeout(st.ending); st.match?.close(); st.bot?.close(); st.match = st.bot = null; st.over = false; st.hush = st.rxAt = null; st.rx = []; st.marks = []; motion.clear(); st.un = -1; st.asks = undefined; st.heeded = st.tipped = null; motion.slow = 1; st.status = ''; st.note = ''; st.last = ''; st.u = blank(); clearTimeout(st.setup?.t); st.setup = null; st.from = 0; holding = false; peeked = null; }
 const ready = () => st.view === 'table' && !st.setup && performance.now() > (st.from || 0) && !motion.busy && sheet.hidden;
 // Before the first turn the table lays itself out, a piece at a time, in about 7 seconds. Then it says who goes first, and waits a moment.
 const LAYING = [1100, 1300, 1300, 1600, 1500], LAST = LAYING.length;
@@ -598,7 +613,7 @@ function startLesson(n) { shut(); clear(); st.kind = 'lesson'; motion.slow = 1.4
   st.match = new Lesson(n, { u: () => st.u, change: () => queueMicrotask(changed), later }); st.view = 'table'; draw(); scrollTo(0, 0); }
 const status = (t) => { if (st.status !== t) { st.status = t; if (!holding) draw(); } };
 const fetched = new Set(), fetchArt = (names) => names.forEach((n) => { if (n in C && !fetched.has(n)) { fetched.add(n); new Image().src = `art/${NAMES.indexOf(n)}.webp`; } });      // so a card never turns up blank
-function startNet(seat, s) { st.kind = st.table.kind; const pipe = st.table.pipe(st.code, seat, status, st.key); st.match = new Match({ seat, name: st.name.trim() || (seat ? 'Guest' : 'Host'), deck: deckNow().deck, call: st.call, pipe, saved: s?.me, change: () => queueMicrotask(changed) }); }
+function startNet(seat, s) { st.kind = st.table.kind; const pipe = st.table.pipe(st.code, seat, status, st.key); st.match = new Match({ seat, name: st.name.trim() || (seat ? 'Guest' : 'Host'), deck: deckNow().deck, call: st.call, pipe, rec: games.on, saved: s?.me, change: () => queueMicrotask(changed) }); }
 async function resume() {
   const s = store.get('match', null) || hotSave; if (!s) return act.home(); const nap = () => new Promise((r) => setTimeout(r, 20));
   if (s.kind === 'bot') { startBot(null, s); st.view = 'waiting'; holding = true; const m = st.match; for (let i = 0; i < 50 && !m.g; i++) await nap(); }
@@ -630,6 +645,7 @@ const act = {
   heed() { st.heeded = G().S.at; store.set('alarms', store.get('alarms', 0) + 1); st.un = -1; draw(); }, gotit() { sawTip(); draw(); }, sound() { const v = !store.get('sound', true); store.set('sound', v); setSound(v); draw(); },
   firstgame() { shut(); clear(); st.rdeck = 'any'; if (!st.mine.some((d) => d.id === st.deckId)) st.deckId = 'drew'; act.startbot(); },
   practice() { shut(); clear(); goodDeck(); st.view = 'practice'; draw(); scrollTo(0, 0); }, startbot() { clear(); st.view = 'coin'; draw(); scrollTo(0, 0); }, flipbot(c) { st.view = 'waiting'; holding = true; startBot(c); holding = true; }, again() { shut(); act.startbot(); }, sit() { st.view = 'table'; const n = store.get('setups', 0); store.set('setups', n + 1); layOut(motion.off || n > 2 ? LAST : 0); },
+  records() { open(recordSheet, 'records'); }, record() { games.set(!games.wanted); draw(); act.records(); },
   skipsetup() { layOut(LAST); }, resume,
   meet(h) { open(() => heroSheet(h), 'hero'); }, playas(h) { st.deckId = h; store.set('deck', h); act.practice(); }, hero(p) { const { S, m } = G(); if (Number(p) !== m.seat && asksWho()) return act.opt(st.u.q.opts.findIndex((o) => o.v === null)); open(() => heroSheet(S.p[p].hero, Number(p)), 'hero'); },
   who(k) { st.who = k; store.set('who', k); store.set('wins', 0); draw(); }, deck(id) { st.deckId = id; store.set('deck', id); draw(); }, rdeck(id) { st.rdeck = id; draw(); }, call(c) { st.call = c; draw(); },
@@ -638,7 +654,7 @@ const act = {
   async invite() { try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#join-' + st.code); st.note = 'Link copied.'; } catch { st.note = 'Copying is blocked here. Pick the code out by hand.'; } draw(); },
   async copy() { try { await navigator.clipboard.writeText(st.code); st.note = 'Copied.'; } catch { st.note = 'Copying is blocked here. Pick the code out by hand.'; } draw(); }, drop() { store.set('match', null); act.home(); },
   leave() { if (st.kind === 'lesson') return open(() => `<h2>Leave the lesson?</h2><p>You can start it again whenever you like.</p><div class="bb">${btn('Keep going', 'close', { cls: 'main' })}${btn('Back to the start', 'home')}</div>`, 'leave'); open(() => `<h2>Leave the table?</h2><p>${st.kind === 'bot' ? 'You can go back to the start and pick this up later, or give it up.' : `If you give up, ${esc(G().r.name)} wins.`}</p><div class="bb">${btn('Keep playing', 'close', { cls: 'main' })}${st.match.over ? '' : btn('Give up', 'quit')}${btn('Back to the start', 'home')}</div>`, 'leave'); }, quit() { shut(); st.match.leave(); },
-  speed() { const l = motion.names; motion.level = l[(l.indexOf(motion.level) + 1) % l.length]; store.set('motion', motion.level); motion.clear(); draw(); }, close: shut, showover() { open(overSheet, 'over'); }, log() { open(() => `<h2>What’s happened</h2><div class="log">${logs()}</div>${btn('Close', 'close', { cls: 'main' })}`, 'log'); },
+  speed() { const l = motion.names; motion.level = l[(l.indexOf(motion.level) + 1) % l.length]; store.set('motion', motion.level); motion.clear(); draw(); }, close: shut, showover() { clearTimeout(st.ending); open(overSheet, 'over'); }, log() { open(() => `<h2>What’s happened</h2><div class="log">${logs()}</div>${btn('Close', 'close', { cls: 'main' })}`, 'log'); },
   help() { if (st.view === 'table') return open(() => learn(true), 'rules'); st.view = 'learn'; draw(); scrollTo(0, 0); }, level(id) { st.level = id; if (st.view === 'learn') { draw(); scrollTo(0, 0); } else open(() => learn(true), 'rules'); },
   pile(p) { const { S, m } = G(), l = S.p[p].gr; if (!l.length) return; open(() => `<h2>${Number(p) === m.seat ? 'Your' : first(S.p[p].hero) + '’s'} graveyard</h2><div class="pilev">${l.slice().reverse().map((i) => face(S.name[i])).join('')}</div>${btn('Close', 'close', { cls: 'main' })}`, 'pile'); },
   // ----- in a game
@@ -694,7 +710,7 @@ document.addEventListener('click', (e) => {
   if (b.getAttribute('aria-disabled') === 'true') { if (k === 'power') { st.note = whyNot({ do: 'hero', a: v }) || ''; draw(); shake($(`[data-k=hp${v}]`)); } return; }
   if (app.classList.contains('watch') && app.contains(b) && (st.kind === 'lesson' ? !['undo', 'leave', 'help', 'speed', 'sound'].includes(k) : b.closest('.tip, .alarm'))) return;      // still showing the last move
   if (st.kind === 'lesson' && st.view === 'table' && st.u.want?.pitch.includes(Number((b.dataset.k || '').slice(2))) && st.u.pitch.includes(Number(b.dataset.k.slice(2)))) return act[k]?.(v);      // taking a pick back
-  if (st.kind === 'lesson' && st.view === 'table' && !LESSON_FREE.has(k) && !st.match.allow.includes(k === 'go' ? 'go' : b.dataset.k)) { if (touch() && b.dataset.card && !b.closest('.hand')) return openCard(b.dataset.card); if (st.match.solo && b.dataset.k !== undefined) st.match.hint(); draw(); shake($(`[data-k="${CSS.escape(b.dataset.k)}"]`)); return; }
+  if (st.kind === 'lesson' && st.view === 'table' && !LESSON_FREE.has(k) && !st.match.allow.includes(k === 'go' ? 'go' : b.dataset.k)) { if (touch() && b.dataset.card && !b.closest('.hand')) return openCard(b.dataset.card); games.miss(st.match); if (st.match.solo && b.dataset.k !== undefined) st.match.hint(); draw(); shake($(`[data-k="${CSS.escape(b.dataset.k)}"]`)); return; }
   act[k]?.(v);
 });
 addEventListener('input', (e) => { const v = e.target.value; if (e.target.id === 'name') { st.name = v; store.set('name', v); } if (e.target.id === 'code') st.code = v; if (e.target.id === 'dname') st.edit.name = v; });
@@ -751,6 +767,7 @@ function boot(d = {}) {
 }
 let wide = small(); addEventListener('resize', () => { if (small() !== wide) { wide = small(); draw(); } });
 motion.use({ level: store.get('motion', null), face: (n) => face(n), sound: play, verdict: (e, S, me) => { const df = 1 - e.p, nm = (p) => first(S.p[p].hero); return `<b>${esc(e.name)} did ${e.dmg}${e.tgt ? '' : e.p === me ? ` to ${nm(df)}` : ' to you'}</b><span>${e.blk ? `${e.p === me ? nm(df) : 'You'} stopped ${e.blk}. ` : ''}${e.tgt ? '' : `${e.p === me ? `${nm(df)} has` : 'You have'} ${Math.max(0, S.p[df].mettle)} Mettle left.`}</span>`; }, slam: (n) => (C[n] ? face(n) : `<span class="cf sup"><b>${esc(n)}</b></span>`), big: (n) => face(n, { cls: 'bigf' }), back, first: (S, p) => first(S.p[p].hero), esc });
+document.addEventListener('visibilitychange', () => { if (document.hidden) games.flush(); }); addEventListener('pagehide', () => games.flush()); games.start();
 // an invite link, on the open web: #join-abc123
 function invited() { const c = SITE && /^#join-([a-z0-9]{6})$/i.exec(location.hash)?.[1].toLowerCase(); if (!c) return false; history.replaceState(null, '', location.href.split('#')[0]); if (st.view === 'table' || st.view === 'waiting') return false; act.online(); st.code = c; draw(); return true; }
 addEventListener('hashchange', invited);

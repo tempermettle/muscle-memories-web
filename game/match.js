@@ -19,19 +19,20 @@ const lockOf = (sec, deck) => sha256('deck|' + sec + '|' + JSON.stringify([deck.
 export const coinOf = (seed) => (parseInt(sha256('coin|' + seed).slice(0, 8), 16) % 2 ? 'tails' : 'heads');
 
 export class Match {
-  // o = { seat, name, deck, call, pipe, change, saved }. Seat 1 is the guest, who calls the coin.
+  // o = { seat, name, deck, call, pipe, change, saved, rec }. Seat 1 is the guest, who calls the coin. rec: this player lets the game be recorded (record.js).
   constructor(o) {
     Object.assign(this, { seat: o.seat, name: o.name, deck: o.deck, call: o.call, pipe: o.pipe, change: o.change || (() => {}) });
     this.secret = secret(); this.salt = secret(); this.mine = []; this.theirs = []; this.autos = []; this.marks = []; this.pending = this.asked = this.refused = null; this.asks = 0;
     if (o.saved) for (const k of ['secret', 'salt', 'mine', 'name', 'deck', 'call', 'seat', 'autos']) if (o.saved[k] !== undefined) this[k] = o.saved[k];
     this.mi = 0; this.ti = 0; this.g = null; this.rival = null; this.coin = null; this.stuck = null; this.checked = null; this.fresh = !o.saved;
-    if (!this.mine.length) this.post({ t: 'hi', v: VERSION, name: this.name, hero: this.deck.hero, salt: sha256('salt|' + this.salt), lock: lockOf(this.secret, this.deck), call: this.seat ? this.call : undefined }, true);
+    if (!this.mine.length) this.post({ t: 'hi', v: VERSION, name: this.name, hero: this.deck.hero, salt: sha256('salt|' + this.salt), lock: lockOf(this.secret, this.deck), call: this.seat ? this.call : undefined, rec: o.rec || undefined }, true);
     this.stop = this.pipe.listen((log) => { if (Array.isArray(log) && log.length > this.theirs.length) { this.theirs = log; this.pump(); } });
     if (o.saved) this.pipe.send(this.mine);
     this.pump();
   }
   save() { return { seat: this.seat, name: this.name, deck: this.deck, call: this.call, secret: this.secret, salt: this.salt, mine: this.mine, autos: this.autos }; }
   post(m) { this.mine.push(JSON.parse(JSON.stringify(m))); this.pipe.send(this.mine); }
+  get recorded() { return this.mine[0]?.rec === true && this.theirs[0]?.rec === true; }
   get over() { return !!this.g && this.g.S.win !== null; }
   get myTurn() { return !!this.g && !!this.g.d && this.g.d.who === this.seat && !this.stuck && !this.pending && !this.asked; }
 

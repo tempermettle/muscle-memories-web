@@ -7,6 +7,12 @@ function note(f, at = 0, len = 0.15, vol = 0.12, type = 'triangle', to = f) {
   const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + 0.02);
 }
+// a rush of air, for fireworks and explosions: where its tone starts and ends, and how long it takes to swell
+function rush(at, len, vol, from, to, rise = 0.01) {
+  const t = ctx.currentTime + at, n = Math.ceil(ctx.sampleRate * len), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const s = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = buf; low.type = 'lowpass'; low.frequency.setValueAtTime(from, t); low.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + rise); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(low).connect(g).connect(ctx.destination); s.start(t);
+}
 const SOUNDS = {
   card: () => note(320, 0, 0.09, 0.09, 'triangle', 180),
   pick: () => note(660, 0, 0.04, 0.035, 'square'),
@@ -22,8 +28,10 @@ const SOUNDS = {
   boom: () => { note(110, 0, 0.5, 0.26, 'sawtooth', 32); },
   leave: () => [330, 294, 247].forEach((f, i) => note(f, i * 0.12, 0.18, 0.06, 'sine')),
   turn: () => { note(262, 0, 0.3, 0.06, 'sine'); note(392, 0.12, 0.35, 0.05, 'sine'); },
-  victory: () => [392, 494, 587, 784].forEach((f, i) => note(f, i * 0.14, 0.4, 0.13)),
-  defeat: () => [294, 262, 220, 165].forEach((f, i) => note(f, i * 0.2, 0.45, 0.12)),
+  victory: () => { [392, 494, 587, 784].forEach((f, i) => note(f, i * 0.13, 0.4, 0.12)); [392, 494, 587, 784].forEach((f) => note(f, 0.62, 1.5, 0.05)); [1568, 1976, 2349, 3136].forEach((f, i) => note(f, 0.7 + i * 0.09, 0.5, 0.018, 'sine')); },
+  pop: () => { rush(0, 0.32, 0.09, 2600, 300); note(190, 0, 0.16, 0.07, 'sine', 70); },                      // a firework
+  fuse: () => { rush(0, 0.62, 0.1, 200, 3200, 0.58); note(70, 0, 0.62, 0.07, 'sawtooth', 320); },           // the breath before the bang
+  defeat: () => { rush(0, 1.9, 0.5, 5200, 60); rush(0.1, 0.7, 0.2, 900, 90); note(120, 0, 1.3, 0.4, 'sine', 28); [220, 175, 147].forEach((f, i) => note(f, 0.75 + i * 0.24, 0.6, 0.07)); },
 };
 export const play = (n, ms = 0) => { if (on && ctx?.state === 'running' && SOUNDS[n]) setTimeout(SOUNDS[n], ms); };
 
