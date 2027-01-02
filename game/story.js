@@ -23,11 +23,6 @@ const PHOTO = {
   P: 'You’re at the end of the table, pointing at the camera. That’s what your hand was remembering this morning. You were telling everybody where to look.',
 };
 export const SCENES = {
-  short: { then: 0, last: 'Show me how', lines: [
-    { at: 'wall', on: [], t: 'The champion had never lost a fight. Last night, you beat them.' },
-    { at: 'gym', thing: 'belt', t: 'You woke up wearing their belt, and nobody in town can remember the fight. That includes you, Drew.' },
-    { thing: null, on: ['brie', 'anne'], who: 'brie', mood: 'glad', t: 'Your body still remembers how it moved, though. Fight Anne, and some of it might come back. I’ll help you.' },
-  ] },
   intro: { then: 0, next: 'two', last: 'Ring the bell', lines: [
     { at: 'road', on: [], t: 'On all three continents, fighters dream of beating the same person. That person is the champion, who has never lost a fight.' },
     { t: 'The champion fights in a gym in one small town. Every year, challengers travel there from all over the world, and every one of them has lost.' },
