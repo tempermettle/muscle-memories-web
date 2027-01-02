@@ -2,12 +2,12 @@
 //
 // One recording is one object, sent whole each turn, at the end, and when the page is hidden, always under the same random id.
 // So a game somebody walks away from is still there, up to the last thing they did. test/record.mjs checks that a recording plays out again to the same end.
-// It's built to go to a Firestore database that anybody can add to and only the owner can read.
-// IT IS SWITCHED OFF: DB names no project, so nothing is kept, nothing is sent and the page doesn't mention it. Turning it on is the owner's decision.
+// It goes to a Firestore database that anybody can add to and only the owner can read.
+// On since January 2027, by the owner's decision. Players see a notice with an off switch.
 import { VERSION } from './match.js';
 
 // An empty project switches recording off. The key only says which project it is. It isn't a secret: the database's own rules decide who can do what.
-export const DB = { project: '', key: '' };
+export const DB = { project: 'muscle-memories-bfa24', key: 'AIzaSyDHIozVmBM8YMHgRdAFVTuBj88qCbpIkYE' };
 // Only the real site records, and only real people: not a copy on somebody's computer, and not the checks in test/. They can set MM_DB to try it.
 const real = () => globalThis.location?.hostname === 'tempermettle.github.io' && !globalThis.navigator?.webdriver;
 const where = () => globalThis.MM_DB || (real() ? DB : { project: '' });
