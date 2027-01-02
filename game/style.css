@@ -190,3 +190,5 @@ fieldset { border: 0; padding: 0; min-width: 0; } legend { font: 400 25px var(--
 #finword { position: fixed; left: 0; right: 0; top: 36%; translate: 0 -50%; z-index: 71; pointer-events: none; text-align: center; font: italic 400 clamp(76px, 16vw, 210px)/.9 var(--serif); transition: opacity .22s; } #finword.go { opacity: 0; }
 #finword.win { color: #fff3cf; text-shadow: 0 0 28px #e3b02bcc, 0 5px 0 #6b4b0c; animation: finwin .7s both cubic-bezier(.2, 1.5, .4, 1); } @keyframes finwin { from { opacity: 0; scale: .3; rotate: -7deg; } }
 #finword.lose { color: #ffd9c2; text-shadow: 0 0 26px #ff4a1fcc, 0 5px 0 #3a0e08; animation: finlose .5s both cubic-bezier(.2, .9, .3, 1); } @keyframes finlose { from { opacity: 0; scale: 2.2; } }
+/* numbers wear the colour of whoever they belong to: your attack is blue, and what the rival blocks with is red */
+.own :is(.sum .a b, .sum .d:not(.ok) b, .hsum b:not(.ok)), .own .hit1:not(.ok) :is(b, em) { color: var(--you); } .own .sum .s b { color: var(--foe); } .own .hit1:not(.ok) { border-color: color-mix(in oklab, var(--you) 60%, #0000); }
