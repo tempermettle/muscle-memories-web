@@ -19,6 +19,7 @@ export const motion = {
   use(k) { kit = k; document.body.append(layer); this.level = k.level; os.addEventListener?.('change', () => root.classList.toggle('still', this.off)); },
   slow: 1,                                                // lessons play a little slower
   drop: null,                                             // where a dragged card was let go
+  say: (text, side) => banner(text, side),
   clear() { layer.replaceChildren(); landing.clear(); last = null; },
 };
 const k = () => (LEVELS[motion.level] || 0) * motion.slow;

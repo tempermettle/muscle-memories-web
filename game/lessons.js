@@ -12,6 +12,8 @@
 //   part   which line of the lesson's parts this belongs to
 //   pick   you tap the cards you pitch yourself, instead of having them picked for you
 //   with   the card a guided step pitches
+//   hello  opens the lesson with a welcome in the middle of the table
+//   card   holds this card up, big, so look can circle a part of it
 //   hide   ending the turn asks which card to hide in your wall
 // Reactions nobody is being taught are passed automatically. A step with react: true wants the window.
 import { Game, autopay, covers, quote, rage, linkCost } from './engine.js';
@@ -28,10 +30,10 @@ const mineHand = (x) => x.S.p[0].hand, nm = (x, i) => x.S.name[i], hd = (l) => l
 // Any attack you can pay for is a good answer.
 const canPlay = (x, i) => { const a = { do: 'play', c: i }, k = quote(x.S, 0, a, x.k); return !k.err && !!autopay(x.S, 0, a, k); };
 const attacks = (x) => mineHand(x).filter((i) => CARDS[nm(x, i)].k === 'a' && canPlay(x, i));
-const colour = (x) => { const k = quote(x.S, 0, x.u.a, x.k).pips?.[0]; return !k || k === '*' ? 'any card' : `a **${ELEMENTS[k[0]]}** card, to match the symbol`; };
+const colour = (x) => { const k = quote(x.S, 0, x.u.a, x.k).pips?.[0]; return !k || k === '*' ? 'any card' : `a **${ELEMENTS[k[0]]}** card, to match the [[${k[0]}]]`; };
 const fits = (x) => { const k = quote(x.S, 0, x.u.a, x.k).pips || []; return mineHand(x).filter((i) => i !== x.u.a.c && (x.u.pitch.includes(i) || k.some((e) => covers(x.S, [i], [e])))); };
 const freeAttack = (goal) => ({ solo: true, pick: true,
-  say: tap(goal, 'Now pay for it.', 'That’s paid for.', 'Pay for the Chain Link first.'), hint: (x) => tap(`Tap **${nm(x, attacks(x)[0])}**.`, () => `Pitch ${colour(x)}.`, 'Press the button to attack.', 'Press **Chain Link** to spend 1 Memory.')(x),
+  say: tap(goal, 'Now pay for it with a card from your hand.', 'That’s paid for. Press **Attack**.', 'Pay for the Chain Link first.'), hint: (x) => tap(`Tap **${nm(x, attacks(x)[0])}**.`, () => `Pitch ${colour(x)}.`, 'Press the button to attack.', 'Press **Chain Link** to spend 1 Memory.')(x),
   keys: (x) => pays(x) || hd(attacks(x).slice(0, 1)), allow: (x) => (x.u.mode === 'move' ? (x.linking ? ['go'] : [...hd(fits(x)), ...(x.left.length ? [] : ['go'])]) : hd(attacks(x))), test: (x) => x.pay({ do: 'play', c: attacks(x)[0] }) });
 const guard = (x, l) => l.reduce((n, i) => n + CARDS[nm(x, i)].b, 0), rest = (x) => mineHand(x).filter((i) => !x.u.blk?.includes(i));
 // Any cards that stop this much will do.
@@ -47,8 +49,10 @@ export const LESSONS = [
 { id: 'fundamental', stage: 1, name: 'Fundamentals', line: 'Attack, pay for cards and block.', by: 'brie', parts: ['How you win', 'Attack', 'Pay for a card', 'Block', 'Now you try'], done: 'You can attack, pay and block, and that’s enough to play. Next, you can learn how to attack twice in a turn.',
   you: { hero: 'drew', hand: ['Spark Strike', 'Rushing Fang', 'Scorch Cut', 'Ashen Edge', 'Hollow Fang', 'Nightfall Guard'], deck: ['Hunger', 'Long Slash', 'Ashen Edge', 'Vaulting Kick', 'Spark Strike', 'Scorch Cut'] }, turn: 1, rival: { hero: 'anne', mettle: 10, hand: ['Sidestep', 'Ripple Strike', 'Gust Strike', 'Door Kick', 'Iron Fan', 'Long Sweep'], deck: ['Current Palm', 'Tailwind', 'Long Sweep', 'Tether Hook', 'Iron Fan', 'Ripple Strike'] },
   steps: [
-    { who: 'brie', part: 0, look: theirs, say: 'This is Anne’s **Mettle**. Bring it to 0 and you win.', next: 'How?' },
-    { part: (x) => (x.u.mode === 'move' ? 2 : 1), pick: true, say: tap('By attacking. Tap **Spark Strike**.', 'It costs 1, so give up 1 other card. That’s called **pitching**. Tap **Rushing Fang**.', 'That’s paid for.'), with: 'Rushing Fang', ...play('Spark Strike') },
+    { who: 'brie', part: 0, hello: 'Welcome to Muscle Memories', say: 'Last night you beat a champion who had never lost, and nobody remembers it. Your body still remembers how it moved, though. Fight Anne, and some of it might come back.\nYour side of the table is at the bottom. Take your time. You can’t lose this one.', next: 'Show me how' },
+    { part: 0, look: theirs, say: 'This is Anne’s **Mettle**. Bring it to 0 and you win.', next: 'How?' },
+    { part: 1, card: 'Spark Strike', look: '.show .atk', say: 'By attacking, with cards like this one. The number in the red corner is its **ATK**. That’s how much damage it does, so Spark Strike does 5.', next: 'Let me try' },
+    { part: (x) => (x.u.mode === 'move' ? 2 : 1), pick: true, say: tap('Tap **Spark Strike** in your hand.', 'It costs [[1]], so give up 1 other card from your hand. That’s called **pitching**. Tap **Rushing Fang**.', 'That’s paid for. Now press **Attack**.'), with: 'Rushing Fang', ...play('Spark Strike') },
     { part: 1, look: table, say: 'It’s coming in for 5 damage. Anne will **block** with a card to stop 3 of it.', next: 'Keep going', rival: (x) => ({ blk: [x.hand('Gust Strike', 1)], tat: [] }) },
     { part: 1, say: 'That’s your attack, so end your turn. You draw back up to 6 cards.', ...endTurn },
     { auto: true, rival: foe('Door Kick', { mode: 0 }) },
@@ -63,7 +67,7 @@ export const LESSONS = [
     { part: 4, ...freeAttack((x) => `Anne has ${x.S.p[1].mettle} Mettle left. Finish it.`) },
     loses(4),
   ] },
-{ id: 'basic', stage: 2, name: 'Basics', line: 'Attack twice, react, and hide a card.', by: 'cass', parts: ['React', 'Chain Link', 'Hide a card', 'Now you try'], done: 'Now you know the moves you’ll use in every game. The advanced lessons are short, and you can take them in any order, whenever you like.',
+{ id: 'basic', stage: 2, name: 'Basics', line: 'Attack twice, react, and set a card.', by: 'cass', parts: ['React', 'Chain Link', 'Set a card', 'Now you try'], done: 'Now you know the moves you’ll use in every game. The advanced lessons are short, and you can take them in any order, whenever you like.',
   you: { hero: 'drew', mettle: 9, hand: ['Hunger', 'Nightfall Guard', 'Vaulting Kick', 'Hollow Fang', 'Scorch Cut', 'Rushing Fang'], deck: ['Clotting Guard', 'Ashen Edge', 'Long Slash', 'Heavy Slash', 'Scorch Cut', 'Ashen Edge', 'Spark Strike', 'Heavy Slash', 'Spark Strike', 'Scorch Cut', 'Ashen Edge'] }, turn: 1, first: 1, rival: { hero: 'anne', mettle: 9, hand: ['Sleeve Blade', 'Gust Strike', 'Door Kick', 'Ripple Strike', 'Current Palm', 'Long Sweep'], deck: ['Iron Fan', 'Swell', 'Tailwind', 'Long Sweep', 'Iron Fan', 'Sleeve Blade', 'Gust Strike', 'Ripple Strike'] },
   steps: [
     { auto: true, rival: (x) => foe('Sleeve Blade')(x) },
@@ -73,12 +77,12 @@ export const LESSONS = [
     { part: 1, say: tap('Your turn. Attack with **Vaulting Kick**.', '', 'You’re pitching **Hollow Fang** for it.'), with: 'Hollow Fang', ...play('Vaulting Kick') },
     { auto: true, rival: (x) => ({ blk: wall(x, 1, ['Door Kick']), tat: [] }) },
     { part: 1, look: mem, say: 'The card you pitched is in your **Memory**. When an attack gets through, you can spend 1 Memory to attack again. That’s a **Chain Link**.', next: 'Do it' },
-    { part: 1, pick: true, with: 'Rushing Fang', look: (x) => (x.linking ? '.mem.mine .mc.on' : x.u.mode === 'move' && !x.left.length ? `[data-k="hd${x.u.a.c}"]` : ''), say: tap('Tap **Scorch Cut**.', 'Now pay for Scorch Cut as usual. The flame means a **Fire** card. Tap **Rushing Fang**.', 'The arrow puts 1 Memory card on the bottom of your deck. The card you just pitched covers it.', 'Pay for the Chain Link first. It costs 1 Memory.'), ...play('Scorch Cut') },
+    { part: 1, pick: true, with: 'Rushing Fang', look: (x) => (x.linking ? '.mem.mine .mc.on' : x.u.mode === 'move' && !x.left.length ? `[data-k="hd${x.u.a.c}"]` : ''), say: tap('Tap **Scorch Cut**.', 'Now pay for Scorch Cut as usual. The [[F]] means a **Fire** card. Tap **Rushing Fang**.', 'The [[R]] arrow puts 1 Memory card on the bottom of your deck. The card you just pitched covers it.', 'Pay for the Chain Link first. It costs 1 Memory.'), ...play('Scorch Cut') },
     { auto: true, rival: (x) => ({ blk: wall(x, 2, ['Door Kick']), tat: [] }) },
-    { part: 2, hide: true, say: (x) => (x.u.mode !== 'end' ? 'You can hide 1 card in your **wall** when you end your turn. Anne can’t see what it is.' : x.u.set === null ? 'Tap **Clotting Guard**. It’s another Defence Reaction.' : 'You’ll still draw back up to 6.'), keys: (x) => (x.u.mode !== 'end' ? ['end'] : x.u.set === null ? ['hd' + x.hand('Clotting Guard')] : ['go']), test: (x) => ({ do: 'end', set: x.hand('Clotting Guard'), mag: null }) },
+    { part: 2, hide: true, say: (x) => (x.u.mode !== 'end' ? 'You can **set** 1 card in your **wall** when you end your turn. It goes face down, so Anne can’t see what it is.' : x.u.set === null ? 'Tap **Clotting Guard** in your hand. It’s another Defence Reaction.' : 'You’ll still draw back up to 6.'), keys: (x) => (x.u.mode !== 'end' ? ['end'] : x.u.set === null ? ['hd' + x.hand('Clotting Guard')] : ['go']), test: (x) => ({ do: 'end', set: x.hand('Clotting Guard'), mag: null }) },
     { auto: true, rival: (x) => foe('Door Kick', { mode: 1 })(x) },
     { part: 3, solo: true, say: (x) => (x.u.blk?.length ? 'That leaves 3, and you have something for those.' : 'Anne attacks for 6, and you can only block this one with 1 card. Pick one.'), hint: (x) => (x.u.blk?.length ? 'Press the button to block.' : 'Tap any card in your hand.'), keys: (x) => (x.u.blk?.length ? ['go'] : hd(mineHand(x).slice(0, 1))), allow: (x) => [...hd(mineHand(x)), ...(x.u.blk?.length ? ['go'] : [])], test: (x) => ({ blk: mineHand(x).slice(0, 1), tat: [] }) },
-    { part: 3, solo: true, react: true, say: (x) => (x.u.mode === 'move' ? 'It’s free.' : 'Stop the rest of it.'), hint: 'You hid a **Defence Reaction** in your wall. Tap it.', keys: (x) => (x.u.mode === 'move' ? ['go'] : ['wl0']), test: (x) => x.pay({ do: 'play', c: x.S.p[0].wall[0].id }) },
+    { part: 3, solo: true, react: true, say: (x) => (x.u.mode === 'move' ? 'It’s free.' : 'Stop the rest of it.'), hint: 'You set a **Defence Reaction** in your wall. Tap it.', keys: (x) => (x.u.mode === 'move' ? ['go'] : ['wl0']), test: (x) => x.pay({ do: 'play', c: x.S.p[0].wall[0].id }) },
     ends,
     { part: 3, ...freeAttack((x) => `Anne has ${x.S.p[1].mettle} Mettle left. Start with any attack.`) },
     { auto: true, rival: (x) => { const left = x.S.p[1].mettle; let n = 0; while (atk(x) - 3 * n >= left) n++; return { blk: wall(x, n), tat: [] }; } },
@@ -147,7 +151,7 @@ export const TIPS = [
   { id: 'rested', on: 'main', if: (S, p) => !S.p[p].stood && !S.p[p].t.linkable, at: () => '.who.me .ch', say: 'Your fighter is **rested**. An attack does that, and you can’t Chain Link after one that’s fully blocked. End your turn if nothing’s lit.' },
   { id: 'grab', by: 'grab', on: 'main', if: (S, p, can) => S.p[p].stood && inHand(S, p, 'g', can) !== undefined, at: (S, p, can) => `[data-k="hd${inHand(S, p, 'g', can)}"]`, say: 'This card is a **Grab**. It can’t be blocked, but it only works if your rival’s wall has few enough cards. The number after Grab is the limit.' },
   { id: 'dia', on: 'main', if: (S, p, can) => S.p[p].mem.some((c) => can({ do: 'mem', c })), at: (S, p, can) => `[data-k="mm${S.p[p].mem.find((c) => can({ do: 'mem', c }))}"]`, say: 'This card has a ◆ ability, and you can use it from your Memory. Point at the card to read it, or hold it on a phone.' },
-  { id: 'set', by: 'basic', on: 'end', at: () => '.side.me .wall', say: 'You can hide 1 card in your **wall** before you end your turn. You’ll draw back up, so it’s an extra card for later.' },
+  { id: 'set', by: 'basic', on: 'end', at: () => '.side.me .wall', say: 'You can set 1 card face down in your **wall** before you end your turn. You’ll draw back up, so it’s an extra card for later.' },
 ];
 
 function build(L) {
@@ -167,6 +171,7 @@ export class Lesson {
   get done() { return this.i >= this.L.steps.length; }
   get over() { return this.g.S.win !== null; }
   get talking() { return !this.busy && !!(this.step?.next || this.step?.rival); }
+  get card() { return !this.busy && !this.done ? this.step?.card : undefined; }
   get button() { return this.step?.next || 'Next'; }
   get look() { const v = this.step?.look; return (typeof v === 'function' ? v(this.x) : v) || ''; }
   get part() { const v = this.step?.part; return typeof v === 'function' ? v(this.x) : v ?? this.L.parts.length; }

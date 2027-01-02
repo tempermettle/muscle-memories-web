@@ -14,6 +14,7 @@ import { person, colour, nameOf, hand as handPic, PLACES, THINGS } from './cast.
 import { SCENES, HANDS, WOKE, frame } from './story.js';
 import { motion, before, after, shake } from './motion.js';
 import { play, setSound } from './sound.js';
+import { aim } from './aim.js';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), sheet = $('#sheet');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -136,6 +137,7 @@ const ans = () => { const u = st.u; return { ...u.a, pitch: u.pitch, rec: u.back
 const linking = () => { const u = st.u; return u.mode === 'move' && !u.q && !u.linked; };
 const funds = () => { const u = st.u; return [...G().q.mem, ...u.pitch].filter((i) => i !== u.a.c && i !== u.a.burn && !u.link.includes(i)); };
 function refill() { const u = st.u, l = funds(); u.back = u.back.filter((i) => l.includes(i)); for (const i of l.sort((a, b) => memKeep(a) - memKeep(b))) if (u.back.length < u.k.rec && !u.back.includes(i)) u.back.push(i); }
+const pitched = () => st.u.pitch.length >= (st.u.k?.pips?.length || 0);      // Recovery is paid after the pitch, never at the same time
 const unpaid = () => { const { S, p } = G(), u = st.u; if (u.pitch.length < u.k.pips.length) return `Pitch ${need(u.k.pips)}.`; return checkPay(S, p, ans(), u.k); };
 function begin(a) { const bad = whyNot(a); if (bad) { st.note = bad; draw(); return false; } st.u = { ...blank(), mode: 'move', a }; settle(); draw(); return !!st.u.mode; }
 
@@ -144,7 +146,8 @@ const minion = (S, p, w) => ({ atk: minAtk(S, p, w) });
 function slot(p, i) {
   const { S, m } = G(), w = S.p[p].wall[i], me = p === m.seat, h = phase(), u = st.u, n = w ? S.name[w.id] : null, k = (me ? 'wl' : 'rw') + i;
   const opt = h === 'move' && u.q?.opts.some((o) => o.slot === i) && (u.q.key === 'tgt' ? !me : me), pick = h === 'pick' && me && G().d.type === 'wall' && G().d.from.includes(i) && (!G().d.loose || G().d.loose(i)), tat = h === 'block' && me && w?.tat;
-  if (!w) return `<div class="slot ${me ? 'mine' : ''}" data-say="An empty spot in ${me ? 'your' : 'their'} wall. ${me ? 'You can hide a card here at the end of your turn, and play it later.' : 'Cards here can be played later, and they protect against Grabs.'}" data-drop="${me ? 'wall' : ''}" ${me ? `data-slot="${i}"` : ''}><span>${me && h === 'end' ? 'Set here' : ''}</span></div>`;
+  if (!w && me && h === 'end' && u.set !== null && i === free(S, p)[0]) return `<button class="slot mine lit sethere" data-drop="wall" data-slot="${i}" data-a="go" data-k="setw" aria-label="Set ${esc(S.name[u.set])} in your wall and end your turn"><span>Set it and end turn</span></button>`;
+  if (!w) return `<div class="slot ${me ? 'mine' : ''}" data-say="An empty spot in ${me ? 'your' : 'their'} wall. ${me ? 'You can set a card face down in it at the end of your turn, and play it later.' : 'Cards here can be played later, and they protect against Grabs.'}" data-drop="${me ? 'wall' : ''}" ${me ? `data-slot="${i}"` : ''}><span></span></div>`;
   const rx = h === 'block' && me && isWallCard(w) && canRx(w.id), can = opt || pick || tat || rx || (me && ['main', 'react', 'block'].includes(h) && isWallCard(w) && !whyNot({ do: 'play', c: w.id })) || (me && h === 'main' && w.min && !whyNot({ do: 'hero', a: 'bite', at: i })), on = u.tat?.includes(i) || (rx && u.rx.includes(w.id)) || (pick && u.v.includes(i)) || (u.a?.do === 'play' && u.a.c === w.id) || (opt && u.multi?.includes(i));
   const see = me || w.up, tags = [w.min ? `<em class="life" aria-label="${3 - w.crumbs} life left">${'●'.repeat(3 - w.crumbs)}${'○'.repeat(w.crumbs)}</em>` : '', w.tat ? '<em>Tatami</em>' : '', w.side ? '<em>Next turn</em>' : '', w.min && w.rest ? '<em>Resting</em>' : '', me && !w.up ? '<em>Set</em>' : '', on ? `<em class="on">${tat ? 'Blocking' : rx ? 'React' : 'This one'}</em>` : ''].join('');
   return `<button class="slot full ${me ? 'mine' : ''} ${can ? 'lit' : ''} ${on ? 'on' : ''} ${w.rest || w.side ? 'rest' : ''}" data-m="k:${w.id}" data-a="slot:${p}:${i}" data-k="${k}" ${w.min && !me ? `data-drop="minion" data-slot="${i}"` : ''} ${see ? `data-card="${esc(n)}"` : ''} aria-label="${see ? esc(n) : 'A face-down card'}${w.min ? `, minion, ${minAtk(S, p, w)} ATK, ${3 - w.crumbs} life` : ''}">${see ? face(n, w.min ? minion(S, p, w) : {}) : back}<span class="tags">${tags}</span></button>`;
@@ -152,11 +155,11 @@ function slot(p, i) {
 function memory(p) {
   const { S, m } = G(), q = S.p[p], me = p === m.seat, h = phase(), u = st.u, d = G().d;
   const l = q.mem.map((id) => {
-    const n = S.name[id], pay = h === 'move' && !u.q && me && (linking() || u.k.rec) && u.a.c !== id && u.a.burn !== id && !(u.linked && u.link.includes(id)), gone = h === 'move' && !u.q && me && u.linked && u.link.includes(id), opt = h === 'move' && u.q?.opts.some((o) => o.id === id), pick = h === 'pick' && ((d.type === 'mem' && me) || (d.type === 'theirmem' && !me)) && d.from.includes(id), mag = h === 'end' && me && canMag(), use = me && ['main', 'react', 'block'].includes(h) && MEMORY[n] && !whyNot({ do: 'mem', c: id });
+    const n = S.name[id], pay = h === 'move' && !u.q && me && (linking() || (u.k.rec && pitched())) && u.a.c !== id && u.a.burn !== id && !(u.linked && u.link.includes(id)), gone = h === 'move' && !u.q && me && u.linked && u.link.includes(id), opt = h === 'move' && u.q?.opts.some((o) => o.id === id), pick = h === 'pick' && ((d.type === 'mem' && me) || (d.type === 'theirmem' && !me)) && d.from.includes(id), mag = h === 'end' && me && canMag(), use = me && ['main', 'react', 'block'].includes(h) && MEMORY[n] && !whyNot({ do: 'mem', c: id });
     const on = (pay && (linking() ? u.link : u.back).includes(id)) || (pick && u.v.includes(id)) || u.mag === id || (h === 'move' && u.a.do === 'mem' && u.a.c === id), stat = /◆ Static/.test(C[n].t);
     return `<button class="mc ${pay || opt || pick || mag || use ? 'lit' : ''} ${on ? 'on' : ''} ${gone ? 'gone' : ''}" data-m="k:${id}" data-a="memo:${p}:${id}" data-k="mm${id}" data-card="${esc(n)}" aria-label="${esc(n)}, in Memory">${face(n)}${C[n].t.includes('◆') ? `<img class="dia ${stat ? 'st' : ''}" src="${SY.b}" alt="">` : ''}${on || gone ? `<span class="tags"><em class="${gone ? '' : 'on'}">${gone ? 'Spent' : pay ? (linking() ? 'Link' : 'Pay') : 'This one'}</em></span>` : ''}<i class="hit"></i></button>`;
   }).join('');
-  return `<div class="mem ${me ? 'mine' : ''}" data-m="z:${p}:mem" style="--n:${Math.max(2, q.mem.length)}" aria-label="${me ? 'Your' : 'Their'} Memory, ${plural(q.mem.length, 'card')}"><span class="zl" data-say="Memory. Cards ${me ? 'you' : 'they'} pitch land here, and ${me ? 'you' : 'they'} spend them on Chain Links, Recovery and supers. Spent cards go to the bottom of the deck.">Memory <b data-m="mn:${p}" data-n="${q.mem.length}">${q.mem.length}</b></span><div>${l || `<span class="none">${me ? 'Cards you pitch land here' : ''}</span>`}</div></div>`;
+  return `<div class="mem ${me ? 'mine' : ''}" data-m="z:${p}:mem" style="--n:${Math.max(2, q.mem.length)}" aria-label="${me ? 'Your' : 'Their'} Memory, ${plural(q.mem.length, 'card')}"><span class="zl" data-say="Memory. Cards ${me ? 'you' : 'they'} pitch land here, and ${me ? 'you' : 'they'} spend them on Chain Links, Recovery and supers. Spent cards go to the bottom of the deck.">Memory <b data-m="mn:${p}" data-n="${q.mem.length}">${q.mem.length}</b></span><div>${l || `<span class="none">${me ? 'Cards you pitch go to your Memory' : ''}</span>`}</div></div>`;
 }
 function front(p) {                              // bombs in front of a wall, and a staff in play
   const { S, m } = G(), q = S.p[p], h = phase(), d = G().d;
@@ -171,7 +174,8 @@ function chips(p) {
   if (rage(S, p)) l.push(['Blood Rage', 'hot', KNOW.rage]); if (q.hero === 'ari') l.push(q.blade ? ['Blade', 'good', KNOW.blade] : ['No blade', 'down', KNOW.blade]); if (q.tether) l.push(['Tethered', 'cold', KNOW.tether]); if (q.magnet) l.push(['Magnetized', 'cold', KNOW.magnet]); if (q.dark) l.push(['Blackout', 'hot', KNOW.dark]); if (q.t.noStand) l.push(['Can’t stand', 'hot']);
   return l.map(([t, c, h]) => `<em class="${c}" ${h ? `data-say="${esc(h)}"` : ''}>${t}</em>`).join('');
 }
-const portrait = (p) => { const { S, m } = G(), q = S.p[p], me = p === m.seat, pc = Math.max(0, Math.min(1, q.mettle / METTLE)); return `<button class="pt" data-m="pt:${p}" data-a="hero:${p}" data-k="pt${p}" ${me ? '' : 'data-drop="play"'} style="--pc:${pc * 100}%;--mc:color-mix(in oklab, #4d8a3a ${pc * 100}%, #c8402f)" aria-label="${esc(HEROES[q.hero].n)}. What can ${me ? 'you' : 'they'} do?"><span>${crest(q.hero)}</span></button>`; };
+const asksWho = () => phase() === 'move' && st.u.q?.key === 'tgt' && st.u.q.opts.some((o) => o.v === null);      // your attack can go at the fighter or a minion
+const portrait = (p) => { const { S, m } = G(), q = S.p[p], me = p === m.seat, pc = Math.max(0, Math.min(1, q.mettle / METTLE)), aimed = !me && asksWho(); return `<button class="pt ${me ? 'me' : 'rv'} ${aimed ? 'lit' : ''}" data-m="pt:${p}" data-a="hero:${p}" data-k="pt${p}" ${me ? '' : 'data-drop="play"'} style="--pc:${pc * 100}%" aria-label="${aimed ? `Attack ${esc(HEROES[q.hero].n)}` : `${esc(HEROES[q.hero].n)}. What can ${me ? 'you' : 'they'} do?`}"><span>${crest(q.hero)}</span></button>`; };
 // The left column: how each fighter is doing, yours at the bottom and theirs at the top.
 function who(p) {
   const { S, m } = G(), q = S.p[p], me = p === m.seat, l = first(q.hero), sub = me ? 'You' : st.kind === 'bot' ? q.name : st.kind === 'lesson' ? 'Rival' : q.name === l ? '' : q.name;
@@ -200,7 +204,7 @@ function exchange() {
   const { S, m, p } = G(), A = S.at, X = A || S.ac, h = phase(), u = st.u; if (!X || (X.kind === 'end' && !X.stack.length)) return idle();
   const foe = X.by !== p, nm = (q) => (q === p ? 'You' : first(S.p[q].hero)), pic = (n, id, cls = '') => `<span class="${cls === 'main' && !small() ? 'xm' : 'xc'} ${cls}" data-m="${id !== null && id !== undefined ? 'k:' + id : 'x'}" ${C[n] ? `data-card="${esc(n)}" tabindex="0"` : ''}>${C[n] ? face(n) : `<span class="cf sup"><b>${esc(n)}</b><small>${X.kind === 'super' || X.src === 'super' ? 'Super' : 'Hero'}</small></span>`}</span>`;
   const st2 = X.stack.map((x) => `<li class="${x.out ? 'out' : ''}" data-m="${x.id !== null ? 'k:' + x.id : ''}" ${C[x.name] ? `data-card="${esc(x.name)}" tabindex="0"` : ''}>${C[x.name] ? art(x.name) : ''}<span><b>${esc(x.name)}</b><small>${nm(x.by)}${x.block ? `, blocks ${x.block}` : ''}${x.pick === 'wall' ? ', sets a card' : x.pick !== undefined ? `, counters ${esc(x.pick === -1 ? X.name : X.stack[x.pick].name)}` : ''}</small></span></li>`).join('');
-  if (!A) return `<div class="ex act">${pic(X.name, X.id, 'main')}<div class="info">${X.kind === 'end' ? '' : `<p class="by ${foe ? 'hot' : ''}">${nm(X.by)} played this</p>`}<h3>${esc(X.name)}</h3><p>${X.kind === 'end' ? '' : foe ? 'You can answer it, or let it happen.' : `${nm(1 - X.by)} can answer it.`}</p>${st2 ? `<ol class="stk">${st2}</ol>` : ''}</div></div>`;
+  if (!A) return `<div class="ex act ${foe ? 'foe' : 'own'}">${pic(X.name, X.id, 'main')}<div class="info">${X.kind === 'end' ? '' : `<p class="by ${foe ? 'hot' : ''}">${nm(X.by)} played this</p>`}<h3>${esc(X.name)}</h3><p>${X.kind === 'end' ? '' : foe ? 'You can answer it, or let it happen.' : `${nm(1 - X.by)} can answer it.`}</p>${st2 ? `<ol class="stk">${st2}</ol>` : ''}</div></div>`;
   const T = sofar(), multi = T.atk.length > 1;
   const tgt = A.tgt ? S.name[A.tgt.id] : A.by === p ? first(S.p[1 - p].hero) : 'you', blocks = A.blk.length + A.tat.length, crush = A.gc !== null && !A.tgt ? `<em class="hot">Guard Crush ${A.gc}</em>` : '';
   return `<div class="ex ${foe ? 'foe' : 'own'} ${multi ? 'mh' : ''}">${pic(A.name, A.id, 'main')}<div class="info"><p class="by ${foe ? 'hot' : ''}">${foe ? `${nm(X.by)} ${A.src === 'bomb' ? 'has a bomb going off' : 'is attacking you'}` : 'You’re attacking'}</p><h3>${esc(A.name)}${A.src === 'minion' ? '<small>Minion</small>' : A.src === 'bomb' ? '<small>Bomb</small>' : ''}</h3>
@@ -220,8 +224,9 @@ function howMulti(T) {
 }
 function idle() {
   const { S, m, p } = G(), h = phase(), e = st.last;
-  const t = h === 'main' || h === 'move' || h === 'end' ? 'Drag a card here to play it' : S.who === p ? '' : `${first(S.p[1 - p].hero)}’s turn`;
-  return `<div class="ex empty">${e ? `<p class="lastr">${e}</p>` : ''}<p>${t}</p></div>`; void m;
+  if (h === 'move' && !st.u.q && !linking() && !unpaid()) { const a = st.u.a, c = a.do === 'play' && card(S, a.c); return `<button class="ex playhere" data-a="go" data-k="mid">${c ? (c.k === 'a' ? 'Attack with' : 'Play') : 'Use'} ${esc(a.do === 'hero' ? power(S, p, a.a).n : S.name[a.c])}</button>`; }
+  const t = h === 'main' ? 'Tap a lit card in your hand to play it' : h === 'move' || h === 'end' ? '' : S.who === p ? '' : `${first(S.p[1 - p].hero)}’s turn`;
+  return `<div class="ex empty">${e ? `<p class="lastr">${e}</p>` : ''}${t ? `<p>${t}</p>` : ''}</div>`; void m;
 }
 function tableView() {
   const { S, m, p } = G(), o = 1 - p, r = S.p[o];
@@ -242,7 +247,7 @@ const parts = () => `<ol class="parts">${st.match.L.parts.map((t, i) => `<li cla
 const logs = () => { const S = G().S; let t = -1; return S.log.slice(-90).map((l, i, a) => { const hd = l.turn !== t ? `<h4>Turn ${l.turn}, ${l.who === st.match.seat ? 'you' : first(S.p[l.who].hero)}</h4>` : ''; t = l.turn; return `${hd}<p data-i="${S.log.length - a.length + i}" class="${l.p === st.match.seat ? 'me' : 'rv'} ${S.log.length - a.length + i >= (st.logged ?? 0) ? 'new' : ''}">${named(tell(l))}</p>`; }).join(''); };
 
 // ---------- the panel: what you can do, in words
-const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[\[(.)\]\]/g, (_, e) => (e === 'R' ? rec(20) : /\d/.test(e) ? num(Number(e), 20) : el(e, 20)));
 const tint = (id) => `--s:${colour(id)[0]};--l:${colour(id)[1]}`;
 const quoted = (id, t) => `<div class="quote" style="${tint(id)}"><span class="mug">${person(id, 'glad', { small: true })}</span><p><b>${nameOf(id)}</b>${esc(t)}</p></div>`;
 function panel() {
@@ -252,13 +257,15 @@ function panel() {
 // Words on the table, beside the thing they're about: every step of a lesson, and tips the first time something comes up in a real game.
 let said = '', saidN = 0;
 const tipBox = (say, b, who) => { if (said !== say) { said = say; saidN++; } return `<div class="tip" data-k="tip${saidN}" role="status"><i></i>${who ? `<span class="mug" style="${tint(who)}">${person(who, 'calm', { small: true })}</span>` : ''}<p>${rich(say)}</p>${b}</div>`; };
+// A lesson opens on the table, with a welcome in the middle of it.
+const hello = (m) => `<div class="tip hello" role="status"><h2>${esc(m.step.hello)}</h2>${m.say.split('\n').map((t) => `<p>${rich(t)}</p>`).join('')}${btn(m.button, 'next', { cls: 'main' })}</div>`;
 function goLabel() {
   const h = phase(), u = st.u; if (h === 'block') { const T = sofar(), n = u.blk.length; return n ? (T.dmg ? `Block, take ${T.dmg}` : 'Block it all') : 'Don’t block'; }
-  if (h === 'pick') return `Go with ${u.v.length === 1 ? 'this' : 'these ' + u.v.length}`; if (h === 'end') return 'Hide it and end turn'; if (linking()) return 'Chain Link'; const c = u.a?.do === 'play' ? card(G().S, u.a.c) : null; return c?.k === 'a' ? 'Attack' : c && u.a.do === 'play' ? 'Play it' : 'Use it';
+  if (h === 'pick') return `Go with ${u.v.length === 1 ? 'this' : 'these ' + u.v.length}`; if (h === 'end') return 'Set it and end turn'; if (linking()) return 'Chain Link'; const c = u.a?.do === 'play' ? card(G().S, u.a.c) : null; return c?.k === 'a' ? 'Attack' : c && u.a.do === 'play' ? 'Play it' : 'Use it';
 }
 function tip() {
   const m = st.match; st.tip = null; if (m.stuck || !sheet.hidden && sheet.dataset.kind === 'over') return '';
-  if (st.kind === 'lesson') { if (m.done || m.busy || !m.step) return ''; const l = m.allow, k = l.includes('go') ? 'go' : m.keys[0]; return tipBox(m.say, m.talking ? btn(m.button, 'next', { cls: 'main' }) : k === 'go' ? btn(goLabel(), 'go', { cls: 'main', k: 'go' }) : k === 'end' ? btn('End turn', 'end', { cls: 'main', k: 'end' }) : '', m.who); }
+  if (st.kind === 'lesson') { if (m.done || m.busy || !m.step) return ''; if (m.step.hello) return hello(m); const l = m.allow, k = l.includes('go') ? 'go' : m.keys[0]; return (m.card ? `<div class="show">${face(m.card, { cls: 'bigf' })}</div>` : '') + tipBox(m.say, m.talking ? btn(m.button, 'next', { cls: 'main' }) : k === 'go' ? btn(goLabel(), 'go', { cls: 'main', k: 'go' }) : k === 'end' ? btn('End turn', 'end', { cls: 'main', k: 'end' }) : '', m.who); }
   if (st.kind !== 'bot' || m.over || !taught().includes('fundamental') || alarm()) return ''; const h = phase(), { S, p, q } = G(); if (st.u.mode && h !== 'end' || h === 'wait' || st.none) return '';
   const seen = store.get('tips', []), can = (a) => !whyNot(a), sup = h === 'main' && POWERS[q.hero].find((x) => x.sup && can({ do: 'hero', a: x.a }))?.a; if (st.tipped === S.n) return '';
   const t = TIPS.find((x) => x.on === h && !seen.includes(x.id) && !(x.by && taught().includes(x.by)) && (!x.if || x.if(S, p, can, sup))); if (!t) return '';
@@ -267,13 +274,13 @@ function tip() {
 const sawTip = () => { if (st.tip) { store.set('tips', [...new Set([...store.get('tips', []), st.tip.id])]); st.tipped = G().S.n; } };
 // Beside the thing, never on it: tries each side and keeps the one that covers least.
 function placeTip() {
-  const e = $('.tip', app); if (!e) return; const m = st.match, all = (s) => (s ? [...app.querySelectorAll(s)] : []).filter((x) => x.offsetWidth);
+  const e = $('.tip', app); if (!e || e.classList.contains('hello')) return; const m = st.match, all = (s) => (s ? [...app.querySelectorAll(s)] : []).filter((x) => x.offsetWidth);
   const lit = all('.glow').filter((x) => !e.contains(x)), about = all(st.tip ? st.tip.at : m.look), on = about.length ? about : lit; if (st.kind === 'lesson') about.forEach((x) => x.classList.add('seen'));
   if (!on.length) { const c = all(phase() === 'block' ? '.mid .ex' : '.hand .on, .hand')[0]; if (c) on.push(c); }
   const vis = (x) => { const r = x.getBoundingClientRect(), n = x.matches('.card') && x.nextElementSibling; return n ? { left: r.left, right: Math.min(r.right, n.getBoundingClientRect().left + 14), top: r.top, bottom: r.bottom } : r; };
   const box = (l) => l.map(vis).reduce((a, r) => ({ l: Math.min(a.l, r.left), t: Math.min(a.t, r.top), r: Math.max(a.r, r.right), b: Math.max(a.b, r.bottom) }), { l: 1e5, t: 1e5, r: -1e5, b: -1e5 });
   const w = e.offsetWidth, h = e.offsetHeight, W = innerWidth, H = innerHeight, u = box(on), cx = (u.l + u.r) / 2, cy = (u.t + u.b) / 2, gap = 18, keep = (v, n, max) => Math.max(8, Math.min(max - n - 8, v));
-  const hard = [...on, ...lit, ...all('.hand .lit')].map(vis), soft = all('.hand .card.on, .mid .ex:not(.empty), .do .b, .who .mt').map(vis), over = (x, y, r) => Math.max(0, Math.min(x + w, r.right) - Math.max(x, r.left)) * Math.max(0, Math.min(y + h, r.bottom) - Math.max(y, r.top));
+  const hard = [...on, ...lit, ...all('.hand .lit'), ...all('.show, .hand .card.on')].map(vis), soft = all('.mid .ex:not(.empty), .do .b, .who .mt').map(vis), over = (x, y, r) => Math.max(0, Math.min(x + w, r.right) - Math.max(x, r.left)) * Math.max(0, Math.min(y + h, r.bottom) - Math.max(y, r.top));
   const tries = [['up', cx - w / 2, u.t - h - gap], ['down', cx - w / 2, u.b + gap], ['left', u.l - w - gap, cy - h / 2], ['right', u.r + gap, cy - h / 2]]; for (const s of [-1, 1]) tries.push(['up', cx - w / 2 + s * w * 0.42, u.t - h - gap], ['down', cx - w / 2 + s * w * 0.42, u.b + gap]);
   const at = tries.map(([s, x, y]) => { x = keep(x, w, W); y = keep(y, h, H); return { s, x, y, bad: hard.reduce((a, r) => a + over(x, y, r), 0) * 10 + soft.reduce((a, r) => a + over(x, y, r), 0) }; }).sort((a, b) => a.bad - b.bad)[0];
   const n = $('i', e), side = at.s === 'left' || at.s === 'right'; e.dataset.side = at.s; Object.assign(e.style, { left: at.x + 'px', top: at.y + 'px' });
@@ -330,7 +337,7 @@ function movePanel() {
   const k = u.k, more = k.pips.length || k.rec;
   if (linking()) return h2('Chain Link') + note() + `<p>Your fighter is rested. Spend ${k.link} Memory to stand up and go again with <b>${esc(n)}</b>.</p>` + (more ? `<p class="dim">You’ll pay for ${esc(n)} next.</p>` : '') + `<div class="cps">${q.mem.filter((i) => i !== a.c && i !== a.burn).map((i) => chip(i, u.link.includes(i), 'payb:' + i)).join('')}</div>` + btn((u.link.length < k.link ? 'Pick a Memory card' : 'Chain Link') + '<kbd>Space</kbd>', 'go', { cls: 'main', off: u.link.length < k.link }) + bk;
   const bad = unpaid(), kinds = { a: 'Attack', b: 'Throw it', m: 'Play it' }, tot = k.rec;
-  return h2(esc(n)) + (k.link ? '<p class="done">Chain Link paid. Now pay for the card.</p>' : '') + (c ? `<div class="mt1">${small() ? text(n) : ''}</div>` : `<p>${esc(power(S, p, a.a).t)}</p>`) + note() + (k.pips.length ? `<p class="pay"><b>Pitch</b> ${cost(k.pips, 18)} ${u.pitch.map((i) => `<span class="cn" data-card="${esc(S.name[i])}">${esc(S.name[i])}</span>`).join(', ')}</p>` : '') + (k.link === 0 ? '<p class="pay">This Chain Links for free.</p>' : '') + (tot ? `<p class="pay"><b>Recovery ${k.rec}</b> ${tot === 1 ? 'This card goes' : 'These go'} to the bottom of your deck.</p><div class="cps">${funds().map((i) => chip(i, u.back.includes(i), 'payb:' + i)).join('')}</div>` : '')
+  return h2(esc(n)) + (k.link ? '<p class="done">Chain Link paid. Now pay for the card.</p>' : '') + (c ? `<div class="mt1">${small() ? text(n) : ''}</div>` : `<p>${esc(power(S, p, a.a).t)}</p>`) + note() + (k.pips.length ? `<p class="pay"><b>Pitch</b> ${cost(k.pips, 18)} ${u.pitch.map((i) => `<span class="cn" data-card="${esc(S.name[i])}">${esc(S.name[i])}</span>`).join(', ')}</p>` : '') + (k.link === 0 ? '<p class="pay">This Chain Links for free.</p>' : '') + (tot && !pitched() ? `<p class="pay dim">After that, Recovery ${k.rec}.</p>` : tot ? `<p class="pay"><b>Recovery ${k.rec}</b> ${rec(18)} ${tot === 1 ? 'This card goes' : 'These go'} to the bottom of your deck.</p><div class="cps">${funds().map((i) => chip(i, u.back.includes(i), 'payb:' + i)).join('')}</div>` : '')
     + (!k.pips.length && !tot && k.link === null ? '<p class="pay">It’s free.</p>' : '') + btn(bad ? esc(bad) : c ? (a.do === 'mem' ? 'Use it' : kinds[c.k] || 'Play it') + '<kbd>Space</kbd>' : 'Do it<kbd>Space</kbd>', 'go', { cls: 'main', off: !!bad }) + bk;
 }
 function pickPanel(d) {
@@ -345,7 +352,7 @@ const picker = (a, cur, leg) => `<fieldset class="heroes"><legend>${leg}</legend
 const taught = () => store.get('lessons', []);
 // ---------- the story, one line at a time
 // Once you've had a lesson, the story runs straight past it.
-const reading = () => { const s = SCENES[st.story.id]; return s.then === 'home' || (st.story.id !== 'short' && taught().includes(LESSONS[s.then].id)); };
+const reading = () => { const s = SCENES[st.story.id]; return s.then === 'home' || (taught().includes(LESSONS[s.then].id)); };
 const hands = () => { const h = store.get('hands', 'F'); return HANDS[h] ? h : 'F'; };
 function storyView() {
   const { id, i } = st.story, f = frame(id, i, hands()), was = i ? frame(id, i - 1, hands()) : { on: [] };
@@ -361,7 +368,7 @@ const views = {
     const s = store.get('match', null), done = taught(), nx = LESSONS.findIndex((l) => !done.includes(l.id));
     return `<div class="home"><header class="open"><div class="sky" aria-hidden="true">${PLACES.gym()}</div><div class="gang" aria-hidden="true">${['brie', 'drew', 'anne'].map((k) => `<span>${person(k, k === 'brie' ? 'glad' : 'calm')}</span>`).join('')}</div>
       <div class="pitch"><h1>Muscle Memories</h1><p class="lead">Last night you beat a champion who had never lost. This morning nobody remembers it, not even you.</p><p class="q">${s ? 'Your duel is right where you left it.' : nx === 0 ? 'It’s a card game for two. New here? Learn the basics first.' : 'It’s a card game for two.'}</p>
-      <div class="cta">${s ? btn('Back to your duel', 'resume', { cls: 'main big' }) : ''}${btn('Learn the basics', 'story:short', { k: 'learnplay', cls: nx === 0 && !s ? 'main big' : 'big' })}${btn('Play a rival', 'practice', { cls: nx !== 0 && !s ? 'main big' : 'big' })}${btn('Play a person', 'online', { cls: 'big' })}</div></div></header>
+      <div class="cta">${s ? btn('Back to your duel', 'resume', { cls: 'main big' }) : ''}${btn('Learn the basics', 'lesson:0', { k: 'learnplay', cls: nx === 0 && !s ? 'main big' : 'big' })}${btn('Play a rival', 'practice', { cls: nx !== 0 && !s ? 'main big' : 'big' })}${btn('Play a person', 'online', { cls: 'big' })}</div></div></header>
       <nav class="more">${btn('How to play', 'help')}${btn('Cards and decks', 'build')}${btn('Read the full story', 'story:intro')}</nav>
       <section class="roster"><h2>Fighters</h2><div>${HK.map((h) => btn(`${crest(h)}<b>${esc(HEROES[h].n)}</b><small>${HEROES[h].cls}</small><span class="els">${[...HEROES[h].el].map((e) => el(e, 18)).join('')}</span>`, 'meet:' + h, { cls: 'fig' })).join('')}</div></section>
       ${done.length ? `<p class="less">Lessons: ${LESSONS.map((l, i) => `<button class="lk" data-a="lesson:${i}" data-k="ls${i}">${esc(l.name)}${done.includes(l.id) ? ', done' : ''}</button>`).join(' ')}</p>` : ''}<p class="fine">Rules ${VERSION.split('.')[0]}${SITE ? '. <a href="classic/">Memento and Nostalgia, in the older version</a>' : ''}</p></div>`;
@@ -403,7 +410,7 @@ function advice(S, me) {
   const say = rage >= 6 ? `Blood Rage cost you ${rage} Mettle. Before you end a turn, spend Memory until you have 3 cards or fewer there.`
     : openN > 1 && open >= taken / 2 ? `${plural(openN, 'hit')} got through without a blocker, for ${open} damage. You draw back up every turn, so block with the cards you don’t need.`
     : atks < turns * 1.2 && !links ? 'You never used Chain Link. When an attack gets through, spend 1 Memory to attack again in the same turn.'
-    : sets < turns / 3 ? 'Before you end your turn, hide a card in your wall. You draw back up afterwards, so it’s an extra card every turn.'
+    : sets < turns / 3 ? 'Before you end your turn, set a card in your wall. You draw back up afterwards, so it’s an extra card every turn.'
     : top && top.d >= 6 ? `${top.n} hit you for ${top.d}. Keep a Defence Reaction for attacks like that. You play it after you block.`
     : `You landed ${plural(mine, 'attack')}. Look for attacks with Guard Crush, because ${rv} can’t block those with many cards.`; void foe;
   return `<div class="advice"><p>${rv} did ${taken} damage to you.</p><p><b>Try this next time</b></p><p>${esc(say)}</p></div>`;
@@ -417,6 +424,31 @@ function overSheet() {
   const { m, S, r } = G(), won = S.win === m.seat, rv = first(r.hero), W = RIVALS[st.who], up = st.kind === 'bot' && won && st.up;
   return `<div class="over">${crest(S.p[S.win].hero, 'lg')}<h1>${won ? 'You win' : `${esc(rv)} wins`}</h1><p>${S.how === 'concede' ? (won ? `${esc(r.name)} left the table.` : 'You gave this one up.') : `K.O. on turn ${S.turn}, with ${Math.max(0, S.p[S.win].mettle)} Mettle left.`}</p>${st.kind === 'bot' && !won && S.how !== 'concede' ? advice(S, m.seat) : ''}${up ? `<p class="moveup"><b>You’ve beaten ${RIVALS[up].n} twice.</b> Next up is ${W.n}, on ${W.level}. You can change that whenever you like.</p>` : st.kind === 'bot' && won && NEXT[st.who] && st.foe === st.who ? `<p class="dim">Beat ${W.n} once more and you’ll move up to ${RIVALS[NEXT[st.who]].level}.</p>` : ''}${st.kind === 'bot' ? '' : `<p class="dim">${m.checked === null ? 'Waiting for their deck so we can check it.' : m.checked === '' ? 'Both decks opened and checked. Every card was real.' : `Their deck didn’t check out. ${esc(m.checked)}`}</p>`}<div class="bb">${st.kind === 'bot' ? btn(up ? `Play ${W.n}` : 'Play again', 'again', { cls: 'main big' }) + btn('Change fighters', 'practice', { cls: 'big' }) : btn('Another game', 'online', { cls: 'main big' })}${st.kind === 'bot' && st.marks.length ? btn('Undo my last move', 'undo', { cls: 'big' }) : ''}${btn('Look at the table', 'close', { cls: 'big' })}${btn('Back to the start', 'home', { cls: 'big' })}</div></div>`;
 }
+
+// What the magic line joins right now (aim.js): the card or fighter you picked, and what on the table you could pick next. Never a button in the panel.
+const LINE = { F: ['#FF9A6B', '#B5341F'], E: ['#A3DB82', '#39742A'], A: ['#C9D9E8', '#56636F'], W: ['#82BBFF', '#245C9C'], V: ['#B7A2FF', '#4B3A86'], P: ['#DDA2FF', '#6B3AA6'], '': ['#F0CF8A', '#8A6114'] };
+const dark = () => parseInt(getComputedStyle(document.body).color.match(/\d+/)[0], 10) > 128;      // light words mean a dark table
+function aiming() {
+  const d = st.match?.g?.d; if (st.view !== 'table' || !d || !mine() || G().S.win !== null) return null;
+  const { S, p, q } = G(), u = st.u, h = phase(), at = (k) => `#app [data-k="${k}"]`, night = dark();
+  const where = (id) => { const i = q.wall.findIndex((w) => w?.id === id); return at(q.hand.includes(id) ? 'hd' + id : i >= 0 ? 'wl' + i : 'mm' + id); };
+  const line = (from, to, n, done, step = '') => ({ key: [S.n, h, step, from].join('|'), from: [from], to, done, light: !night, tint: LINE[C[n]?.e[0] || ''][night ? 0 : 1] });
+  if (h === 'end') return u.set === null ? null : line(where(u.set), '.sethere', S.name[u.set]);
+  if (h === 'move') {
+    const a = u.a, from = a.do !== 'hero' ? where(a.c) : a.a === 'bite' && a.at !== undefined ? at('wl' + a.at) : at('pt' + p), n = a.do === 'hero' ? '' : S.name[a.c];
+    if (u.q) return u.q.opts.some((o) => o.slot !== undefined || o.id !== undefined || u.q.key === 'b') ? line(from, '.slot.lit,.pt.lit,.bomb.lit,.mc.lit:not(.on),.hand .card.lit:not(.on)', n, '', u.q.key) : null;
+    if (linking()) return u.link.length < u.k.link ? line(from, '.mem.mine .mc.lit:not(.on)', n, '', 'link') : line(from, '', n, at('mm' + u.link.at(-1)), 'link');
+    if (!pitched()) return line(from, '.hand .card.lit:not(.on)', n, '', 'pitch');
+    if (u.back.length < u.k.rec) return line(from, '.mem.mine .mc.lit:not(.on)', n, '', 'rec');
+    return S.at || S.ac ? line(from, '', n, '.mid .main', 'go') : line(from, '.playhere', n, '', 'go');
+  }
+  if (h === 'pick' && ['hand', 'any', 'wall', 'mem', 'theirmem', 'bomb'].includes(d.type) && u.v.length < d.max) {      // a card that asks you to choose something on the table
+    const n = esc(d.why), from = [`.mid [data-card="${n}"]`, `.side.me [data-card="${n}"]`, at('pt' + p)].find((x) => [...document.querySelectorAll(x)].some((e) => e.offsetWidth)); return from ? line(from, '.slot.lit:not(.on),.bomb.lit,.mc.lit:not(.on),.hand .card.lit:not(.on)', d.why) : null;
+  }
+  return null;
+}
+// Called after every draw. If the game moved on, or the same card has another step to go, the choice was made. If not, you changed your mind.
+function aimLine() { const n = st.match?.g?.S.n, s = aiming(); aim.set(s, s || n !== st.aimed ? 'hit' : ''); st.aimed = n; }
 
 // ---------- drawing
 let holding = false, drag = null;
@@ -446,9 +478,9 @@ function draw() {
   if (id && $('#' + id) && /name|code/.test(id)) { const e = $('#' + id); e.focus({ preventScroll: true }); try { e.setSelectionRange(sel, sel); } catch { /* not a text field */ } } else if (k) (app.querySelector(`[data-k="${CSS.escape(k)}"]`) || $('.tip .b.main') || $('.do .b.main'))?.focus?.({ preventScroll: true });
   if ((st.kind === 'lesson' ? m?.done : m?.over) && st.view === 'table' && !st.over) { st.over = true; setTimeout(() => st.over && open(overSheet, 'over'), st.kind === 'lesson' ? 900 : motion.off ? 900 : motion.left + 1500); }
   else if (sheet.dataset.kind === 'over' && !sheet.hidden) sheet.firstElementChild.innerHTML = overSheet();
-  fit(); paintPeek(); after(app, was, { S: st.view === 'table' ? m?.g?.S : null, me: m?.seat, d: m?.g?.d });
+  fit(); paintPeek(); after(app, was, { S: st.view === 'table' && !(st.setup?.i < LAST) ? m?.g?.S : null, me: m?.seat, d: st.setup || (st.kind === 'lesson' && m?.step?.hello) ? null : m?.g?.d });
   if (st.kind === 'lesson' && st.view === 'table') for (const x of m.done || !m.shown ? [] : m.keys) app.querySelectorAll(`[data-k="${CSS.escape(x)}"]`).forEach((e) => { e.classList.add('glow'); if (e.closest('.do') && !m.talking) e.scrollIntoView({ block: 'nearest' }); });
-  if (st.view === 'table') { placeTip(); watch(); nudge(); }
+  if (st.view === 'table') { placeTip(); watch(); nudge(); } aimLine();
 }
 // On your own in a lesson: the glow comes back if you haven't found it after 15 seconds.
 let nudging = null, nudged = '';
@@ -538,18 +570,19 @@ function changed() {
 const saved = () => ({ kind: st.kind, code: st.code, key: st.key, who: st.foe, me: st.match.save(), bot: st.bot?.m.save(), marks: st.marks });
 function clear() { st.match?.close(); st.bot?.close(); st.match = st.bot = null; st.over = false; st.hush = st.rxAt = null; st.rx = []; st.marks = []; motion.clear(); st.un = -1; st.asks = undefined; st.heeded = st.tipped = null; motion.slow = 1; st.status = ''; st.note = ''; st.last = ''; st.u = blank(); clearTimeout(st.setup?.t); st.setup = null; st.from = 0; holding = false; peeked = null; }
 const ready = () => st.view === 'table' && !st.setup && performance.now() > (st.from || 0) && !motion.busy && sheet.hidden;
-// Before the first turn the table is laid out a piece at a time, and nobody moves until you say you're ready.
-const LAST = 4;
+// Before the first turn the table lays itself out, a piece at a time, in about 7 seconds. Then it says who goes first, and waits a moment.
+const LAYING = [1100, 1300, 1300, 1600, 1500], LAST = LAYING.length;
 function setupBox() {
-  const { S, p, q, r } = G(), i = st.setup.i, my = S.who === p, a = first(q.hero), b = first(r.hero);
-  const [h, say] = [['The fighters', `You’re ${a}. Your rival is ${b}.`], ['The decks', `You each have a deck of ${DECK} cards. Used cards go in the graveyard beside it.`], ['Mettle', `You each start with ${METTLE}. Bring theirs to 0 and you win.`], ['Your side of the table', 'Your wall holds cards you hide for later. Your Memory holds cards you’ve paid with.'], ['Your hand', `You’ve drawn ${plural(q.hand.length, 'card')}. ${my ? 'You go first, so look for an attack to start with.' : `${b} goes first, so you’ll be blocking.`}`]][i];
-  return h2(h) + `<p>${esc(say)}</p><div class="setsteps" aria-hidden="true">${Array.from({ length: LAST + 1 }, (_, n) => `<i class="${n <= i ? 'did' : ''}"></i>`).join('')}</div>` + (i === LAST ? btn('I’m ready<kbd>Space</kbd>', 'imready', { cls: 'main' }) : btn('Skip the setup', 'skipsetup'));
+  const { S, p, q, r } = G(), i = st.setup.i, a = first(q.hero), b = first(r.hero);
+  if (i === LAST) return h2(S.who === p ? 'You go first' : `${b} goes first`) + `<p>${S.who === p ? 'Look for an attack to start with.' : 'You’ll be blocking with the cards in your hand.'}</p>`;
+  return h2([`You’re ${a}, against ${b}`, `${DECK} cards in each deck`, `${METTLE} Mettle each`, 'A wall and a Memory each', `${q.hand.length} cards in your hand`][i]) + btn('Skip', 'skipsetup', { cls: 'quiet' });
 }
 function layOut(i) {
-  clearTimeout(st.setup?.t); st.setup = { i: Math.min(i, LAST) }; const m = st.match; holding = false; draw(); holding = true;
-  if (i < LAST) st.setup.t = setTimeout(() => { if (st.match === m && st.setup) layOut(i + 1); }, 2100);
-  else if (st.kind !== 'bot') st.setup.t = setTimeout(() => { if (st.match === m && st.setup) act.imready(); }, 30000);      // so nobody's left waiting for long
+  clearTimeout(st.setup?.t); st.setup = { i }; const m = st.match; holding = false; draw(); holding = true;
+  if (i === LAST) { const { S, p, r } = G(); motion.say(S.who === p ? 'You go first' : `${first(r.hero)} goes first`, S.who === p ? 'me' : 'rv'); }
+  st.setup.t = setTimeout(() => { if (st.match !== m || !st.setup) return; if (i < LAST) layOut(i + 1); else begun(); }, i < LAST ? LAYING[i] * (motion.level === 'quick' ? 0.6 : 1) : 1600);
 }
+function begun() { clearTimeout(st.setup?.t); st.setup = null; st.from = performance.now() + 500; holding = false; st.un = -1; draw(); }
 const pace = (m) => ({ pick: 500, react: 650, block: 900, main: 950 })[m.g.d.k] || 700;
 function startBot(call, s) {
   clear(); st.kind = 'bot'; const [a, b] = pair(), W = RIVALS[st.foe = s?.who || st.who], pool = W.decks.filter((h) => h !== deckNow().deck.hero), id = st.rdeck === 'any' ? pool[Math.floor(Math.random() * pool.length)] : st.rdeck; st.marks = s?.marks || [];
@@ -588,12 +621,12 @@ const act = {
   say() { if (Date.now() - (st.nextAt || 0) < 250) return; st.nextAt = Date.now(); if (st.story.i + 1 >= SCENES[st.story.id].lines.length) return act.skip(); st.story.i++; draw(); $('.vn [data-k=say]')?.focus({ preventScroll: true }); },
   unsay() { if (st.story.i) { st.story.i--; draw(); } },
   hands(h) { store.set('hands', h); st.nextAt = 0; act.say(); },
-  skip() { const { id } = st.story, s = SCENES[id]; if (s.then === 'home') return act.home(); if (reading()) return act.story(s.next); st.path = id === 'short' ? '' : s.next; startLesson(s.then); }, next() { if (Date.now() - (st.nextAt || 0) < 350) return; st.nextAt = Date.now(); st.match.next(); },
+  skip() { const { id } = st.story, s = SCENES[id]; if (s.then === 'home') return act.home(); if (reading()) return act.story(s.next); st.path = s.next; void id; startLesson(s.then); }, next() { if (Date.now() - (st.nextAt || 0) < 350) return; st.nextAt = Date.now(); st.match.next(); },
   heed() { st.heeded = G().S.at; store.set('alarms', store.get('alarms', 0) + 1); st.un = -1; draw(); }, gotit() { sawTip(); draw(); }, sound() { const v = !store.get('sound', true); store.set('sound', v); setSound(v); draw(); },
   firstgame() { shut(); clear(); st.rdeck = 'any'; if (!st.mine.some((d) => d.id === st.deckId)) st.deckId = 'drew'; act.startbot(); },
   practice() { shut(); clear(); goodDeck(); st.view = 'practice'; draw(); scrollTo(0, 0); }, startbot() { clear(); st.view = 'coin'; draw(); scrollTo(0, 0); }, flipbot(c) { st.view = 'waiting'; holding = true; startBot(c); holding = true; }, again() { shut(); act.startbot(); }, sit() { st.view = 'table'; const n = store.get('setups', 0); store.set('setups', n + 1); layOut(motion.off || n > 2 ? LAST : 0); },
-  skipsetup() { layOut(LAST); }, imready() { clearTimeout(st.setup?.t); st.setup = null; st.from = performance.now() + 1100; holding = false; st.un = -1; draw(); }, resume,
-  meet(h) { open(() => heroSheet(h), 'hero'); }, playas(h) { st.deckId = h; store.set('deck', h); act.practice(); }, hero(p) { const { S } = G(); open(() => heroSheet(S.p[p].hero, Number(p)), 'hero'); },
+  skipsetup() { layOut(LAST); }, resume,
+  meet(h) { open(() => heroSheet(h), 'hero'); }, playas(h) { st.deckId = h; store.set('deck', h); act.practice(); }, hero(p) { const { S, m } = G(); if (Number(p) !== m.seat && asksWho()) return act.opt(st.u.q.opts.findIndex((o) => o.v === null)); open(() => heroSheet(S.p[p].hero, Number(p)), 'hero'); },
   who(k) { st.who = k; store.set('who', k); store.set('wins', 0); draw(); }, deck(id) { st.deckId = id; store.set('deck', id); draw(); }, rdeck(id) { st.rdeck = id; draw(); }, call(c) { st.call = c; draw(); },
   online() { shut(); clear(); goodDeck(); st.view = 'online'; draw(); lineUp(); scrollTo(0, 0); }, async host() { st.busy = 'Setting up…'; st.note = ''; draw(); st.code = newCode(); await seat(0); },
   async join() { st.code = cleanCode(st.code); if (st.code.length !== 6) { st.note = 'That code should be 6 letters and numbers.'; return draw(); } if (!st.call) { st.note = 'Call the coin first. Heads or tails?'; return draw(); } st.busy = 'Sitting down…'; st.note = ''; draw(); await seat(1); },
@@ -610,7 +643,7 @@ const act = {
   mag() { const { q } = G(); st.u.mag = st.u.mag === null ? q.mem.slice().sort((a, b) => memKeep(a) - memKeep(b))[0] : null; draw(); },
   power(a) { begin({ do: 'hero', a }); },
   opt(i) { const u = st.u, o = u.q.opts[i]; if (u.q.multi !== undefined) { u.multi = u.q.multi ? toggle(u.multi, o.v, u.q.multi) : []; return draw(); } u.a[u.q.key] = o.v; settle(); draw(); }, optdone() { const u = st.u; u.a[u.q.key] = u.multi; settle(); draw(); },
-  payb(id) { const u = st.u, k = linking() ? 'link' : 'back'; id = Number(id); if (k === 'back' && u.link.includes(id)) return; u[k] = toggle(u[k], id, k === 'link' ? u.k.link : u.k.rec); draw(); },
+  payb(id) { const u = st.u, k = linking() ? 'link' : 'back'; id = Number(id); if (k === 'back' && !pitched()) return; if (k === 'back' && u.link.includes(id)) return; u[k] = toggle(u[k], id, k === 'link' ? u.k.link : u.k.rec); draw(); },
   hand(id) {
     id = Number(id); const h = phase(), u = st.u, { S, d } = G(), n = S.name[id]; st.note = '';
     if (h === 'pick' && ['hand', 'any'].includes(d.type) && d.from.includes(id)) return act.pick(id);
@@ -634,7 +667,7 @@ const act = {
   memo(x) {
     const [p, id] = x.split(':').map(Number), { S, m, d } = G(), h = phase(), u = st.u, me = p === m.seat; st.note = '';
     if (h === 'pick' && ((d.type === 'mem' && me) || (d.type === 'theirmem' && !me))) return act.pick(id); if (h === 'end' && me && canMag()) { u.mag = u.mag === id ? null : id; return draw(); }
-    if (h === 'move' && me) { if (u.q) { const i = u.q.opts.findIndex((o) => o.id === id); if (i >= 0) return act.opt(i); } else if ((linking() || u.k.rec) && id !== u.a.c && id !== u.a.burn) return act.payb(id); }
+    if (h === 'move' && me) { if (u.q) { const i = u.q.opts.findIndex((o) => o.id === id); if (i >= 0) return act.opt(i); } else if ((linking() || (u.k.rec && pitched())) && id !== u.a.c && id !== u.a.burn) return act.payb(id); }
     if (me && MEMORY[S.name[id]] && ['main', 'react', 'block'].includes(h)) { if (!begin({ do: 'mem', c: id })) shake($(`[data-k=mm${id}]`)); return; } if (touch()) openCard(S.name[id]);
   },
   bomb(id) { id = Number(id); const h = phase(), u = st.u, { S, d } = G(); if (h === 'pick' && d.type === 'bomb') return act.pick(id); if (h === 'move' && u.q?.key === 'b') { const i = u.q.opts.findIndex((o) => o.v === id); if (i >= 0) return act.opt(i); } if (touch()) openCard(S.name[id]); },
@@ -656,7 +689,7 @@ document.addEventListener('click', (e) => {
   if (b.getAttribute('aria-disabled') === 'true') { if (k === 'power') { st.note = whyNot({ do: 'hero', a: v }) || ''; draw(); shake($(`[data-k=hp${v}]`)); } return; }
   if (app.classList.contains('watch') && app.contains(b) && (st.kind === 'lesson' ? !['undo', 'leave', 'help', 'speed', 'sound'].includes(k) : b.closest('.tip, .alarm'))) return;      // still showing the last move
   if (st.kind === 'lesson' && st.view === 'table' && st.u.want?.pitch.includes(Number((b.dataset.k || '').slice(2))) && st.u.pitch.includes(Number(b.dataset.k.slice(2)))) return act[k]?.(v);      // taking a pick back
-  if (st.kind === 'lesson' && st.view === 'table' && !LESSON_FREE.has(k) && !st.match.allow.includes(b.dataset.k)) { if (touch() && b.dataset.card && !b.closest('.hand')) return openCard(b.dataset.card); if (st.match.solo && b.dataset.k !== undefined) st.match.hint(); draw(); shake($(`[data-k="${CSS.escape(b.dataset.k)}"]`)); return; }
+  if (st.kind === 'lesson' && st.view === 'table' && !LESSON_FREE.has(k) && !st.match.allow.includes(k === 'go' ? 'go' : b.dataset.k)) { if (touch() && b.dataset.card && !b.closest('.hand')) return openCard(b.dataset.card); if (st.match.solo && b.dataset.k !== undefined) st.match.hint(); draw(); shake($(`[data-k="${CSS.escape(b.dataset.k)}"]`)); return; }
   act[k]?.(v);
 });
 addEventListener('input', (e) => { const v = e.target.value; if (e.target.id === 'name') { st.name = v; store.set('name', v); } if (e.target.id === 'code') st.code = v; if (e.target.id === 'dname') st.edit.name = v; });
@@ -669,9 +702,9 @@ app.addEventListener('pointerdown', (e) => {
   if (!c || e.button > 0 || !mine() || st.kind === 'lesson' && !st.match.allow.includes(c.dataset.k)) return; drag = { k: c.dataset.k, x: e.clientX, y: e.clientY, e: null, id: e.pointerId, hand: c.matches('.card'), touch: e.pointerType !== 'mouse' };
 });
 addEventListener('pointermove', (e) => {
-  if (!drag || e.pointerId !== drag.id) return; const g = drag; g.cx = e.clientX; g.cy = e.clientY;
+  if (!drag || drag.aimed || e.pointerId !== drag.id) return; const g = drag; g.cx = e.clientX; g.cy = e.clientY;
   if (!g.e) {
-    if (Math.hypot(g.cx - g.x, g.cy - g.y) < (g.touch ? 10 : 8)) return; clearTimeout(press); const c = $(`[data-k="${CSS.escape(g.k)}"]`); if (!c) { drag = null; return; } const w = c.offsetWidth, h = c.offsetHeight, r = c.getBoundingClientRect(), m = $('.mid .dl');
+    if (Math.hypot(g.cx - g.x, g.cy - g.y) < (g.touch ? 10 : 8)) return; clearTimeout(press); if (takeAim(g)) { drag = { aimed: true, id: g.id, x: g.x, y: g.y }; return; } const c = $(`[data-k="${CSS.escape(g.k)}"]`); if (!c) { drag = null; return; } const w = c.offsetWidth, h = c.offsetHeight, r = c.getBoundingClientRect(), m = $('.mid .dl');
     const x = c.cloneNode(true); for (const a of ['data-m', 'data-k', 'data-a', 'style']) x.removeAttribute(a); x.className = 'dragged ' + (g.hand ? 'card' : 'slot full'); Object.assign(x.style, { left: r.left + r.width / 2 - w / 2 + 'px', top: r.top + r.height / 2 - h / 2 + 'px', width: w + 'px', height: h + 'px' });
     Object.assign(g, { n: G().S.n, m: c.dataset.m, lx: g.cx, tilt: 0, at: null }); document.body.append(x); c.classList.add('lifted'); app.classList.add('dragging'); app.classList.toggle('canset', g.hand && ['main', 'end'].includes(phase())); if (m) m.textContent = label(g); peeked = null; paintPeek(); g.e = x; carry();
   }
@@ -683,8 +716,14 @@ function carry() {
   requestAnimationFrame(carry);
 }
 const over = (x, y) => { const t = document.elementFromPoint(x, y)?.closest('[data-drop]:not([data-drop=""])'); if (!t) return null; if (t.dataset.drop === 'wall') { if (!app.classList.contains('canset')) return null; return $('.side.me .wall'); } return t; };
+// Dragging a card that has to be aimed at something: the card stays in your hand and the line follows you instead. Let go on what you want.
+function takeAim(g) {
+  if (phase() !== 'main' && phase() !== 'react') return false; const id = g.hand ? Number(g.k.slice(2)) : G().q.wall[Number(g.k.slice(2))]?.id, a = { do: 'play', c: id }; if (id === undefined || !playable(id) || whyNot(a)) return false;
+  const q = ask(a); return q?.opts.length > 1 && q.opts.some((o) => o.slot !== undefined || o.id !== undefined) ? begin(a) : false;
+}
+const playable = (id) => { const w = G().q.wall.find((x) => x?.id === id); return !w || isWallCard(w); };
 addEventListener('pointerup', (e) => {
-  clearTimeout(press); const d = drag; if (d && e.pointerId !== d.id) return; if (!d?.e) { drag = null; return; } dropped = performance.now(); const t = over(e.clientX, e.clientY), kind = t?.dataset.drop, slotN = t?.dataset.slot, id = Number(d.k.slice(2)), r = d.e.getBoundingClientRect(), near = Math.hypot(e.clientX - d.x, e.clientY - d.y) < 30;
+  clearTimeout(press); const d = drag; if (d && e.pointerId !== d.id) return; if (d?.aimed) { drag = null; const b = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lit[data-a]'); if (b && app.contains(b) && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 30) { dropped = 0; b.click(); } dropped = performance.now(); return; } if (!d?.e) { drag = null; return; } dropped = performance.now(); const t = over(e.clientX, e.clientY), kind = t?.dataset.drop, slotN = t?.dataset.slot, id = Number(d.k.slice(2)), r = d.e.getBoundingClientRect(), near = Math.hypot(e.clientX - d.x, e.clientY - d.y) < 30;
   drag = null; d.at?.classList.remove('aimed'); app.classList.remove('dragging', 'canset'); d.e.remove(); const was = $(`[data-k="${CSS.escape(d.k)}"]`); was?.classList.remove('lifted'); if (d.late) draw();
   if (!was?.isConnected || G().S.n !== d.n) return; if (near && !t) return d.hand ? act.hand(id) : act.slot(`${st.match.seat}:${id}`);                 // a click with a shaky hand
   if (!t) { was.animate([{ translate: `${e.clientX - d.x}px ${e.clientY - d.y}px` }, { translate: '0 0' }], { duration: motion.off ? 0 : 200, easing: 'cubic-bezier(.3,.8,.3,1)' }); return; }
